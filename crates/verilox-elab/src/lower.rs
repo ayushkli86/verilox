@@ -64,6 +64,19 @@ pub(crate) fn concat(parts: Vec<Expr>, span: Span) -> Expr {
     }
 }
 
+/// The items of a pattern as one value. One item alone keeps its own sign,
+/// which decides what an operator in it does.
+pub(crate) fn joined(parts: Vec<Expr>, signed: bool) -> ExprKind {
+    match <[Expr; 1]>::try_from(parts) {
+        Ok([one]) => match one.kind {
+            ExprKind::Signal { .. } | ExprKind::Const(_) => one.kind,
+            _ if one.signed == signed => one.kind,
+            _ => ExprKind::Concat(vec![one]),
+        },
+        Err(parts) => ExprKind::Concat(parts),
+    }
+}
+
 fn driver(target: Expr, rhs: Expr, span: Span, scope: &str) -> Process {
     let lhs = match target.kind {
         ExprKind::Concat(parts) => parts,
@@ -2361,14 +2374,11 @@ impl Elab<'_> {
         if width != total_width(ty) {
             return None;
         }
-        let kind = match <[Expr; 1]>::try_from(parts) {
-            Ok([one]) => one.kind,
-            Err(parts) => ExprKind::Concat(parts),
-        };
+        let signed = ty.signed && ty.unpacked.is_empty();
         Some(Expr {
-            kind,
+            kind: joined(parts, signed),
             width,
-            signed: ty.signed && ty.unpacked.is_empty(),
+            signed,
             span,
         })
     }

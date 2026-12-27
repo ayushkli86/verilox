@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: one item alone in a pattern keeps its own sign for the operators in it
+input_file: tests/fixtures/elab/pattern_one_item_sign.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic signed[7:0]
+  port input b: logic signed[7:0]
+  port input k: logic[1:0]
+  port output y: logic signed[7:0]
+  port output z: logic signed[7:0]
+  port output w: logic signed[7:0]
+  net a: logic signed[7:0] width 8 signed
+  net b: logic signed[7:0] width 8 signed
+  net k: logic[1:0] width 2
+  var y: logic signed[7:0] width 8 signed
+  var z: logic signed[7:0] width 8 signed
+  var w: logic signed[7:0] width 8 signed
+  var m: logic signed[7:0]$[0:0] width 8 signed unpacked [1]
+  var r: logic[7:0] width 8
+  var q: logic signed[7:0]$[0:0] width 8 signed unpacked [1]
+-- specializations --
+top: 1

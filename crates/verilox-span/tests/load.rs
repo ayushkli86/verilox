@@ -33,10 +33,11 @@ fn a_file_reached_by_several_paths_loads_once() -> std::io::Result<()> {
 
 #[test]
 #[cfg(unix)]
-fn devices_do_not_load() {
+fn only_the_empty_device_loads() {
     let mut db = SourceDb::new();
     assert!(db.load(Path::new("/dev/zero")).is_err());
     assert!(db.is_empty());
+    assert!(db.load(Path::new("/dev/null")).is_ok());
 }
 
 #[test]

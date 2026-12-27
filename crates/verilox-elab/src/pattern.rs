@@ -14,7 +14,7 @@ use crate::elab::{convert, truth, Elab};
 use crate::eval::{is_aggregate, is_structure, member_key, select_elem, Rest};
 use crate::ir::{BinaryOp, CaseKind, Expr, ExprKind, Qualifier, Stmt};
 use crate::lower::{
-    case_kind, flatten, qualifier, resize_expr, slice_expr, takes_type, total_width,
+    case_kind, flatten, joined, qualifier, resize_expr, slice_expr, takes_type, total_width,
 };
 use crate::scope::{Env, ItemArg};
 use crate::ty::{dim_size, Base, Ty, Value};
@@ -340,10 +340,7 @@ impl Elab<'_> {
             return None;
         }
         Some(Expr {
-            kind: match <[Expr; 1]>::try_from(parts) {
-                Ok([one]) => one.kind,
-                Err(parts) => ExprKind::Concat(parts),
-            },
+            kind: joined(parts, false),
             width: total,
             signed: false,
             span: self.span_or(e, dflt),

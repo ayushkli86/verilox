@@ -58,6 +58,10 @@ pub fn to_json(design: &Design, df: &Dataflow, loc: &dyn Fn(Span) -> String) -> 
             o.insert("name".into(), json!(name(sig)));
             o.insert("kind".into(), json!(s.kind.as_str()));
             o.insert("width".into(), json!(s.ty.width()));
+            let sizes = s.ty.unpacked_sizes();
+            if !sizes.is_empty() {
+                o.insert("unpacked".into(), json!(sizes));
+            }
             if let Some(p) = inst.port(&s.name) {
                 o.insert("port".into(), json!(p.direction.as_str()));
             }

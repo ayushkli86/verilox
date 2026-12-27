@@ -1,0 +1,113 @@
+{
+  "fixture": "elab/pattern_one_item_sign",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "b"
+        },
+        {
+          "direction": "input",
+          "name": "k"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "b",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "k",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "var",
+          "name": "m",
+          "signed": true,
+          "type": "logic signed[7:0]$[0:0]",
+          "unpacked": [
+            1
+          ],
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": true,
+          "type": "logic signed[7:0]$[0:0]",
+          "unpacked": [
+            1
+          ],
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "struct{logic signed[7:0] f;}top.s$1",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "z",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

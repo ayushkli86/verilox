@@ -94,6 +94,14 @@ element and `unpacked` lists the unpacked dimension sizes, outermost first:
 }
 ```
 
+`location` has the path of the file as the design was read with it. A register
+has no `clock` and no `edge` when more than one edge could be its clock.
+
+The bits of an unpacked array are numbered as in a concatenation of its
+elements, the first index leftmost: in `logic [7:0] m [4]` the element `m[3]`
+has `lsb` 0 and `m[0]` has `lsb` 24. As in the elaborated document, the `width`
+of such a signal is that of one element and `unpacked` has the sizes.
+
 States are named by their enum constants when the state register has an
 enum type, otherwise by value. `when` lists conditions that must all hold
 besides the current state; staying in a state is not a transition.

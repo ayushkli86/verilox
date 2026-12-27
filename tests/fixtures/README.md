@@ -108,8 +108,8 @@ Never accept a changed snapshot without reading the diff.
 ## Diagnostic code registry
 
 Every `@diag` code in a fixture and every code named in a `TESTING.md` row must
-be listed here (checked by `tests/harness.rs`). Once `verilox-diag` exists it
-becomes the source of truth and this table is generated from it.
+be listed here (checked by `tests/harness.rs`). The codes are defined in
+`verilox-diag`.
 
 | Code | Stage | Meaning |
 |---|---|---|

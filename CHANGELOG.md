@@ -25,10 +25,10 @@ First release, as a Rust crate and a Python package.
 - Enum methods and array reduction methods, with their `with` clauses, and
   hierarchical references up and across the design.
 - Errors for invalid code: redeclarations, variables with conflicting
-  drivers, assignments to constants and procedural ones to nets, enum
-  assignments without a cast, interface ports without an interface that fits
-  them, unknown types, names that two package imports offer, and undeclared
-  names and signals in constant expressions.
+  drivers, assignments to constants and expressions and procedural ones to
+  nets, enum assignments without a cast, interface ports without an interface
+  that fits them, unknown types, names that two package imports offer, and
+  undeclared names and signals in constant expressions.
 - Dataflow: drivers, fan-in and fan-out, registers with clocks, resets and
   sets, latches, memories and state machines, also of structure members and
   array elements, and through flip-flop modules. Loops are unrolled, and

@@ -431,14 +431,15 @@ pub mod internal {
     /// Most bytes read from one file.
     const MAX_FILE: u64 = 1 << 32;
 
-    /// The contents of a file, up to 4 GiB of them. A device is refused, as
-    /// it may have no end.
+    /// The contents of a file, up to 4 GiB of them. A device other than
+    /// `/dev/null` is refused, as it may have no end.
     pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::FileTypeExt;
             let kind = path.metadata()?.file_type();
-            if kind.is_char_device() || kind.is_block_device() {
+            let device = kind.is_char_device() || kind.is_block_device();
+            if device && path != Path::new("/dev/null") {
                 let message = "it is a device";
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
             }

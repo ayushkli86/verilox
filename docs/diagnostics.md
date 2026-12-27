@@ -3,7 +3,7 @@
 Every diagnostic has a stable code: `E-` for errors, `W-` for warnings and
 `N-` for notes. Messages are lowercase and name the construct. Each entry
 below shows a test fixture that produces the code and what verilox reports
-for it. Positions are `line:col` in the fixture.
+for it. Positions are `line:col` in the text shown.
 
 This file is generated from the fixtures and their snapshots by
 `crates/verilox-testkit/tests/diagnostics_doc.rs`.
@@ -23,7 +23,7 @@ endmodule
 Reports:
 
 ```text
-E-MACRO-UNDEFINED 7:10 undefined macro 'NOT_DEFINED'
+E-MACRO-UNDEFINED 2:10 undefined macro 'NOT_DEFINED'
 ```
 
 ## `E-MACRO-ARGS`
@@ -42,7 +42,7 @@ endmodule
 Reports:
 
 ```text
-E-MACRO-ARGS 8:22 macro 'ADD' takes 2 arguments, 3 given
+E-MACRO-ARGS 3:22 macro 'ADD' takes 2 arguments, 3 given
 ```
 
 ## `E-MACRO-RECURSION`
@@ -61,8 +61,8 @@ endmodule
 Reports:
 
 ```text
-E-MACRO-RECURSION 6:14 macro 'LOOP' expands to itself
-  note: 8:22 in expansion of macro 'LOOP'
+E-MACRO-RECURSION 1:14 macro 'LOOP' expands to itself
+  note: 3:22 in expansion of macro 'LOOP'
 ```
 
 ## `W-MACRO-REDEFINED`
@@ -82,8 +82,8 @@ endmodule
 Reports:
 
 ```text
-W-MACRO-REDEFINED 7:9 macro 'W' redefined
-  note: 6:9 previous definition
+W-MACRO-REDEFINED 2:9 macro 'W' redefined
+  note: 1:9 previous definition
 ```
 
 ## `E-INCLUDE-CYCLE`
@@ -119,7 +119,7 @@ endmodule
 Reports:
 
 ```text
-E-INCLUDE-NOT-FOUND 6:1 cannot find include file 'does_not_exist.svh' (searched: preprocess)
+E-INCLUDE-NOT-FOUND 1:1 cannot find include file 'does_not_exist.svh' (searched: preprocess)
 ```
 
 ## `E-UNTERMINATED-CONDITIONAL`
@@ -139,7 +139,7 @@ endmodule
 Reports:
 
 ```text
-E-UNTERMINATED-CONDITIONAL 8:1 `ifdef without a matching `endif
+E-UNTERMINATED-CONDITIONAL 3:1 `ifdef without a matching `endif
 ```
 
 ## `E-STRAY-DIRECTIVE`
@@ -157,7 +157,7 @@ endmodule
 Reports:
 
 ```text
-E-STRAY-DIRECTIVE 8:1 `endif without a matching `ifdef
+E-STRAY-DIRECTIVE 3:1 `endif without a matching `ifdef
 ```
 
 ## `E-BAD-DIRECTIVE`
@@ -177,8 +177,8 @@ endmodule
 Reports:
 
 ```text
-E-BAD-DIRECTIVE 6:1 `default_nettype expects a net type or none
-E-BAD-DIRECTIVE 7:1 `timescale precision is coarser than its unit
+E-BAD-DIRECTIVE 1:1 `default_nettype expects a net type or none
+E-BAD-DIRECTIVE 2:1 `timescale precision is coarser than its unit
 ```
 
 ## `N-PRAGMA-UNKNOWN`
@@ -196,7 +196,7 @@ endmodule
 Reports:
 
 ```text
-N-PRAGMA-UNKNOWN 5:9 unknown pragma 'verilox_unknown_pragma' ignored
+N-PRAGMA-UNKNOWN 1:9 unknown pragma 'verilox_unknown_pragma' ignored
 ```
 
 ## `E-RESETALL`
@@ -219,7 +219,7 @@ endmodule
 Reports:
 
 ```text
-E-RESETALL 8:1 `resetall inside a design element
+E-RESETALL 3:1 `resetall inside a design element
 ```
 
 ## `E-TRANSLATE-OFF`
@@ -240,7 +240,7 @@ endmodule
 Reports:
 
 ```text
-E-TRANSLATE-OFF 9:1 translate_off without a matching translate_on; the rest of the file is skipped
+E-TRANSLATE-OFF 4:1 translate_off without a matching translate_on; the rest of the file is skipped
 ```
 
 ## `E-BAD-DIGIT`
@@ -258,7 +258,7 @@ endmodule
 Reports:
 
 ```text
-E-BAD-DIGIT 7:35 digit '2' is not valid in a binary literal
+E-BAD-DIGIT 2:35 digit '2' is not valid in a binary literal
 ```
 
 ## `E-BAD-LITERAL-SIZE`
@@ -276,7 +276,7 @@ endmodule
 Reports:
 
 ```text
-E-BAD-LITERAL-SIZE 7:24 size of a sized literal must be greater than zero
+E-BAD-LITERAL-SIZE 2:24 size of a sized literal must be greater than zero
 ```
 
 ## `E-UNTERMINATED-STRING`
@@ -294,7 +294,7 @@ endmodule
 Reports:
 
 ```text
-E-UNTERMINATED-STRING 7:25 unterminated string literal
+E-UNTERMINATED-STRING 2:25 unterminated string literal
 ```
 
 ## `E-UNTERMINATED-COMMENT`
@@ -312,7 +312,7 @@ endmodule
 Reports:
 
 ```text
-E-UNTERMINATED-COMMENT 8:1 unterminated block comment
+E-UNTERMINATED-COMMENT 3:1 unterminated block comment
 ```
 
 ## `E-UNEXPECTED-CHAR`
@@ -330,7 +330,7 @@ endmodule
 Reports:
 
 ```text
-E-UNEXPECTED-CHAR 7:16 unexpected character '§' (U+00A7)
+E-UNEXPECTED-CHAR 2:16 unexpected character '§' (U+00A7)
 ```
 
 ## `E-EXPECTED-TOKEN`
@@ -349,7 +349,7 @@ endmodule
 Reports:
 
 ```text
-E-EXPECTED-TOKEN 7:18 expected expression, found ';'
+E-EXPECTED-TOKEN 2:18 expected expression, found ';'
 ```
 
 ## `E-NESTING-DEPTH`
@@ -368,7 +368,7 @@ endmodule
 Reports:
 
 ```text
-E-NESTING-DEPTH 7:525 expression nested more than 512 levels deep
+E-NESTING-DEPTH 2:525 expression nested more than 512 levels deep
 ```
 
 ## `W-VERIF-SKIP`
@@ -387,7 +387,7 @@ endmodule
 Reports:
 
 ```text
-W-VERIF-SKIP 7:3 skipped default disable
+W-VERIF-SKIP 2:3 skipped default disable
 ```
 
 ## `E-VERIF-SKIP`
@@ -408,7 +408,7 @@ endmodule
 Reports:
 
 ```text
-E-VERIF-SKIP 7:1 class declaration is not allowed in strict mode
+E-VERIF-SKIP 1:1 class declaration is not allowed in strict mode
 ```
 
 ## `N-NONSYNTH`
@@ -446,7 +446,7 @@ endprimitive
 Reports:
 
 ```text
-N-NONSYNTH 11:3 specify block is kept but ignored by analysis
+N-NONSYNTH 7:3 specify block is kept but ignored by analysis
 ```
 
 ## `W-MODULE-REDEFINED`
@@ -481,10 +481,10 @@ endmodule
 Reports:
 
 ```text
-W-MODULE-REDEFINED 15:8 module 'leaf' is defined again
-  note: 11:8 previous definition, which is not used
-W-MODULE-REDEFINED 19:9 package 'p' is defined again
-  note: 7:9 previous definition, which is not used
+W-MODULE-REDEFINED 9:8 module 'leaf' is defined again
+  note: 5:8 previous definition, which is not used
+W-MODULE-REDEFINED 13:9 package 'p' is defined again
+  note: 1:9 previous definition, which is not used
 ```
 
 ## `E-UNDECLARED`
@@ -506,7 +506,7 @@ endmodule
 Reports:
 
 ```text
-E-UNDECLARED 12:14 'g[2]' does not exist
+E-UNDECLARED 6:14 'g[2]' does not exist
 ```
 
 ## `E-AMBIGUOUS-IMPORT`
@@ -552,10 +552,10 @@ module top (input int i, output int y, z, output logic [4:0] b);
 Reports:
 
 ```text
-E-AMBIGUOUS-IMPORT 37:10 'S' is in both of the packages 'one' and 'two'
-E-AMBIGUOUS-IMPORT 39:3 'nib_t' is in both of the packages 'one' and 'two'
-E-AMBIGUOUS-IMPORT 40:14 'S' is in both of the packages 'one' and 'two'
-E-AMBIGUOUS-IMPORT 41:14 'inc' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 31:10 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 33:3 'nib_t' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 34:14 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 35:14 'inc' is in both of the packages 'one' and 'two'
 ```
 
 ## `E-NOT-CONST`
@@ -594,18 +594,18 @@ endmodule
 Reports:
 
 ```text
-E-NOT-CONST 10:26 'a' is not constant
-E-NOT-CONST 11:10 's' is not constant
-E-NOT-CONST 12:7 's' is not constant
-E-NOT-CONST 13:9 'a' is not constant
-E-NOT-CONST 14:26 'a' is not constant
-E-NOT-CONST 15:13 's' is not constant
-E-NOT-CONST 16:36 'a' is not constant
-E-NOT-CONST 17:15 's' is not constant
-E-NOT-CONST 18:16 's' is not constant
-E-NOT-CONST 19:21 's' is not constant
-E-NOT-CONST 20:14 's' is not constant
-E-NOT-CONST 27:25 's' in function 'f' is not constant
+E-NOT-CONST 4:26 'a' is not constant
+E-NOT-CONST 5:10 's' is not constant
+E-NOT-CONST 6:7 's' is not constant
+E-NOT-CONST 7:9 'a' is not constant
+E-NOT-CONST 8:26 'a' is not constant
+E-NOT-CONST 9:13 's' is not constant
+E-NOT-CONST 10:36 'a' is not constant
+E-NOT-CONST 11:15 's' is not constant
+E-NOT-CONST 12:16 's' is not constant
+E-NOT-CONST 13:21 's' is not constant
+E-NOT-CONST 14:14 's' is not constant
+E-NOT-CONST 21:25 's' in function 'f' is not constant
 ```
 
 ## `W-CONST-UNKNOWN`
@@ -637,10 +637,10 @@ endmodule
 Reports:
 
 ```text
-W-CONST-UNKNOWN 8:23 '$typename(int)' is not evaluated, so the constant is unknown
-W-CONST-UNKNOWN 9:23 '10ns' is not evaluated, so the constant is unknown
-W-CONST-UNKNOWN 10:7 '$sformatf("%0d", A)' is not evaluated, so the constant is unknown
-W-CONST-UNKNOWN 16:23 '$sformatf("%0d", n)' in function 'f' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 2:23 '$typename(int)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 3:23 '10ns' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 4:7 '$sformatf("%0d", A)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 10:23 '$sformatf("%0d", n)' in function 'f' is not evaluated, so the constant is unknown
 ```
 
 ## `E-UNKNOWN-MODULE`
@@ -658,7 +658,7 @@ endmodule
 Reports:
 
 ```text
-E-UNKNOWN-MODULE 8:3 unknown module 'missing_cell'
+E-UNKNOWN-MODULE 2:3 unknown module 'missing_cell'
 ```
 
 ## `E-INSTANCE-NAME`
@@ -689,7 +689,7 @@ endmodule
 Reports:
 
 ```text
-E-INSTANCE-NAME 20:3 instance of 'child' has no name
+E-INSTANCE-NAME 14:3 instance of 'child' has no name
 ```
 
 ## `E-MODPORT-DIR`
@@ -717,7 +717,7 @@ endmodule
 Reports:
 
 ```text
-E-MODPORT-DIR 13:10 'valid' is an input of modport 'dst' and cannot be driven
+E-MODPORT-DIR 7:10 'valid' is an input of modport 'dst' and cannot be driven
 ```
 
 ## `E-INTERFACE-PORT`
@@ -756,10 +756,10 @@ endmodule
 Reports:
 
 ```text
-E-INTERFACE-PORT 26:8 interface port 'b' of 'u1' is not connected
-E-INTERFACE-PORT 27:12 interface port 'b' of 'u2' is not connected to an interface
-E-INTERFACE-PORT 28:12 interface port 'b' of 'u3' is connected to a 'other', not a 'bus'
-E-INTERFACE-PORT 29:12 interface port 'b' of 'u4' uses modport 's' but is connected through modport 'm'
+E-INTERFACE-PORT 20:8 interface port 'b' of 'u1' is not connected
+E-INTERFACE-PORT 21:12 interface port 'b' of 'u2' is not connected to an interface
+E-INTERFACE-PORT 22:12 interface port 'b' of 'u3' is connected to a 'other', not a 'bus'
+E-INTERFACE-PORT 23:12 interface port 'b' of 'u4' uses modport 's' but is connected through modport 'm'
 ```
 
 ## `E-PARAM-LOCAL`
@@ -783,7 +783,7 @@ endmodule
 Reports:
 
 ```text
-E-PARAM-LOCAL 14:17 cannot override localparam 'D' of 'leaf'
+E-PARAM-LOCAL 8:17 cannot override localparam 'D' of 'leaf'
 ```
 
 ## `E-PARAM-UNKNOWN`
@@ -806,7 +806,7 @@ endmodule
 Reports:
 
 ```text
-E-PARAM-UNKNOWN 13:17 'leaf' has no parameter 'DEPTH'
+E-PARAM-UNKNOWN 7:17 'leaf' has no parameter 'DEPTH'
 ```
 
 ## `E-PORT-TWICE`
@@ -827,7 +827,7 @@ endmodule
 Reports:
 
 ```text
-E-PORT-TWICE 11:18 port 'a' is connected twice
+E-PORT-TWICE 5:18 port 'a' is connected twice
 ```
 
 ## `E-PORT-UNKNOWN`
@@ -850,7 +850,7 @@ endmodule
 Reports:
 
 ```text
-E-PORT-UNKNOWN 13:30 port 'en' does not exist in 'leaf'
+E-PORT-UNKNOWN 7:30 port 'en' does not exist in 'leaf'
 ```
 
 ## `E-ENUM-DUP`
@@ -871,7 +871,7 @@ endmodule
 Reports:
 
 ```text
-E-ENUM-DUP 8:48 enum value of 'BLUE' duplicates 'GREEN'
+E-ENUM-DUP 2:48 enum value of 'BLUE' duplicates 'GREEN'
 ```
 
 ## `E-ENUM-VALUE`
@@ -890,7 +890,7 @@ endmodule
 Reports:
 
 ```text
-E-ENUM-VALUE 8:25 value of enum constant 'G' is 4 bits wide, its base type 3
+E-ENUM-VALUE 2:25 value of enum constant 'G' is 4 bits wide, its base type 3
 ```
 
 ## `E-ENUM-ASSIGN`
@@ -920,11 +920,11 @@ endmodule
 Reports:
 
 ```text
+E-ENUM-ASSIGN 6:5 value assigned to a variable of type 'top.abc_t' is not of that type
+E-ENUM-ASSIGN 7:5 value assigned to a variable of type 'top.abc_t' is not of that type
+E-ENUM-ASSIGN 8:5 value assigned to a variable of type 'top.abc_t' is not of that type
+E-ENUM-ASSIGN 10:5 value assigned to a variable of type 'top.abc_t' is not of that type
 E-ENUM-ASSIGN 12:5 value assigned to a variable of type 'top.abc_t' is not of that type
-E-ENUM-ASSIGN 13:5 value assigned to a variable of type 'top.abc_t' is not of that type
-E-ENUM-ASSIGN 14:5 value assigned to a variable of type 'top.abc_t' is not of that type
-E-ENUM-ASSIGN 16:5 value assigned to a variable of type 'top.abc_t' is not of that type
-E-ENUM-ASSIGN 18:5 value assigned to a variable of type 'top.abc_t' is not of that type
 ```
 
 ## `E-UNKNOWN-TYPE`
@@ -954,8 +954,8 @@ endmodule
 Reports:
 
 ```text
-E-UNKNOWN-TYPE 12:11 unknown type 'b.word_t'
-E-UNKNOWN-TYPE 13:11 unknown type 'b.d'
+E-UNKNOWN-TYPE 6:11 unknown type 'b.word_t'
+E-UNKNOWN-TYPE 7:11 unknown type 'b.d'
 ```
 
 ## `E-SPECPARAM`
@@ -979,8 +979,8 @@ endmodule
 Reports:
 
 ```text
-E-SPECPARAM 10:17 specparam 'delay' is used in a parameter
-E-SPECPARAM 11:22 specparam 'twice' is used in a parameter
+E-SPECPARAM 4:17 specparam 'delay' is used in a parameter
+E-SPECPARAM 5:22 specparam 'twice' is used in a parameter
 ```
 
 ## `E-PACKED-INIT`
@@ -1009,7 +1009,7 @@ endmodule
 Reports:
 
 ```text
-E-PACKED-INIT 9:22 member 'hi' of a packed structure has a default value
+E-PACKED-INIT 3:22 member 'hi' of a packed structure has a default value
 ```
 
 ## `E-SELECT-WIDTH`
@@ -1031,9 +1031,9 @@ endmodule
 Reports:
 
 ```text
-E-SELECT-WIDTH 10:15 width of an indexed part-select is 0, it must be positive
-E-SELECT-WIDTH 10:25 width of an indexed part-select is 0, it must be positive
-E-SELECT-WIDTH 11:24 width of an indexed part-select is -2, it must be positive
+E-SELECT-WIDTH 4:15 width of an indexed part-select is 0, it must be positive
+E-SELECT-WIDTH 4:25 width of an indexed part-select is 0, it must be positive
+E-SELECT-WIDTH 5:24 width of an indexed part-select is -2, it must be positive
 ```
 
 ## `E-REPLICATION-COUNT`
@@ -1061,10 +1061,10 @@ endmodule
 Reports:
 
 ```text
-E-REPLICATION-COUNT 8:33 replication count is 0 outside a concatenation
-E-REPLICATION-COUNT 10:15 replication count is 0 outside a concatenation
-E-REPLICATION-COUNT 12:15 replication count is -1, it must not be negative
-E-REPLICATION-COUNT 13:15 replication count is unknown
+E-REPLICATION-COUNT 2:33 replication count is 0 outside a concatenation
+E-REPLICATION-COUNT 4:15 replication count is 0 outside a concatenation
+E-REPLICATION-COUNT 6:15 replication count is -1, it must not be negative
+E-REPLICATION-COUNT 7:15 replication count is unknown
 ```
 
 ## `E-STREAM-WIDTH`
@@ -1086,9 +1086,9 @@ endmodule
 Reports:
 
 ```text
-E-STREAM-WIDTH 8:15 stream of 16 bits does not fit the 8-bit value it is assigned to
-E-STREAM-WIDTH 10:10 stream of 16 bits does not fit the 8-bit value it is assigned to
-E-STREAM-WIDTH 11:15 stream of 16 bits does not fit the 8-bit value it is assigned to
+E-STREAM-WIDTH 2:15 stream of 16 bits does not fit the 8-bit value it is assigned to
+E-STREAM-WIDTH 4:10 stream of 16 bits does not fit the 8-bit value it is assigned to
+E-STREAM-WIDTH 5:15 stream of 16 bits does not fit the 8-bit value it is assigned to
 ```
 
 ## `E-PATTERN-COUNT`
@@ -1117,9 +1117,9 @@ endmodule
 Reports:
 
 ```text
-E-PATTERN-COUNT 12:10 assignment pattern has 4 values for 2 elements
-E-PATTERN-COUNT 13:10 assignment pattern has 3 values for 2 members
-E-PATTERN-COUNT 14:15 assignment pattern has 3 values for 4 elements
+E-PATTERN-COUNT 6:10 assignment pattern has 4 values for 2 elements
+E-PATTERN-COUNT 7:10 assignment pattern has 3 values for 2 members
+E-PATTERN-COUNT 8:15 assignment pattern has 3 values for 4 elements
 ```
 
 ## `E-REDECLARED`
@@ -1147,8 +1147,8 @@ endmodule
 Reports:
 
 ```text
-E-REDECLARED 9:18 'N' is already declared in this scope
-E-REDECLARED 11:3 'word_t' is already declared in this scope
+E-REDECLARED 3:18 'N' is already declared in this scope
+E-REDECLARED 5:3 'word_t' is already declared in this scope
 ```
 
 ## `E-VAR-DRIVERS`
@@ -1177,9 +1177,9 @@ endmodule
 Reports:
 
 ```text
-E-VAR-DRIVERS 12:10 variable 'm' has a continuous driver and another driver
-E-VAR-DRIVERS 14:10 variable 'n' has a continuous driver and another driver
-E-VAR-DRIVERS 16:10 variable 'p' has a continuous driver and another driver
+E-VAR-DRIVERS 6:10 variable 'm' has a continuous driver and another driver
+E-VAR-DRIVERS 8:10 variable 'n' has a continuous driver and another driver
+E-VAR-DRIVERS 10:10 variable 'p' has a continuous driver and another driver
 ```
 
 ## `E-PROC-NET`
@@ -1203,9 +1203,9 @@ endmodule
 Reports:
 
 ```text
-E-PROC-NET 9:11 net 'w' is assigned in procedural code
-E-PROC-NET 12:5 net 'c' is assigned in procedural code
-E-PROC-NET 14:11 net 'c' is assigned in procedural code
+E-PROC-NET 3:11 net 'w' is assigned in procedural code
+E-PROC-NET 6:5 net 'c' is assigned in procedural code
+E-PROC-NET 8:11 net 'c' is assigned in procedural code
 ```
 
 ## `E-CALL-ARGS`
@@ -1229,9 +1229,9 @@ endmodule
 Reports:
 
 ```text
-E-CALL-ARGS 12:14 call has no value for argument 'q'
-E-CALL-ARGS 13:14 call has more than 3 arguments
-E-CALL-ARGS 14:14 call names 's', which is not an argument
+E-CALL-ARGS 6:14 call has no value for argument 'q'
+E-CALL-ARGS 7:14 call has more than 3 arguments
+E-CALL-ARGS 8:14 call names 's', which is not an argument
 ```
 
 ## `E-AUTOMATIC-NONBLOCKING`
@@ -1262,8 +1262,8 @@ endmodule
 Reports:
 
 ```text
-E-AUTOMATIC-NONBLOCKING 9:5 nonblocking assignment to the automatic variable 'y'
-E-AUTOMATIC-NONBLOCKING 13:5 nonblocking assignment to the automatic variable 't'
+E-AUTOMATIC-NONBLOCKING 3:5 nonblocking assignment to the automatic variable 'y'
+E-AUTOMATIC-NONBLOCKING 7:5 nonblocking assignment to the automatic variable 't'
 ```
 
 ## `E-CONST-ASSIGN`
@@ -1309,16 +1309,16 @@ module top #(parameter P = 1) (input logic a, output logic y, z, z2, output logi
 Reports:
 
 ```text
-E-CONST-ASSIGN 14:5 assignment to constant 'L'
-E-CONST-ASSIGN 20:10 assignment to constant 'L'
-E-CONST-ASSIGN 22:5 assignment to constant 'P'
-E-CONST-ASSIGN 25:16 assignment to constant 'IDLE'
-E-CONST-ASSIGN 26:19 assignment to constant 'L'
-E-CONST-ASSIGN 27:15 assignment to constant 'L'
-E-CONST-ASSIGN 28:8 assignment to constant 'P'
-E-CONST-ASSIGN 29:11 assignment to constant 'P'
-E-CONST-ASSIGN 30:20 assignment to constant 'L'
-E-CONST-ASSIGN 34:7 assignment to constant 'g'
+E-CONST-ASSIGN 8:5 assignment to constant 'L'
+E-CONST-ASSIGN 14:10 assignment to constant 'L'
+E-CONST-ASSIGN 16:5 assignment to constant 'P'
+E-CONST-ASSIGN 19:16 assignment to constant 'IDLE'
+E-CONST-ASSIGN 20:19 assignment to constant 'L'
+E-CONST-ASSIGN 21:15 assignment to constant 'L'
+E-CONST-ASSIGN 22:8 assignment to constant 'P'
+E-CONST-ASSIGN 23:11 assignment to constant 'P'
+E-CONST-ASSIGN 24:20 assignment to constant 'L'
+E-CONST-ASSIGN 28:7 assignment to constant 'g'
 ```
 
 ## `E-NOT-TARGET`
@@ -1340,8 +1340,8 @@ endmodule
 Reports:
 
 ```text
-E-NOT-TARGET 11:10 'a + b' cannot be assigned
-E-NOT-TARGET 12:14 '4'd3' cannot be assigned
+E-NOT-TARGET 5:10 'a + b' cannot be assigned
+E-NOT-TARGET 6:14 '4'd3' cannot be assigned
 ```
 
 ## `E-VOID-RETURN`
@@ -1366,7 +1366,7 @@ endmodule
 Reports:
 
 ```text
-E-VOID-RETURN 10:5 void function 'show' returns a value
+E-VOID-RETURN 4:5 void function 'show' returns a value
 ```
 
 ## `E-WIDTH-LIMIT`
@@ -1390,9 +1390,9 @@ endmodule
 Reports:
 
 ```text
-E-WIDTH-LIMIT 8:9 dimension [16777215:0] has 16777216 elements, more than 16777215
-E-WIDTH-LIMIT 9:3 packed type is wider than 16777215 bits
-E-WIDTH-LIMIT 10:11 packed type is wider than 16777215 bits
+E-WIDTH-LIMIT 2:9 dimension [16777215:0] has 16777216 elements, more than 16777215
+E-WIDTH-LIMIT 3:3 packed type is wider than 16777215 bits
+E-WIDTH-LIMIT 4:11 packed type is wider than 16777215 bits
 ```
 
 ## `E-ELAB-LIMIT`
@@ -1416,7 +1416,7 @@ endmodule
 Reports:
 
 ```text
-E-ELAB-LIMIT 9:17 array 'm' of a constant function has 70001 elements, more than 65536
+E-ELAB-LIMIT 3:17 array 'm' of a constant function has 70001 elements, more than 65536
 ```
 
 ## `E-GENVAR-REPEAT`
@@ -1440,8 +1440,8 @@ endmodule
 Reports:
 
 ```text
-E-GENVAR-REPEAT 8:3 genvar 'i' has the value 0 more than once
-E-GENVAR-REPEAT 11:3 genvar 'i' has the value 0 more than once
+E-GENVAR-REPEAT 2:3 genvar 'i' has the value 0 more than once
+E-GENVAR-REPEAT 5:3 genvar 'i' has the value 0 more than once
 ```
 
 ## `E-RECURSIVE-INST`
@@ -1472,7 +1472,7 @@ endmodule
 Reports:
 
 ```text
-E-RECURSIVE-INST 16:13 instantiation of 'self_inst' recurses without end
+E-RECURSIVE-INST 10:13 instantiation of 'self_inst' recurses without end
 ```
 
 ## `E-RECURSIVE-DEF`
@@ -1508,11 +1508,11 @@ endmodule
 Reports:
 
 ```text
-E-RECURSIVE-DEF 9:3 let 'own' uses itself
-E-RECURSIVE-DEF 10:3 let 'twice' uses itself
-E-RECURSIVE-DEF 13:3 result type of 'size' depends on itself
-E-RECURSIVE-DEF 16:3 argument types of 'wide' depend on themselves
-E-RECURSIVE-DEF 19:34 default value of argument 'x' uses itself
+E-RECURSIVE-DEF 2:3 let 'own' uses itself
+E-RECURSIVE-DEF 3:3 let 'twice' uses itself
+E-RECURSIVE-DEF 6:3 result type of 'size' depends on itself
+E-RECURSIVE-DEF 9:3 argument types of 'wide' depend on themselves
+E-RECURSIVE-DEF 12:34 default value of argument 'x' uses itself
 ```
 
 ## `E-NOT-EXPANDED`
@@ -1534,7 +1534,7 @@ endmodule
 Reports:
 
 ```text
-E-NOT-EXPANDED 12:1 dataflow needs a design with expanded instances
+E-NOT-EXPANDED 5:1 dataflow needs a design with expanded instances
 ```
 
 ## `W-DEFPARAM`
@@ -1558,7 +1558,7 @@ endmodule
 Reports:
 
 ```text
-W-DEFPARAM 14:12 defparam of 'u0.W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 8:12 defparam of 'u0.W' is deprecated; override the parameter in the instantiation
 ```
 
 ## `W-WIDTH-TRUNC`
@@ -1576,7 +1576,7 @@ endmodule
 Reports:
 
 ```text
-W-WIDTH-TRUNC 8:10 assignment truncates 16-bit value to 8 bits
+W-WIDTH-TRUNC 2:10 assignment truncates 16-bit value to 8 bits
 ```
 
 ## `W-LITERAL-TRUNC`
@@ -1597,7 +1597,7 @@ endmodule
 Reports:
 
 ```text
-W-LITERAL-TRUNC 8:30 literal 8'd300 does not fit in 8 bits
+W-LITERAL-TRUNC 2:30 literal 8'd300 does not fit in 8 bits
 ```
 
 ## `W-PORT-WIDTH`
@@ -1620,8 +1620,8 @@ endmodule
 Reports:
 
 ```text
-W-PORT-WIDTH 12:15 port 'a' of 'u_bad' is 8 bits wide but is connected to 4 bits
-W-PORT-WIDTH 12:22 port 'y' of 'u_bad' is 8 bits wide but is connected to 4 bits
+W-PORT-WIDTH 6:15 port 'a' of 'u_bad' is 8 bits wide but is connected to 4 bits
+W-PORT-WIDTH 6:22 port 'y' of 'u_bad' is 8 bits wide but is connected to 4 bits
 ```
 
 ## `W-SELECT-RANGE`
@@ -1667,13 +1667,13 @@ module top #(parameter int W = 8) (
 Reports:
 
 ```text
-W-SELECT-RANGE 16:17 'a[8]' is outside [7:0]
-W-SELECT-RANGE 17:17 'up[4]' is outside [0:3]
-W-SELECT-RANGE 18:19 'mem[2]' is outside [0:1]
-W-SELECT-RANGE 19:19 'a[W:W-1]' is partly outside [7:0]
-W-SELECT-RANGE 20:14 'a[9 -: 4]' is partly outside [7:0]
-W-SELECT-RANGE 23:14 'a[0 +: 9]' is partly outside [7:0]
-W-SELECT-RANGE 26:5 'w[8]' is outside [7:0]
+W-SELECT-RANGE 10:17 'a[8]' is outside [7:0]
+W-SELECT-RANGE 11:17 'up[4]' is outside [0:3]
+W-SELECT-RANGE 12:19 'mem[2]' is outside [0:1]
+W-SELECT-RANGE 13:19 'a[W:W-1]' is partly outside [7:0]
+W-SELECT-RANGE 14:14 'a[9 -: 4]' is partly outside [7:0]
+W-SELECT-RANGE 17:14 'a[0 +: 9]' is partly outside [7:0]
+W-SELECT-RANGE 20:5 'w[8]' is outside [7:0]
 ```
 
 ## `W-CONST-COMPARE`
@@ -1698,9 +1698,9 @@ endmodule
 Reports:
 
 ```text
-W-CONST-COMPARE 9:19 comparison is never true, as '4'b1x00' has x or z bits
-W-CONST-COMPARE 10:19 comparison is never false, as 'ANY' has x or z bits
-W-CONST-COMPARE 11:25 comparison is never true, as ''z' has x or z bits
+W-CONST-COMPARE 3:19 comparison is never true, as '4'b1x00' has x or z bits
+W-CONST-COMPARE 4:19 comparison is never false, as 'ANY' has x or z bits
+W-CONST-COMPARE 5:25 comparison is never true, as ''z' has x or z bits
 ```
 
 ## `W-CASE-NEVER`
@@ -1740,13 +1740,13 @@ endmodule
 Reports:
 
 ```text
-W-CASE-NEVER 16:7 case item '10' is never chosen, as the selector is from 0 to 3
-W-CASE-NEVER 19:24 case item '4'b1?0?' is never chosen, as only 'casez' lets its x or z bits match any value
-W-CASE-NEVER 19:43 case item 'LOAD' is never chosen, as only 'casez' lets its x or z bits match any value
-W-CASE-NEVER 20:44 case item '4'b0x0?' is never chosen, as only 'casex' lets its x or z bits match any value
-W-CASE-NEVER 21:38 case item '2' is never chosen, as the selector is from -2 to 1
-W-CASE-NEVER 22:26 case item '-1' is never chosen, as the selector is from 0 to 3
-W-CASE-NEVER 24:24 case item '4'b1x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+W-CASE-NEVER 10:7 case item '10' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 13:24 case item '4'b1?0?' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 13:43 case item 'LOAD' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 14:44 case item '4'b0x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+W-CASE-NEVER 15:38 case item '2' is never chosen, as the selector is from -2 to 1
+W-CASE-NEVER 16:26 case item '-1' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 18:24 case item '4'b1x0?' is never chosen, as only 'casex' lets its x or z bits match any value
 ```
 
 ## `W-COND-COVERED`
@@ -1787,8 +1787,8 @@ endmodule
 Reports:
 
 ```text
-W-COND-COVERED 15:15 condition 'a' is never true here, as an earlier one is the same
-W-COND-COVERED 17:32 condition 'b' is never true here, as an earlier one is the same
+W-COND-COVERED 8:15 condition 'a' is never true here, as an earlier one is the same
+W-COND-COVERED 10:32 condition 'b' is never true here, as an earlier one is the same
 ```
 
 ## `W-SAME-OPERANDS`
@@ -1833,11 +1833,11 @@ endmodule
 Reports:
 
 ```text
-W-SAME-OPERANDS 17:22 'p' is an operand of '&&' more than once
-W-SAME-OPERANDS 19:52 'a[1]&b[1]' is an operand of '|' more than once
-W-SAME-OPERANDS 20:27 'tag' is an operand of '==' more than once
-W-SAME-OPERANDS 24:32 'sum[0]' is an operand of '^' more than once
-W-SAME-OPERANDS 26:27 'a[1]' is an operand of '^' more than once
+W-SAME-OPERANDS 11:22 'p' is an operand of '&&' more than once
+W-SAME-OPERANDS 13:52 'a[1]&b[1]' is an operand of '|' more than once
+W-SAME-OPERANDS 14:27 'tag' is an operand of '==' more than once
+W-SAME-OPERANDS 18:32 'sum[0]' is an operand of '^' more than once
+W-SAME-OPERANDS 20:27 'a[1]' is an operand of '^' more than once
 ```
 
 ## `W-SIGN-LOST`
@@ -1862,7 +1862,7 @@ endmodule
 Reports:
 
 ```text
-W-SIGN-LOST 13:22 's' loses its sign in an unsigned expression
+W-SIGN-LOST 7:22 's' loses its sign in an unsigned expression
 ```
 
 ## `N-IMPLICIT-NET`
@@ -1885,7 +1885,7 @@ endmodule
 Reports:
 
 ```text
-N-IMPLICIT-NET 11:24 implicit net 'mid' declared
+N-IMPLICIT-NET 6:24 implicit net 'mid' declared
 ```
 
 ## `N-BLACKBOX`
@@ -1911,9 +1911,9 @@ endmodule
 Reports:
 
 ```text
-N-BLACKBOX 14:28 undefined module 'sky130_fd_sc_hd__nand2_1' is treated as a black box
-N-BLACKBOX 15:28 undefined module 'sky130_fd_sc_hd__inv_1' is treated as a black box
-N-BLACKBOX 16:28 undefined module 'sky130_fd_sc_hd__dfxtp_1' is treated as a black box
+N-BLACKBOX 8:28 undefined module 'sky130_fd_sc_hd__nand2_1' is treated as a black box
+N-BLACKBOX 9:28 undefined module 'sky130_fd_sc_hd__inv_1' is treated as a black box
+N-BLACKBOX 10:28 undefined module 'sky130_fd_sc_hd__dfxtp_1' is treated as a black box
 ```
 
 ## `N-UNCONNECTED`
@@ -1936,8 +1936,8 @@ endmodule
 Reports:
 
 ```text
-N-UNCONNECTED 11:8 input 'en' of 'u_empty' is unconnected
-N-UNCONNECTED 12:8 input 'en' of 'u_missing' is unconnected
+N-UNCONNECTED 6:8 input 'en' of 'u_empty' is unconnected
+N-UNCONNECTED 7:8 input 'en' of 'u_missing' is unconnected
 ```
 
 ## `W-MULTI-DRIVER`
@@ -1958,8 +1958,8 @@ endmodule
 Reports:
 
 ```text
-W-MULTI-DRIVER 9:10 'top.y[31]' has more than one driver
-W-MULTI-DRIVER 11:10 'top.z' has more than one driver
+W-MULTI-DRIVER 3:10 'top.y[31]' has more than one driver
+W-MULTI-DRIVER 5:10 'top.z' has more than one driver
 ```
 
 ## `W-LATCH-INFERRED`
@@ -1986,7 +1986,7 @@ endmodule
 Reports:
 
 ```text
-W-LATCH-INFERRED 8:3 latch inferred for 'top.x'
+W-LATCH-INFERRED 2:3 latch inferred for 'top.x'
 ```
 
 ## `W-COMB-LOOP`
@@ -2007,7 +2007,7 @@ endmodule
 Reports:
 
 ```text
-W-COMB-LOOP 9:10 combinational loop through 'top.loop_p', 'top.loop_q'
+W-COMB-LOOP 3:10 combinational loop through 'top.loop_p', 'top.loop_q'
 ```
 
 ## `W-CASE-COVERED`
@@ -2033,7 +2033,7 @@ endmodule
 Reports:
 
 ```text
-W-CASE-COVERED 12:7 an earlier case item covers '2'b0'
+W-CASE-COVERED 6:7 an earlier case item covers '2'b0'
 ```
 
 ## `W-SENSITIVITY`
@@ -2058,8 +2058,8 @@ endmodule
 Reports:
 
 ```text
-W-SENSITIVITY 11:3 sensitivity list has 'a', 'b' only in an expression, which may not change with it
-W-SENSITIVITY 15:3 sensitivity list has 'v' only in an expression, which may not change with it
+W-SENSITIVITY 5:3 sensitivity list has 'a', 'b' only in an expression, which may not change with it
+W-SENSITIVITY 9:3 sensitivity list has 'v' only in an expression, which may not change with it
 ```
 
 ## `W-READ-FIRST`
@@ -2105,9 +2105,9 @@ module top (
 Reports:
 
 ```text
-W-READ-FIRST 13:3 block reads 'late', which it assigns later, so a simulator uses the old value
-W-READ-FIRST 19:3 block reads 'tail', which it assigns later, so a simulator uses the old value
-W-READ-FIRST 45:3 block reads 'moved[2:1]', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 6:3 block reads 'late', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 12:3 block reads 'tail', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 38:3 block reads 'moved[2:1]', which it assigns later, so a simulator uses the old value
 ```
 
 ## `W-RACE`
@@ -2142,8 +2142,8 @@ endmodule
 Reports:
 
 ```text
-W-RACE 11:5 another block reads 'a' on the clock edge that assigns it with '='
-W-RACE 16:5 another block reads 'mem' on the clock edge that assigns it with '='
+W-RACE 5:5 another block reads 'a' on the clock edge that assigns it with '='
+W-RACE 10:5 another block reads 'mem' on the clock edge that assigns it with '='
 ```
 
 ## `W-RESET-STYLE`
@@ -2189,12 +2189,12 @@ module top (
 Reports:
 
 ```text
-W-RESET-STYLE 11:3 negedge 'rst_n' loads 'outside' like the clock
-W-RESET-STYLE 17:3 negedge 'rst' loads 'opposite', which only its other level resets
-W-RESET-STYLE 20:3 each of posedge 'clk', posedge 'rst' loads 'unclear' like a clock
-W-RESET-STYLE 28:3 posedge 'load' loads 'both' like the clock
-W-RESET-STYLE 28:3 posedge 'rst' loads 'both' like the clock
-W-RESET-STYLE 31:3 each of posedge 'clk', negedge 'rst_n' loads 'beside' like a clock
+W-RESET-STYLE 5:3 negedge 'rst_n' loads 'outside' like the clock
+W-RESET-STYLE 11:3 negedge 'rst' loads 'opposite', which only its other level resets
+W-RESET-STYLE 14:3 each of posedge 'clk', posedge 'rst' loads 'unclear' like a clock
+W-RESET-STYLE 22:3 posedge 'load' loads 'both' like the clock
+W-RESET-STYLE 22:3 posedge 'rst' loads 'both' like the clock
+W-RESET-STYLE 25:3 each of posedge 'clk', negedge 'rst_n' loads 'beside' like a clock
 ```
 
 ## `W-RESET-HOLD`
@@ -2240,7 +2240,7 @@ module top (
 Reports:
 
 ```text
-W-RESET-HOLD 13:3 reset on negedge 'rst_n' leaves 'tail' unchanged, so it acts as an enable
+W-RESET-HOLD 7:3 reset on negedge 'rst_n' leaves 'tail' unchanged, so it acts as an enable
 ```
 
 ## `W-INIT-ONCE`
@@ -2267,7 +2267,7 @@ endmodule
 Reports:
 
 ```text
-W-INIT-ONCE 9:9 initializer of variable 'top.t' runs only once, it does not follow 'top.a', 'top.b'
+W-INIT-ONCE 3:9 initializer of variable 'top.t' runs only once, it does not follow 'top.a', 'top.b'
 ```
 
 ## `W-LOOP-UNROLL`
@@ -2294,7 +2294,7 @@ endmodule
 Reports:
 
 ```text
-W-LOOP-UNROLL 14:5 loop cannot be unrolled, the values it assigns are unknown
+W-LOOP-UNROLL 6:5 loop cannot be unrolled, the values it assigns are unknown
 ```
 
 ## `W-UNFOLLOWED`
@@ -2317,7 +2317,7 @@ endmodule
 Reports:
 
 ```text
-W-UNFOLLOWED 13:14 'b.t' is not followed, its value is unknown
+W-UNFOLLOWED 7:14 'b.t' is not followed, its value is unknown
 ```
 
 ## `W-READMEM`
@@ -2337,7 +2337,7 @@ endmodule
 Reports:
 
 ```text
-W-READMEM 9:11 cannot read memory file 'data/no_such_file.hex'
+W-READMEM 3:11 cannot read memory file 'data/no_such_file.hex'
 ```
 
 ## `W-UNDRIVEN`
@@ -2366,9 +2366,9 @@ endmodule
 Reports:
 
 ```text
-W-UNDRIVEN 8:15 'top.part[5]' is read but never driven
-W-UNDRIVEN 9:20 'top.lanes[1]' is read but never driven
-W-UNDRIVEN 10:51 'top.entry.valid' is read but never driven
+W-UNDRIVEN 2:15 'top.part[5]' is read but never driven
+W-UNDRIVEN 3:20 'top.lanes[1]' is read but never driven
+W-UNDRIVEN 4:51 'top.entry.valid' is read but never driven
 ```
 
 ## `N-UNUSED`
@@ -2388,7 +2388,7 @@ endmodule
 Reports:
 
 ```text
-N-UNUSED 7:9 'top.never_read' is driven but never read
+N-UNUSED 2:9 'top.never_read' is driven but never read
 ```
 
 ## `E-EMIT-UNSUPPORTED`
@@ -2424,9 +2424,9 @@ endmodule
 Reports:
 
 ```text
-E-EMIT-UNSUPPORTED 18:18 'value' has the type of an enum that 'holder' does not declare
-E-EMIT-UNSUPPORTED 19:29 'value' has the type of an enum that 'holder' does not declare
-E-EMIT-UNSUPPORTED 21:14 'y' and 'x' have an unpacked structure type without a name
+E-EMIT-UNSUPPORTED 12:18 'value' has the type of an enum that 'holder' does not declare
+E-EMIT-UNSUPPORTED 13:29 'value' has the type of an enum that 'holder' does not declare
+E-EMIT-UNSUPPORTED 15:14 'y' and 'x' have an unpacked structure type without a name
 ```
 
 ## `E-RTLIL-UNSUPPORTED`
@@ -2449,8 +2449,8 @@ endmodule
 Reports:
 
 ```text
-E-RTLIL-UNSUPPORTED 8:3 a register with more than one clock edge has no rtlil form
-E-RTLIL-UNSUPPORTED 9:3 a register with more than one clock edge has no rtlil form
-E-RTLIL-UNSUPPORTED 10:3 a register with more than one clock edge has no rtlil form
-E-RTLIL-UNSUPPORTED 11:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 2:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 3:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 4:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 5:3 a register with more than one clock edge has no rtlil form
 ```

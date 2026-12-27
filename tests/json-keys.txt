@@ -48,6 +48,7 @@ dataflow signals
 dataflow signals[].kind
 dataflow signals[].name
 dataflow signals[].port
+dataflow signals[].unpacked
 dataflow signals[].width
 dataflow state_machines
 dataflow state_machines[].reset

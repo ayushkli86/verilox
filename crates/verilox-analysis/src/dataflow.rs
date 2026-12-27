@@ -242,8 +242,9 @@ pub struct Dataflow {
     pub latches: Vec<Latch>,
     /// Memories.
     pub memories: Vec<Memory>,
-    /// Diagnostics: multiple drivers, latches, loops, undriven and unused
-    /// signals.
+    /// Lint of the logic: multiple drivers, latches, combinational loops,
+    /// races, sensitivity lists, case items that are never chosen, undriven
+    /// and unused signals, and what could not be followed.
     pub diagnostics: Vec<Diagnostic>,
     pub(crate) numbers: Numbers,
     /// Drivers of each signal and drivers that read it, by signal number.

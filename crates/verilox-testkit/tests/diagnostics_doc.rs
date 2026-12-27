@@ -53,12 +53,29 @@ fn reported(fx: &Fixture, code: &str) -> Vec<String> {
     out
 }
 
+/// The lines of a fixture after its header.
+fn source_lines(fx: &Fixture) -> Vec<&str> {
+    let is_header = |l: &&str| l.trim().is_empty() || l.trim_start().starts_with("//");
+    fx.source.lines().skip_while(is_header).collect()
+}
+
+/// A report `CODE line:col text` with the line counted after a header.
+fn moved_up(report: &str, header: usize) -> String {
+    let words = |w: &str| {
+        let (line, col) = w.split_once(':')?;
+        let line = line.parse::<usize>().ok()?.checked_sub(header)?;
+        col.parse::<usize>().ok().filter(|_| line > 0)?;
+        Some(format!("{line}:{col}"))
+    };
+    let place = report.split(' ').find(|w| words(w).is_some());
+    match place.and_then(|w| Some((w, words(w)?))) {
+        Some((old, new)) => report.replacen(old, &new, 1),
+        None => report.to_string(),
+    }
+}
+
 fn body(fx: &Fixture) -> String {
-    let lines: Vec<&str> = fx
-        .source
-        .lines()
-        .skip_while(|l| l.trim().is_empty() || l.trim_start().starts_with("//"))
-        .collect();
+    let lines = source_lines(fx);
     let mut text = lines
         .iter()
         .take(MAX_LINES)
@@ -79,7 +96,7 @@ fn generate() -> String {
          Every diagnostic has a stable code: `E-` for errors, `W-` for warnings and\n\
          `N-` for notes. Messages are lowercase and name the construct. Each entry\n\
          below shows a test fixture that produces the code and what verilox reports\n\
-         for it. Positions are `line:col` in the fixture.\n\n\
+         for it. Positions are `line:col` in the text shown.\n\n\
          This file is generated from the fixtures and their snapshots by\n\
          `crates/verilox-testkit/tests/diagnostics_doc.rs`.\n",
     );
@@ -101,6 +118,8 @@ fn generate() -> String {
         });
         match example {
             Some((fx, lines)) => {
+                let header = fx.source.lines().count() - source_lines(fx).len();
+                let lines: Vec<String> = lines.iter().map(|l| moved_up(l, header)).collect();
                 let rel = fx
                     .path
                     .strip_prefix(workspace_root())

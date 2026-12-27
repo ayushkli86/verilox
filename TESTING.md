@@ -20,8 +20,8 @@ behavior that the LRM does not define (recovery, skipping, analysis output).
 | L6 | Property tests | arithmetic and lexer laws, and answers on random designs | reference models, constant evaluation, known state graphs, rules between answers | `proptest` in crates, `tests/values.rs`, `tests/known.rs`, `tests/cones.rs` | every push (small), nightly with new seeds |
 | L7 | Differential | elaboration matches an independent tool | slang JSON references | `tests/reference/`, `scripts/slang_reference.py` | every push |
 | L8 | Equivalence | emitted Verilog means the same as the input | Yosys `equiv_*` passes | `scripts/equiv.sh` | nightly |
-| L9 | Corpus | real designs parse and elaborate with zero errors | zero diagnostics | `tests/corpus.rs` | every push (small), nightly (large) |
-| L10 | Fuzzing | no panics, hangs or exponential blowups | crash-free | `fuzz/` | manual, before releases |
+| L9 | Corpus | real designs parse and elaborate with zero errors | zero diagnostics | `tests/corpus.rs` | nightly |
+| L10 | Fuzzing | no panics, hangs or exponential blowups | crash-free | `fuzz/` | nightly |
 | L11 | Benchmarks | performance vs Pyverilog and vs ourselves | recorded baselines | `bench/` | per release |
 | L12 | API compatibility | the public API, Python stub and JSON keys did not break | entry-point signatures, `Send`/`Sync` checks, `tests/json-keys.txt`, stubtest, cargo-semver-checks against the latest release tag | `crates/verilox/tests/api.rs`, `tests/json_keys.rs`, CI | every push |
 | L13 | Documentation | the examples of the guide and the READMEs run and print what the page shows | the pages | `bindings/python/tests/test_guide.py`, `crates/verilox/tests/examples.rs` | every push |
@@ -87,9 +87,9 @@ CI regenerates them and fails if they are stale.
 
 | Design | Parse | Elaborate | Analysis | Notes |
 |---|---|---|---|---|
-| PicoRV32 | zero errors, CST round-trip | `picorv32` | dataflow vs Pyverilog (normalized copy, `scripts/compare_pyverilog_dataflow.py`), emit + equivalence | Verilog-2005, every push |
+| PicoRV32 | zero errors, CST round-trip | `picorv32` | dataflow vs Pyverilog (normalized copy, `scripts/compare_pyverilog_dataflow.py`), emit + equivalence | Verilog-2005, nightly |
 | PicoRV32 netlist (Yosys) | zero errors | with `--blackbox-unknown` | cones | `bench/make_netlist.sh`, generated in CI |
-| Ibex | all `rtl/*.sv` | `ibex_top`, widths vs Verilator | dataflow | SystemVerilog, every push |
+| Ibex | all `rtl/*.sv` | `ibex_top`, widths vs Verilator | dataflow | SystemVerilog, nightly |
 | sv-tests | pass rate tracked | | | nightly |
 | CVA6, OpenTitan IPs | | zero errors | | nightly |
 
@@ -1095,3 +1095,4 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-20025 | `dataflow/block_variable_outside` | VLX-DATAFLOW, 23.6 | 3 | a variable of a named block that is read from outside is reported as not followed; W-UNFOLLOWED |
 | DF-20026 | `dataflow/multi_driver_bits` | VLX-DATAFLOW, 10.3.2 | 3 | the report of a second driver names the bits that both drive; W-MULTI-DRIVER |
 | DF-20027 | `dataflow/case_covered_function` | VLX-DATAFLOW, 12.5, 13.4 | 3 | an item of a case in a function that an earlier one covers; W-CASE-COVERED |
+| EL-26001 | `elab/pattern_one_item_sign` | 10.9, 11.4.10, 11.8.1 | 2 | one item alone in a pattern keeps its own sign for the operators in it |

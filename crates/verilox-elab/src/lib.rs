@@ -534,7 +534,8 @@ pub struct Design {
     instances: Instances,
     /// Which instances were made as copies, in order.
     copies: Vec<elab::Copied>,
-    /// Top-level instances in name order.
+    /// Top-level instances, in the order of [`Options::tops`] or by name when
+    /// that is empty.
     pub tops: Vec<InstanceId>,
     /// Elaborated with [`Options::expand`].
     pub expanded: bool,

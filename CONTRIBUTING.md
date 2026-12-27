@@ -88,8 +88,9 @@ Optional tools:
 | Valgrind | `scripts/instruction_counts.sh` (instruction counts) |
 
 Corpus tests need the third-party designs: `scripts/fetch_corpus.sh`, then
-`cargo test --workspace -- --ignored`. `scripts/corpus_stats.sh` prints time
-and peak memory per design (the nightly job publishes it).
+`SV_TESTS=$PWD/corpus/sv-tests cargo test --workspace -- --ignored`.
+`scripts/corpus_stats.sh` prints time and peak memory per design (the nightly
+job publishes it).
 `scripts/instruction_counts.sh` fails when a design needs over 10% more
 instructions than `bench/instructions.tsv` says; if a change is worth that,
 run it with `--update`.

@@ -292,5 +292,5 @@ print(test.scan_chain("top.scan_out").complete)
 | `W-INIT-ONCE` | an initializer that looks like logic, `logic t = a & b;`, runs only once, as does that of a local variable that changes and is not `automatic` |
 | `W-READ-FIRST` | a combinational block reads a variable that it assigns only later: a simulator uses the old value, hardware the new one |
 | `W-RACE` | a clocked block assigns with `=` what another one reads on the same clock edge |
-| `W-UNDRIVEN` | a signal, or bits of one, is read but never driven |
+| `W-UNDRIVEN` | a signal, or bits of one, is read but never driven, or an output of a top module has no driver |
 | `N-UNUSED` | a signal is driven but never read |
