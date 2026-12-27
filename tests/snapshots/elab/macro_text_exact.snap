@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a macro keeps the spaces and escapes of its text in quotes, pastes the text of a macro, and drops an empty argument"
+input_file: tests/fixtures/elab/macro_text_exact.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic
+  port output y: logic[31:0]
+  port output w: logic[15:0]
+  port output z: logic
+  net a: logic width 1
+  var y: logic[31:0] width 32
+  var w: logic[15:0] width 16
+  var z: logic width 1
+  net foo_q: logic width 1
+  net x: logic width 1
+-- specializations --
+top: 1

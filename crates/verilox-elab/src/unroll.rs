@@ -593,6 +593,11 @@ impl Elab<'_> {
                     _ => None,
                 }
             }
+            // `&` with an operand that is 0 has no bit set.
+            (BinaryExpr, Some(Amp)) if !self.is_const(env, e) => {
+                let zero = |x: &SyntaxNode| self.truth_of(env, x, false) == Some(false);
+                sub.iter().any(zero).then_some(false)
+            }
             _ => match self.try_const(env, e) {
                 Some(v) => truth(&v),
                 None if ranges => self.never_holds(env, e).then_some(false),

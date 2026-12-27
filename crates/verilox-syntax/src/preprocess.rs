@@ -1782,9 +1782,16 @@ impl Pp<'_> {
                         out.out.pop();
                     }
                     if out.chain.is_none() && out.out.len() > start {
-                        if let Some(last) = out.out.pop() {
-                            out.chain = Some(self.text(last.tok));
+                        let last = out.out.pop().into_iter().collect::<Vec<_>>();
+                        // A macro used before the paste gives its text.
+                        let mut last = match last.first().map(|r| r.kind()) {
+                            Some(SyntaxKind::MacroUsage) => self.expand_list(last, Some(name)),
+                            _ => last,
+                        };
+                        if let Some(end) = last.pop() {
+                            out.chain = Some(self.text(end.tok));
                         }
+                        out.out.extend(last);
                     }
                     out.paste = true;
                 }
@@ -1866,17 +1873,10 @@ impl Pp<'_> {
 
     fn stringify(&self, pieces: &[Raw]) -> String {
         let mut s = String::from("\"");
-        let mut space = false;
         for r in pieces {
-            if r.kind().is_trivia() {
-                space = s.len() > 1;
-                continue;
-            }
-            if space {
-                s.push(' ');
-                space = false;
-            }
             match r.kind() {
+                SyntaxKind::Whitespace => s.push_str(self.db.text(r.tok.span)),
+                k if k.is_trivia() => s.push(' '),
                 SyntaxKind::MacroEscapedQuote => s.push_str("\\\""),
                 _ => s.push_str(self.db.text(r.tok.span)),
             }
@@ -1894,10 +1894,10 @@ impl Pp<'_> {
             return;
         }
         let toks = trim(&toks);
+        out.paste = false;
         let Some(first) = toks.first().copied() else {
             return;
         };
-        out.paste = false;
         let text = self.text(first.tok);
         match &mut out.chain {
             Some(chain) => chain.push_str(&text),

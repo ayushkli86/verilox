@@ -428,7 +428,9 @@ impl Lexer {
             }
             Some(b) if !b.is_ascii_whitespace() => {
                 let mut i = start + 1;
-                while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                // The end of a macro's text in quotes is no part of a name.
+                let quote = |i: usize| bytes[i..].starts_with(b"`\"");
+                while i < bytes.len() && !bytes[i].is_ascii_whitespace() && !quote(i) {
                     i += 1;
                 }
                 (SyntaxKind::EscapedIdent, i)

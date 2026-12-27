@@ -1,0 +1,78 @@
+{
+  "fixture": "elab/macro_text_exact",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "net",
+          "name": "foo_q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[15:0]",
+          "width": 16
+        },
+        {
+          "kind": "net",
+          "name": "x",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "z",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

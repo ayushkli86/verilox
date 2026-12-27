@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a parameter in a header can have a type name with dimensions
+input_file: tests/fixtures/elab/parameter_type_dims.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output y: logic[3:0]
+  var y: logic[3:0] width 4
+top.u (module sub)
+  param N = 4
+  param T = type logic
+  param INIT = 4'b1111
+  param M = 1
+  port output y: logic[3:0]
+  var y: logic[3:0] width 4
+-- specializations --
+top: 1
+sub N=4 T=logic INIT=4'b1111 M=1: 1

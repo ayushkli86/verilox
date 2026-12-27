@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a path from $root names a signal of a top module
+input_file: tests/fixtures/elab/root_path.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic
+  port output y: logic
+  scope g
+  net a: logic width 1
+  var y: logic width 1
+  net g.w: logic width 1
+top.u (module leaf)
+  port output y: logic
+  var y: logic width 1
+-- specializations --
+top: 1
+leaf: 1

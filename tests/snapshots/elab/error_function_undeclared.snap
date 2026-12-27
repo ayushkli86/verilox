@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a name in the body of a function that nothing declares
+input_file: tests/fixtures/elab/error_function_undeclared.sv
+---
+== diagnostics ==
+E-UNDECLARED 9:13 undeclared identifier 'missing'
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+-- specializations --
+top: 1

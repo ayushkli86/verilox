@@ -1,0 +1,58 @@
+{
+  "fixture": "elab/parameter_type_dims",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "INIT": "4'b1111",
+        "M": "1",
+        "N": "4",
+        "T": "type logic"
+      },
+      "path": "top.u",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

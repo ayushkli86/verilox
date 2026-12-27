@@ -600,6 +600,12 @@ fn param_assign(p: &mut Parser, is_type: bool) {
     m.complete(p, ParamAssign);
 }
 
+/// Whether token `i` is a type name with packed dimensions before a name:
+/// `T [N-1:0] INIT`.
+fn type_with_dims(p: &Parser, i: usize) -> bool {
+    is_name_kind(p.nth(i)) && p.nth(i + 1) == LBracket && is_name_kind(p.nth(skip_dims(p, i + 1)))
+}
+
 fn param_port_list(p: &mut Parser) {
     let m = p.start();
     p.bump();
@@ -619,6 +625,7 @@ fn param_port_list(p: &mut Parser) {
                 } else if is_type_keyword(p.current())
                     || p.at_any(&[KwSigned, KwUnsigned, LBracket])
                     || (at_name(p) && !matches!(p.nth(1), Eq | Comma | RParen | LBracket))
+                    || type_with_dims(p, 0)
                 {
                     type_mode = false;
                     param_type(p);
@@ -628,6 +635,7 @@ fn param_port_list(p: &mut Parser) {
                 while p.at(Comma)
                     && is_name_kind(p.nth(1))
                     && matches!(p.nth(2), Eq | Comma | RParen | LBracket)
+                    && !type_with_dims(p, 1)
                 {
                     p.bump();
                     param_assign(p, type_mode);

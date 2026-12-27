@@ -1,0 +1,28 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an output of the top module without a driver is reported, a signal on a port that nothing reads is not"
+input_file: tests/fixtures/dataflow/undriven_output.sv
+---
+== diagnostics ==
+W-UNDRIVEN 10:44 output 'top.z' is never driven
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.u.a
+top.y
+  comb connection @12:30 <- top.u.y
+top.open
+  read by top.u.unread
+top.u.a
+  comb connection @12:11 <- top.a
+  read by top.u.y
+top.u.unread
+  comb connection @12:15 <- top.open
+top.u.y
+  comb assign @8:10 <- top.u.a
+  read by top.y
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a
+fan-in of top.z: (none)

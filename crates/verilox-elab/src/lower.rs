@@ -2,7 +2,7 @@
 use std::rc::Rc;
 
 use verilox_const::{Bit, LogicVec, MAX_WIDTH};
-use verilox_diag::Code;
+use verilox_diag::{Code, Diagnostic};
 use verilox_hir::internal as ast;
 use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
@@ -1757,7 +1757,13 @@ impl Elab<'_> {
                     found,
                     Some(Instance(..) | InstArray { .. } | Block(..) | Blocks(..))
                 ) {
-                    self.not_followed(e, dflt);
+                    let span = self.lib.span(e);
+                    let known = |d: &Diagnostic| d.code == Code::Undeclared && Some(d.span) == span;
+                    match found.is_none() && e.kind() == SyntaxKind::NameExpr {
+                        true if self.diags.iter().any(known) => {}
+                        true => self.undeclared(env, e),
+                        false => self.not_followed(e, dflt),
+                    }
                 }
                 let idx: Vec<Expr> = if e.kind() == SyntaxKind::SelectExpr {
                     ast::exprs(e)

@@ -1078,3 +1078,10 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-20009 | `codegen/rtlil_stream_to_wider` | VLX-RTLIL, 11.4.14.1 | 3 | a stream fills a wider port, argument or function result from the left |
 | CG-20010 | `codegen/rtlil_braces_wrap` | VLX-RTLIL, 11.4.12, 11.8.1 | 3 | a signed sum in braces has the values of its own width, as an index and in a comparison |
 | DF-20011 | `dataflow/concat_target_index` | VLX-DATAFLOW, 10.4.1, 11.4.12 | 3 | the indexes of a concatenation target are evaluated before any of its parts change |
+| EL-20012 | `elab/root_path` | 23.3.1, 23.6 | 2 | a path from $root names a signal of a top module |
+| EL-20013 | `elab/error_function_undeclared` | 13.4, 6.10 | 2 | a name in the body of a function that nothing declares; E-UNDECLARED |
+| EL-20014 | `elab/macro_text_exact` | 22.5.1 | 2 | a macro keeps the spaces and escapes of its text in quotes, pastes the text of a macro, and drops an empty argument |
+| EL-20015 | `elab/parameter_type_dims` | 6.20.1 | 2 | a parameter in a header can have a type name with dimensions |
+| DF-20016 | `dataflow/port_expression_header` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port with an expression in the header of an old module is reported as not followed; W-UNFOLLOWED, W-UNDRIVEN, W-PORT-WIDTH |
+| DF-20017 | `dataflow/undriven_output` | VLX-DATAFLOW, 23.2.2 | 3 | an output of the top module without a driver is reported, a signal on a port that nothing reads is not; W-UNDRIVEN |
+| EL-20018 | `elab/warning_in_dead_branch` | 12.4, 12.5 | 2 | width and select warnings follow constant guards, also with &, and look into case (1) with run-time labels; W-SELECT-RANGE |

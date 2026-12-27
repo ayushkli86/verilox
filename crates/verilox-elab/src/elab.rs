@@ -2068,9 +2068,17 @@ impl<'a> Elab<'a> {
                     .as_ref()
                     .and_then(|e| ast::path_segments(e).pop())
             });
-            if let Some(name) = name {
-                order.push((name, self.lib.span(&p)));
+            let Some(name) = name else { continue };
+            let own = ast::first_expr(&p).is_none_or(|e| {
+                e.kind() == SyntaxKind::NameExpr && ast::path_segments(&e) == [name.clone()]
+            });
+            if !own {
+                let message = format!(
+                    "port expression of '{name}' is not followed, its signals are not connected"
+                );
+                self.diag(Code::Unfollowed, self.lib.span(&p), message);
             }
+            order.push((name, self.lib.span(&p)));
         }
         if let Some(st) = self.stack.last_mut() {
             st.port_order = order;

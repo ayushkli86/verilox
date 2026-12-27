@@ -593,6 +593,10 @@ impl<'a> ItemNames<'a> {
             },
             SyntaxKind::MemberExpr => {
                 let base = ast::first_expr(e)?;
+                // From the top, a path has the name of the top module first.
+                if base.kind() == SyntaxKind::SystemCallExpr && ast::text(&base) == "$root" {
+                    return ast::name_of(e);
+                }
                 Some(format!("{}.{}", self.chain(&base)?, ast::name_of(e)?))
             }
             SyntaxKind::SelectExpr => {

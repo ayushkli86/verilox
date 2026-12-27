@@ -167,7 +167,7 @@ impl Elab<'_> {
                     Some(ast::nth_expr(&outer, 1).as_ref() == Some(&inner))
                 }
                 BinaryExpr if follows => match ast::operator(&outer) {
-                    Some(AmpAmp | Arrow) => Some(true),
+                    Some(AmpAmp | Amp | Arrow) => Some(true),
                     Some(PipePipe) => Some(false),
                     _ => None,
                 },
@@ -180,7 +180,11 @@ impl Elab<'_> {
                     None
                 }
                 CaseStmt if follows => {
-                    if first.as_ref().is_some_and(|s| self.is_const(env, s)) {
+                    let items = ast::children(&outer, CaseItem);
+                    let labels: Vec<SyntaxNode> = items
+                        .flat_map(|i| ast::exprs(&i).collect::<Vec<_>>())
+                        .collect();
+                    if first.iter().chain(&labels).all(|s| self.is_const(env, s)) {
                         return true;
                     }
                     None

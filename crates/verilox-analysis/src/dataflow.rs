@@ -1385,7 +1385,21 @@ fn check(
                 || task_reads.contains(&sig);
             let is_port = || inst.port(&s.name).is_some() || top_direction(design, sig).is_some();
             let unknown = df.unknown_pins.contains_key(&sig);
-            if read && !driven && !unknown && !tops_in.contains(&sig) {
+            // A port that nothing behind it reads is no use.
+            let only_ports = || {
+                let port =
+                    |d: &Driver| matches!(d.origin, Origin::PortIn { .. } | Origin::PortOut { .. });
+                let mut all = Ranges::default();
+                all.add(0, df.numbers.width(sig).max(1));
+                let others = df.proc_reads.contains(&sig) || task_reads.contains(&sig);
+                !others && df.readers_of(sig).all(port) && used(df, sig, &all, 0, &mut 0).is_empty()
+            };
+            let out = top_direction(design, sig) == Some(Direction::Out);
+            if out && !read && !driven && !unknown {
+                let message = format!("output '{}' is never driven", name(sig));
+                diags.push(Diagnostic::new(Code::Undriven, s.span, message));
+            }
+            if read && !driven && !unknown && !tops_in.contains(&sig) && !only_ports() {
                 diags.push(Diagnostic::new(
                     Code::Undriven,
                     s.span,

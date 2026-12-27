@@ -201,7 +201,42 @@ pub(crate) fn min_bits(v: &LogicVec) -> u32 {
 }
 
 impl Elab<'_> {
+    /// Whether a skipped DPI import declares a function `name`.
+    fn is_dpi(&self, name: &str) -> bool {
+        let skipped = |n: &SyntaxNode| {
+            let words = ast::tokens(n);
+            n.kind() == SyntaxKind::VerifSkip
+                && ast::has_token(n, SyntaxKind::KwImport)
+                && words.into_iter().any(|t| t.text() == name)
+        };
+        let mut units = self.lib.units.iter();
+        units.any(|u| u.root.descendants().any(|n| skipped(&n)))
+    }
+
+    /// The top instance that `$root.top` names (LRM 23.3.1).
+    fn root_member(&mut self, e: &SyntaxNode) -> Option<Res> {
+        let base = ast::first_expr(e)?;
+        if base.kind() != SyntaxKind::SystemCallExpr || ast::text(&base) != "$root" {
+            return None;
+        }
+        let name = ast::name_of(e)?;
+        let mut all = self.instances.iter();
+        let top = all.find(|(_, i)| i.parent.is_none() && i.name == name);
+        if let Some(id) = top.map(|(id, _)| id) {
+            return Some(Res::Instance(id, None));
+        }
+        self.later = true;
+        Some(Res::Missing(format!(
+            "undeclared identifier '$root.{name}'"
+        )))
+    }
+
     pub(crate) fn resolve(&mut self, env: &Env, e: &SyntaxNode) -> Option<Res> {
+        if e.kind() == SyntaxKind::MemberExpr {
+            if let Some(found) = self.root_member(e) {
+                return Some(found);
+            }
+        }
         match e.kind() {
             SyntaxKind::NameExpr => {
                 let mut segs = ast::segments(e);
@@ -646,7 +681,7 @@ impl Elab<'_> {
                 Value::Str(s) => (s.len() as u32).saturating_mul(8),
                 Value::Real(_) | Value::Array(_) => return,
             };
-            if bits > lw {
+            if bits > lw && !self.is_dead(env, r) {
                 self.diag(
                     Code::WidthTrunc,
                     span,
@@ -661,7 +696,7 @@ impl Elab<'_> {
         let Some(ew) = self.eff_width(env, r) else {
             return;
         };
-        if ew > lw {
+        if ew > lw && !self.is_dead(env, r) {
             self.diag(
                 Code::WidthTrunc,
                 span,
@@ -1595,7 +1630,9 @@ impl Elab<'_> {
                             let segs = ast::path_segments(&callee);
                             if let [name] = segs.as_slice() {
                                 let span = self.lib.span(&callee);
-                                self.unresolved(env, name, "function", span);
+                                if !self.is_dpi(name) {
+                                    self.unresolved(env, name, "function", span);
+                                }
                             }
                             ok = false;
                         }

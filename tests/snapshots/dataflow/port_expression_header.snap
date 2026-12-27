@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a port with an expression in the header of an old module is reported as not followed
+input_file: tests/fixtures/dataflow/port_expression_header.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 9:14 port expression of 'p' is not followed, its signals are not connected
+W-UNFOLLOWED 9:21 port expression of 'y' is not followed, its signals are not connected
+W-UNDRIVEN 10:15 'top.u.a' is read but never driven
+N-UNUSED 11:10 'top.u.z' is driven but never read
+W-PORT-WIDTH 15:11 port 'p' of 'u' is 1 bits wide but is connected to 4 bits
+== output ==
+-- signals --
+top.p
+  comb input
+  read by top.u.p
+top.y
+  read by top.u.y
+top.u.a
+  read by top.u.z
+top.u.z
+  comb assign @12:10 <- ^top.u.a
+top.u.p
+  comb connection @15:11 <- top.p
+top.u.y
+  comb connection @15:18 <- top.y
+-- cones --
+fan-out of top.p: (none)
+fan-in of top.y: (none)
