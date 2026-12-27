@@ -93,6 +93,11 @@ enables without a net name are not compared).
    simulated alone in Icarus with 5,000 random cycles after a reset, it gives
    the same outputs as yosys-slang's netlist. The SRAM models are inside
    `translate_off` text, which both tools skip.
+   Proven again on 2026-12-28, except that the x-aware runs of
+   `wt_dcache_wbuffer` and `scoreboard` were cut off at 6 GB. For
+   `fpnew_cast_multi` the base of `2 ** n` is made unsigned in yosys-slang's
+   netlist: Yosys reads a signed one as a negative number, so that `2 ** 3`
+   gives -8.
 
 Random simulation of whole cores with the same tool: PicoRV32, 20,000 cycles,
 no difference; `ibex_top`, three seeds of 20,000 cycles, no output where the
