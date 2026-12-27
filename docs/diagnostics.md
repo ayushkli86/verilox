@@ -491,22 +491,22 @@ W-MODULE-REDEFINED 19:9 package 'p' is defined again
 
 Undeclared identifier, error.
 
-Example, `tests/fixtures/elab/error_default_nettype_none.sv`:
+Example, `tests/fixtures/elab/error_block_index.sv`:
 
 ```systemverilog
-`default_nettype none
-module top (input wire a, output wire y);
-  assign t = a;
-  assign y = t;
+module top (input logic a, output logic y);
+  for (genvar i = 0; i < 2; i++) begin : g
+    logic t;
+    assign t = a;
+  end
+  assign y = g[2].t;
 endmodule
-`default_nettype wire
 ```
 
 Reports:
 
 ```text
-E-UNDECLARED 9:10 undeclared identifier 't'
-E-UNDECLARED 10:14 undeclared identifier 't'
+E-UNDECLARED 12:14 'g[2]' does not exist
 ```
 
 ## `E-AMBIGUOUS-IMPORT`
@@ -809,6 +809,27 @@ Reports:
 E-PARAM-UNKNOWN 13:17 'leaf' has no parameter 'DEPTH'
 ```
 
+## `E-PORT-TWICE`
+
+Port connected twice in one instance, error.
+
+Example, `tests/fixtures/elab/error_port_twice.sv`:
+
+```systemverilog
+module leaf (input logic a, output logic y);
+  assign y = a;
+endmodule
+module top (input logic p, q, output logic y);
+  leaf u (.a(p), .a(q), .y(y));
+endmodule
+```
+
+Reports:
+
+```text
+E-PORT-TWICE 11:18 port 'a' is connected twice
+```
+
 ## `E-PORT-UNKNOWN`
 
 Connection to a port that does not exist, error.
@@ -1105,23 +1126,29 @@ E-PATTERN-COUNT 14:15 assignment pattern has 3 values for 4 elements
 
 Name declared twice in one scope, error.
 
-Example, `tests/fixtures/elab/error_redeclared.sv`:
+Example, `tests/fixtures/elab/error_parameter_twice.sv`:
 
 ```systemverilog
-module top (input logic a, output logic y);
-  logic v;
-  wire v;
-  logic a;
-  assign v = a;
-  assign y = v;
+module top #(parameter int W = 4) (output logic [7:0] y);
+  localparam int N = 4;
+  localparam int N = 8;
+  typedef logic [3:0] word_t;
+  typedef logic [7:0] word_t;
+  if (1) begin : g
+    localparam int N = 2;
+    typedef logic word_t;
+    word_t x;
+    assign x = N[0];
+  end
+  assign y = 8'(N + W);
 endmodule
 ```
 
 Reports:
 
 ```text
-E-REDECLARED 9:8 'v' is already declared in this scope
-E-REDECLARED 10:9 'a' is already declared in this scope
+E-REDECLARED 9:18 'N' is already declared in this scope
+E-REDECLARED 11:3 'word_t' is already declared in this scope
 ```
 
 ## `E-VAR-DRIVERS`

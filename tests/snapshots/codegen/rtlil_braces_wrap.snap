@@ -1,0 +1,77 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signed sum in braces has the values of its own width, as an index and in a comparison"
+input_file: tests/fixtures/codegen/rtlil_braces_wrap.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 signed \s
+  wire input 2 \a
+  wire width 8 output 3 \y
+  wire output 4 \z
+  wire width 3 $add$1_Y
+  wire width 8 $2\y
+  wire width 8 $0\y
+  wire width 5 $add$4_Y
+  wire $eq$5_Y
+  cell $add $add$1
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 3
+    connect \A { \s [1] \s }
+    connect \B 3'001
+    connect \Y $add$1_Y
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 5
+    parameter \B_WIDTH 5
+    parameter \Y_WIDTH 5
+    connect \A { \s [1] \s [1] \s [1] \s }
+    connect \B 5'00000
+    connect \Y $add$4_Y
+  end
+  cell $eq $eq$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 5
+    parameter \B_WIDTH 5
+    parameter \Y_WIDTH 1
+    connect \A $add$4_Y
+    connect \B 5'11111
+    connect \Y $eq$5_Y
+  end
+  process $proc$3
+    assign $2\y 8'00000000
+    assign $0\y $2\y
+    switch $add$1_Y
+      case 3'000
+        assign $2\y [0] \a
+      case 3'001
+        assign $2\y [1] \a
+      case 3'010
+        assign $2\y [2] \a
+      case 3'011
+        assign $2\y [3] \a
+      case 3'100
+        assign $2\y [4] \a
+      case 3'101
+        assign $2\y [5] \a
+      case 3'110
+        assign $2\y [6] \a
+      case 3'111
+        assign $2\y [7] \a
+      case 
+    end
+    sync always
+      update \y $0\y
+  end
+  connect \z $eq$5_Y
+end

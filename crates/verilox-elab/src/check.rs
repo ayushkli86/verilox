@@ -286,7 +286,14 @@ impl Elab<'_> {
                     Res::Blocks(v, via) if !part => {
                         match index(self).and_then(|i| v.iter().find(|(k, _, _)| *k == i)) {
                             Some((_, f, _)) => Res::Block(*f, via),
-                            None => Res::Opaque,
+                            None => match index(self) {
+                                Some(i) if !v.is_empty() => {
+                                    let text = ast::first_expr(e).map(|b| ast::text(&b));
+                                    let text = text.unwrap_or_default();
+                                    Res::Missing(format!("'{text}[{i}]' does not exist"))
+                                }
+                                _ => Res::Opaque,
+                            },
                         }
                     }
                     Res::Signal { ty, dir, id } => {
@@ -1830,6 +1837,10 @@ impl Elab<'_> {
                         Some(Sym::Signal { ty, .. }) => {
                             self.object_width(&ty, p, count, inst, c.span);
                         }
+                        // LRM 23.3.2.2: as `.port(port)`.
+                        Some(Sym::Const { ty, .. }) if p.direction == Direction::In => {
+                            self.object_width(&ty, p, count, inst, c.span);
+                        }
                         _ => self.no_implicit_signal(&p.name, c.span),
                     },
                     (None, false) => unconnected(self),
@@ -1874,6 +1885,9 @@ impl Elab<'_> {
         let Some(pty) = p.ty.as_ref().filter(|ty| !takes_type(x, ty)) else {
             return;
         };
+        if x.kind() == SyntaxKind::StreamingExpr && p.direction == Direction::In {
+            return self.shape_check(env, pty, x, span);
+        }
         let et = self.expr_ty(env, x);
         let warn = |me: &mut Self, have, want| me.warn_port_width(p, have, want, inst, span);
         if !pty.unpacked.is_empty() || et.as_ref().is_some_and(|t| !t.unpacked.is_empty()) {

@@ -166,7 +166,7 @@ fn in_context(e: &Expr, width: u32, signed: bool) -> Range {
                 step: 0,
             };
             for p in parts {
-                let v = match in_context(p, p.width, false) {
+                let v = match in_context(p, p.width, p.signed) {
                     v if v.min < 0 => all(p.width, false),
                     v => v,
                 };

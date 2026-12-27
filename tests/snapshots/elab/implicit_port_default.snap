@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: ".* leaves a port at its default when nothing has its name, and connects parameters as .name does"
+input_file: tests/fixtures/elab/implicit_port_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam k = 4'b11
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  scope g
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+  var g.y: logic[3:0] width 4
+  var g.en: logic width 1
+top.all (module leaf)
+  port input a: logic[3:0]
+  port input k: logic[3:0]
+  port input en: logic
+  port output y: logic[3:0]
+  net a: logic[3:0] width 4
+  net k: logic[3:0] width 4
+  net en: logic width 1
+  var y: logic[3:0] width 4
+top.g.named (module leaf)
+  port input a: logic[3:0]
+  port input k: logic[3:0]
+  port input en: logic
+  port output y: logic[3:0]
+  net a: logic[3:0] width 4
+  net k: logic[3:0] width 4
+  net en: logic width 1
+  var y: logic[3:0] width 4
+-- specializations --
+top: 1
+leaf: 2

@@ -546,6 +546,45 @@ impl<'a> ItemNames<'a> {
         (found != name || !simple_name(name)).then(|| ident(&found))
     }
 
+    fn param(&self, name: &str) -> Option<i64> {
+        let inst = &self.known.design[self.known.inst];
+        match &inst.params.iter().find(|p| p.name == name)?.value {
+            ParamValue::Value(v, _) => v.as_i64(),
+            _ => None,
+        }
+    }
+
+    /// The value of a constant index, such as `i - 1` in a generate loop.
+    fn index(&self, e: &SyntaxNode) -> Option<i64> {
+        let operands: Vec<SyntaxNode> = ast::exprs(e).collect();
+        match (e.kind(), operands.as_slice()) {
+            (SyntaxKind::LiteralExpr, _) => ast::text(e).parse().ok(),
+            (SyntaxKind::NameExpr, _) => {
+                let n = ast::path_segments(e).pop()?;
+                match self.is_local(&n, e) {
+                    true => None,
+                    false => match self.constant(&n) {
+                        Some((_, value, _)) => value.as_i64(),
+                        None => self.param(&n),
+                    },
+                }
+            }
+            (SyntaxKind::ParenExpr, [x]) => self.index(x),
+            (SyntaxKind::BinaryExpr, [a, b]) => {
+                let (a, b) = (self.index(a)?, self.index(b)?);
+                match ast::operator(e)? {
+                    SyntaxKind::Plus => a.checked_add(b),
+                    SyntaxKind::Minus => a.checked_sub(b),
+                    SyntaxKind::Star => a.checked_mul(b),
+                    SyntaxKind::Slash => a.checked_div(b),
+                    SyntaxKind::Percent => a.checked_rem(b),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn chain(&self, e: &SyntaxNode) -> Option<String> {
         match e.kind() {
             SyntaxKind::NameExpr => match ast::path_segments(e).as_slice() {
@@ -561,19 +600,14 @@ impl<'a> ItemNames<'a> {
                 if sub.len() != 2 || ast::has_token(e, SyntaxKind::Colon) {
                     return None;
                 }
+                let own = sub.first().filter(|b| b.kind() == SyntaxKind::NameExpr);
+                let own = own.and_then(|b| ast::path_segments(b).pop());
+                if own.is_some_and(|n| self.object(&n).is_some()) {
+                    return None;
+                }
                 let base = self.chain(sub.first()?)?;
                 let index = sub.get(1)?;
-                let i = match index.kind() {
-                    SyntaxKind::LiteralExpr => ast::text(index).parse::<i64>().ok()?,
-                    SyntaxKind::NameExpr => {
-                        let n = ast::path_segments(index).pop()?;
-                        if self.is_local(&n, index) {
-                            return None;
-                        }
-                        self.constant(&n)?.1.as_i64()?
-                    }
-                    _ => return None,
-                };
+                let i = self.index(index)?;
                 Some(format!("{base}[{i}]"))
             }
             _ => None,

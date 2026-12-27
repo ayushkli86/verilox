@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+use std::rc::Rc;
+
 use verilox_const::{Bit, LogicVec, MAX_WIDTH};
 use verilox_diag::Code;
 use verilox_hir::internal as ast;
@@ -534,6 +536,28 @@ fn defaults(ty: &Ty, lsb: u32, out: &mut Vec<(u32, LogicVec)>) {
             Some(v) => out.push((at, v)),
             None => defaults(&m.ty, at, out),
         }
+    }
+}
+
+/// LRM 11.4.14.1: a wider target takes a stream from its left and zeros on the
+/// right, a narrower one its leftmost bits.
+fn justified(stream: Expr, width: u32) -> Expr {
+    let Some(pad) = width.checked_sub(stream.width).filter(|p| *p > 0) else {
+        let above = stream.width.saturating_sub(width);
+        return slice_expr(&stream, above, width.min(stream.width));
+    };
+    let span = stream.span;
+    let zeros = Expr {
+        kind: ExprKind::Const(LogicVec::zeros(pad)),
+        width: pad,
+        signed: false,
+        span,
+    };
+    Expr {
+        kind: ExprKind::Concat(vec![stream, zeros]),
+        width,
+        signed: false,
+        span,
     }
 }
 
@@ -1569,7 +1593,8 @@ impl Elab<'_> {
         let (a_width, a_signed) = (a.width, a.signed);
         let item_value = |v: Expr| {
             let v = settle(v, common.width);
-            let v = match a_width.max(v.width) < common.width {
+            let grows = is_open(&v) && v.width < common.width;
+            let v = match grows || a_width.max(v.width) < common.width {
                 true => widen(v, common.width, common.signed),
                 false => v,
             };
@@ -1691,11 +1716,13 @@ impl Elab<'_> {
                     continue;
                 }
             };
-            out.push(if takes_type(x, &f.ty) {
-                self.lower_to(env, x, &f.ty, dflt)
-            } else {
-                self.lower_sized(env, x, dflt, width)
-            });
+            out.push(
+                if takes_type(x, &f.ty) || x.kind() == SyntaxKind::StreamingExpr {
+                    self.lower_to(env, x, &f.ty, dflt)
+                } else {
+                    self.lower_sized(env, x, dflt, width)
+                },
+            );
         }
         out
     }
@@ -2220,27 +2247,7 @@ impl Elab<'_> {
         }
         if r.kind() == SyntaxKind::StreamingExpr && l.kind() != SyntaxKind::StreamingExpr {
             if let Some(v) = self.lower_stream(env, r, dflt) {
-                // LRM 11.4.14.1: a wider target takes the stream from its
-                // left and zeros on the right.
-                return match width.checked_sub(v.width) {
-                    Some(0) | None => {
-                        slice_expr(&v, v.width.saturating_sub(width), width.min(v.width))
-                    }
-                    Some(pad) => Expr {
-                        span: v.span,
-                        width,
-                        signed: false,
-                        kind: ExprKind::Concat(vec![
-                            v,
-                            Expr {
-                                kind: ExprKind::Const(LogicVec::zeros(pad)),
-                                width: pad,
-                                signed: false,
-                                span: self.span_or(r, dflt),
-                            },
-                        ]),
-                    },
-                };
+                return justified(v, width);
             }
         }
         let value = self.lower_sized(env, r, dflt, width);
@@ -2425,6 +2432,11 @@ impl Elab<'_> {
                     Some(e) => e,
                     None => self.opaque(env, x, dflt),
                 };
+            }
+            SyntaxKind::StreamingExpr => {
+                if let Some(v) = self.lower_stream(env, x, dflt) {
+                    return with_sign(justified(v, width), ty.signed);
+                }
             }
             SyntaxKind::ConcatExpr if takes_type(x, ty) => {
                 return match self.lower_array_concat(env, x, ty, dflt) {
@@ -3369,7 +3381,9 @@ impl Elab<'_> {
             }
             ReturnStmt => {
                 let value = ast::first_expr(s).map(|x| match self.fn_result.clone() {
-                    Some(ty) if takes_type(&x, &ty) => self.lower_to(env, &x, &ty, span),
+                    Some(ty) if takes_type(&x, &ty) || x.kind() == StreamingExpr => {
+                        self.lower_to(env, &x, &ty, span)
+                    }
                     ty => {
                         let width = ty.as_ref().map_or(0, total_width);
                         self.lower_sized(env, &x, span, width)
@@ -3768,6 +3782,12 @@ impl Elab<'_> {
                 Some(Conn { expr: Some(x), .. }) => {
                     let width = p.ty.as_ref().map_or(0, total_width);
                     Some(match &p.ty {
+                        Some(ty)
+                            if x.kind() == SyntaxKind::StreamingExpr
+                                && p.direction == Direction::In =>
+                        {
+                            self.lower_to(env, x, ty, span)
+                        }
                         // Only a pattern can also be the target of a port.
                         Some(ty)
                             if takes_type(x, ty)
@@ -3824,10 +3844,13 @@ impl Elab<'_> {
 
     /// The signal of this name that `.port` and `.*` connect (LRM 23.3.2.3).
     fn implicit_connection(&mut self, env: &Env, port: &str, span: Span) -> Option<Expr> {
-        let Some(Sym::Signal { ty, id: Some(id) }) = self.lookup(env, port) else {
-            return None;
+        let (kind, ty) = match self.lookup(env, port)? {
+            Sym::Signal { ty, id: Some(id) } => {
+                (ExprKind::Signal { signal: id, lsb: 0 }, Rc::new(ty))
+            }
+            Sym::Const { value, ty } => (ExprKind::Const(flatten(&value)?), ty),
+            _ => return None,
         };
-        let kind = ExprKind::Signal { signal: id, lsb: 0 };
         Some(Expr {
             kind,
             width: total_width(&ty),

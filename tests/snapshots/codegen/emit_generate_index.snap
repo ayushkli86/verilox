@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output names a signal of another round by the value of a computed index, and tells a bit from a net of that name"
+input_file: tests/fixtures/codegen/emit_generate_index.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [1:0] a, input logic \a[0] , output logic y, output logic z, output logic w);
+  localparam int N = 3;
+  logic \g[0].q ;
+  logic \g[1].q ;
+  logic \g[2].q ;
+  assign \g[0].q = a[0];
+  assign \g[1].q = ~\g[0].q ^ a[1];
+  assign \g[2].q = ~\g[1].q ^ a[1];
+  assign y = \g[2].q ;
+  assign z = a[0];
+  assign w = \a[0] ;
+endmodule

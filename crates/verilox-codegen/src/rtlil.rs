@@ -2503,35 +2503,28 @@ impl<'a> Module<'a> {
                     };
                     self.binary(ty, &x, &y, (s, s), 1)
                 }
-                Bo::WildEq | Bo::WildNe => match &b.kind {
-                    ExprKind::Const(_) => {
-                        let w = a.width.max(b.width);
-                        let s = a.signed && b.signed;
-                        let x = self.expr(a, w, s);
-                        let y = self.expr(b, w, s);
-                        let keep: Vec<usize> = (0..y.len())
-                            .filter(|&i| matches!(y[i], ZERO | ONE))
-                            .collect();
-                        let xs: Sig = keep.iter().map(|&i| x[i]).collect();
-                        let ys: Sig = keep.iter().map(|&i| y[i]).collect();
-                        let eq = *op == Bo::WildEq;
-                        if keep.is_empty() {
-                            vec![if eq { ONE } else { ZERO }]
-                        } else {
-                            let ty = if eq { "$eq" } else { "$ne" };
-                            self.binary(ty, &xs, &ys, (false, false), 1)
-                        }
-                    }
+                Bo::WildEq | Bo::WildNe => {
+                    let w = a.width.max(b.width);
+                    let s = a.signed && b.signed;
+                    let x = self.expr(a, w, s);
+                    let y = self.expr(b, w, s);
+                    let eq = *op == Bo::WildEq;
+                    let ty = if eq { "$eq" } else { "$ne" };
                     // Only x and z bits are wildcards, which hardware has not.
-                    _ => {
-                        let w = a.width.max(b.width);
-                        let s = a.signed && b.signed;
-                        let x = self.expr(a, w, s);
-                        let y = self.expr(b, w, s);
-                        let ty = if *op == Bo::WildEq { "$eq" } else { "$ne" };
-                        self.binary(ty, &x, &y, (s, s), 1)
+                    if !y.iter().all(|b| matches!(b, B::C(_))) {
+                        return self.binary(ty, &x, &y, (s, s), 1);
                     }
-                },
+                    let keep: Vec<usize> = (0..y.len())
+                        .filter(|&i| matches!(y[i], ZERO | ONE))
+                        .collect();
+                    let xs: Sig = keep.iter().map(|&i| x[i]).collect();
+                    let ys: Sig = keep.iter().map(|&i| y[i]).collect();
+                    if keep.is_empty() {
+                        vec![if eq { ONE } else { ZERO }]
+                    } else {
+                        self.binary(ty, &xs, &ys, (false, false), 1)
+                    }
+                }
                 // LRM 11.4.7: the right operand is not evaluated when the
                 // left one decides the result, which ends a recursion.
                 Bo::LogAnd | Bo::LogOr => {
@@ -2573,10 +2566,12 @@ impl<'a> Module<'a> {
             ExprKind::Cond(c, a, b) => {
                 let s = self.truth(c);
                 // LRM 11.4.11: only the chosen operand is evaluated, which
-                // ends a recursion.
+                // ends a recursion and keeps wildcards.
+                let is_const = |e: &Expr| matches!(e.kind, ExprKind::Const(_));
+                let chosen = is_const(a) && is_const(b);
                 match s[..] {
-                    [ONE] if self.folding > 0 => self.expr(a, ctx, signed),
-                    [ZERO] if self.folding > 0 => self.expr(b, ctx, signed),
+                    [ONE] if self.folding > 0 || chosen => self.expr(a, ctx, signed),
+                    [ZERO] if self.folding > 0 || chosen => self.expr(b, ctx, signed),
                     _ => {
                         let t = self.expr(a, ctx, signed);
                         let f = self.expr(b, ctx, signed);
@@ -3542,7 +3537,7 @@ impl<'a> Module<'a> {
                     let mut compare = Vec::new();
                     for l in &item.labels {
                         let mut v = self.expr(l, width, signed);
-                        if matches!(l.kind, ExprKind::Const(_)) {
+                        if v.iter().all(|b| matches!(b, B::C(_))) {
                             for b in &mut v {
                                 let wild = matches!(
                                     (kind, *b),
@@ -3552,6 +3547,17 @@ impl<'a> Module<'a> {
                                 if wild {
                                     *b = B::C(b'-');
                                 }
+                            }
+                        }
+                        // LRM 12.5.1: the wildcards of a constant selector.
+                        for (b, s) in v.iter_mut().zip(&sel) {
+                            let wild = matches!(
+                                (kind, *s),
+                                (CaseKind::Casez, B::C(b'z'))
+                                    | (CaseKind::Casex, B::C(b'x' | b'z'))
+                            );
+                            if wild {
+                                *b = B::C(b'-');
                             }
                         }
                         compare.push(v);

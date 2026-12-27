@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an x or z in a label of a plain case matches no signal, and wildcards of a constant casez selector match every value"
+input_file: tests/fixtures/dataflow/case_unknown_bits.sv
+---
+== diagnostics ==
+W-CASE-NEVER 10:24 case item '2'b1?' is never chosen, as only 'casez' lets its x or z bits match any value
+== output ==
+-- signals --
+top.s
+  comb input
+top.a
+  comb input
+  read by top.x, top.y, top.z
+top.x
+  comb always_comb @10:3 <- top.a[1]
+top.y
+  comb always_comb @11:3 <- top.a[1]
+top.z
+  comb always_comb @12:3 <- ((top.a ==? 4'b1zz0) ? 1'b1 : 1'b0)
+-- cones --
+fan-out of top.s: (none)
+fan-out of top.a: top.x, top.y, top.z
+fan-in of top.x: top.a
+fan-in of top.y: top.a
+fan-in of top.z: top.a

@@ -64,13 +64,6 @@ const SHALLOW: usize = 256;
 #[derive(Clone, Debug)]
 pub struct DeepTree(Option<GreenNode>);
 
-impl DeepTree {
-    /// Whether the tree nests too deeply to walk it on the caller's stack.
-    pub fn is_deep(&self) -> bool {
-        self.0.is_some()
-    }
-}
-
 impl Drop for DeepTree {
     fn drop(&mut self) {
         if let Some(green) = self.0.take() {

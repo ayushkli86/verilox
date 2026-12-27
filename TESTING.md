@@ -1067,3 +1067,14 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-19004 | `dataflow/hold_by_bits` | VLX-DATAFLOW, 10.4.2 | 3 | bits of a register that keep their value show it next to the hold, so that their enable is found |
 | DF-19005 | `dataflow/index_reach` | VLX-DATAFLOW, 11.5.1 | 3 | a run-time index reads only the bits that its width can reach |
 | EL-19006 | `elab/error_call_arguments` | 13.5.3, 13.5.4 | 2 | a call gives every argument without a default, and no other; E-CALL-ARGS |
+| EL-20001 | `elab/implicit_port_default` | 23.3.2.2, 23.3.2.4 | 2 | .* leaves a port at its default when nothing has its name, and connects parameters as .name does |
+| EL-20002 | `elab/error_port_twice` | 23.3.2.2 | 2 | a port is connected once in an instance; E-PORT-TWICE |
+| EL-20003 | `elab/error_parameter_twice` | 6.20, 6.18 | 2 | a parameter or type has one declaration in a scope; another scope may use its name; E-REDECLARED |
+| EL-20004 | `elab/error_block_index` | 27.4, 23.6 | 2 | a generate block with an index that the loop does not have; E-UNDECLARED |
+| DF-20005 | `dataflow/case_unknown_bits` | 12.5, 12.5.1 | 3 | an x or z in a label of a plain case matches no signal, and wildcards of a constant casez selector match every value; W-CASE-NEVER |
+| CG-20006 | `codegen/rtlil_wildcard_choice` | VLX-RTLIL, 11.4.6, 12.5.1 | 3 | wildcards that a constant condition chooses stay wildcards in rtlil |
+| CG-20007 | `codegen/emit_generate_index` | VLX-EMIT, 27.4, 23.6 | 3 | elaborated output names a signal of another round by the value of a computed index, and tells a bit from a net of that name |
+| CG-20008 | `codegen/emit_wired_nets` | VLX-EMIT, 6.6.3 | 3 | elaborated output keeps wand and wor nets |
+| CG-20009 | `codegen/rtlil_stream_to_wider` | VLX-RTLIL, 11.4.14.1 | 3 | a stream fills a wider port, argument or function result from the left |
+| CG-20010 | `codegen/rtlil_braces_wrap` | VLX-RTLIL, 11.4.12, 11.8.1 | 3 | a signed sum in braces has the values of its own width, as an index and in a comparison |
+| DF-20011 | `dataflow/concat_target_index` | VLX-DATAFLOW, 10.4.1, 11.4.12 | 3 | the indexes of a concatenation target are evaluated before any of its parts change |

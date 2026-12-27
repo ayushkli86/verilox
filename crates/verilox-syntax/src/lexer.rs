@@ -505,6 +505,8 @@ impl Lexer {
             }
             _ => ("hex", None),
         };
+        let after = bytes.get(i).copied().filter(|b| b.is_ascii_alphabetic());
+        let bad = bad.or(after.map(|_| digits.len()).filter(|n| *n > 0));
         if let Some(k) = bad {
             let at = start + k;
             self.error(
@@ -513,7 +515,7 @@ impl Lexer {
                 at + 1,
                 format!(
                     "digit '{}' is not valid in a {name} literal",
-                    digits[k] as char
+                    bytes[at] as char
                 ),
             );
         }

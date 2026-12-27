@@ -1,0 +1,56 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: wildcards that a constant condition chooses stay wildcards in rtlil
+input_file: tests/fixtures/codegen/rtlil_wildcard_choice.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire output 4 \w
+  wire $eq$1_Y
+  wire $2\z
+  wire $0\z
+  wire $4\w
+  wire $0\w
+  cell $eq $eq$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [3]
+    connect \B 1'1
+    connect \Y $eq$1_Y
+  end
+  process $proc$3
+    assign $2\z \z
+    assign $0\z $2\z
+    switch \a
+      case 4'1---
+        assign $2\z 1'1
+      case 
+        assign $2\z 1'0
+    end
+    sync always
+      update \z $0\z
+  end
+  process $proc$5
+    assign $4\w \w
+    assign $0\w $4\w
+    switch 4'1zz0
+      case { \a [3] 2'-- \a [0] }
+        assign $4\w 1'1
+      case 
+        assign $4\w 1'0
+    end
+    sync always
+      update \w $0\w
+  end
+  connect \y $eq$1_Y
+end

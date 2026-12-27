@@ -72,8 +72,8 @@ struct File {
     green: GreenNode,
     tokens: Arc<Tokens>,
     states: HashMap<u32, (String, bool)>,
-    // Last, so that it is dropped after `green`.
-    deep: DeepTree,
+    /// Frees a deep tree; last, so that it is dropped after `green`.
+    _deep: DeepTree,
 }
 
 /// What a [`Library`] is made from. Unlike the library it holds no syntax
@@ -95,7 +95,7 @@ impl Index {
                 green: green.clone(),
                 states: directive_states(green, &tokens, input.pp),
                 tokens: Arc::new(tokens),
-                deep: deep(input.parse).clone(),
+                _deep: deep(input.parse).clone(),
             }
         });
         Index {
@@ -173,19 +173,9 @@ impl Index {
     }
 }
 
-/// Runs `f` on `lib`, or when a tree nests deeply, on a large stack with the
-/// library opened again, because syntax nodes cannot cross threads.
+/// Runs `f` on a large stack with the library opened again, because syntax
+/// nodes cannot cross threads.
 pub fn with_stack<T: Send>(lib: &Library, f: impl Fn(&Library) -> T + Sync) -> T {
-    let index = &lib.index;
-    if index.files.iter().any(|f| f.deep.is_deep()) {
-        with_large_stack(lib, f)
-    } else {
-        f(lib)
-    }
-}
-
-/// Runs `f` on a large stack with the library opened again.
-pub fn with_large_stack<T: Send>(lib: &Library, f: impl Fn(&Library) -> T + Sync) -> T {
     let index = &lib.index;
     on_large_stack(|| f(&index.library()))
 }

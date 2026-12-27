@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the indexes of a concatenation target are evaluated before any of its parts change
+input_file: tests/fixtures/dataflow/concat_target_index.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+top.b
+  comb input
+  read by top.m
+top.y
+  comb always_comb @8:3 <- 8'd85
+top.i
+  comb always_comb @8:3 <- 1'b1
+top.m
+  [1] comb always_comb @8:3 <- top.b
+  [0] comb always_comb @8:3 <- 8'd85
+-- constants --
+top.y = 8'd85
+top.i = 1'b1
+top.m[0] = 8'd85
+-- cones --
+fan-out of top.a: (none)
+fan-out of top.b: (none)
+fan-in of top.y: (none)

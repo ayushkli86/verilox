@@ -4,7 +4,7 @@ mod modules;
 mod packages;
 mod share;
 
-use std::cell::{Cell, OnceCell};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use verilox_const::LogicVec;
 use verilox_diag::{Code, Diagnostic, Severity};
 use verilox_hir::internal as ast;
-use verilox_hir::internal::{with_large_stack, with_stack};
+use verilox_hir::internal::with_stack;
 use verilox_hir::{DefKind, Definition, Library};
 use verilox_span::Span;
 use verilox_syntax::internal::{green_text, GreenNodeData, SyntaxNodePtr};
@@ -48,8 +48,6 @@ const PULLED_PORT: &[SyntaxKind] = &[
     SyntaxKind::KwSupply1,
 ];
 const MAX_DEPTH: usize = 256;
-/// Deepest that instances nest on the stack of the caller.
-const MAX_DEPTH_HERE: usize = 40;
 const MAX_ITERATIONS: usize = if cfg!(fuzzing) { 1 << 10 } else { 1 << 16 };
 const MAX_INSTANCES: usize = 1 << 20;
 
@@ -321,9 +319,6 @@ pub(crate) struct Elab<'a> {
     parts: HashMap<(InstanceId, InstanceId), InstanceId>,
     pub stack: Vec<InstState>,
     blackboxed: HashSet<String>,
-    /// Set when instances nest too deeply for the stack in use; `None` on a
-    /// large one.
-    too_deep_here: Option<Rc<Cell<bool>>>,
     /// Modules that were inside themselves at the deepest level: the other
     /// instances in them do not end either.
     endless: HashSet<String>,
@@ -423,17 +418,8 @@ pub(crate) struct Elab<'a> {
     nettypes: HashSet<String>,
 }
 
-/// Elaborates on the stack of the caller, or on a large one when the source or
-/// the instances nest deeply.
 pub(crate) fn run(lib: &Library, options: &Options, share: bool) -> Design {
-    let design = with_stack(lib, |lib| {
-        let too_deep = Rc::new(Cell::new(false));
-        let mut elab = Elab::new(lib, options, share);
-        elab.too_deep_here = Some(Rc::clone(&too_deep));
-        let design = elab.run();
-        (!too_deep.get()).then_some(design)
-    });
-    design.unwrap_or_else(|| with_large_stack(lib, |lib| Elab::new(lib, options, share).run()))
+    with_stack(lib, |lib| Elab::new(lib, options, share).run())
 }
 
 impl<'a> Elab<'a> {
@@ -472,7 +458,6 @@ impl<'a> Elab<'a> {
             parts: HashMap::new(),
             stack: Vec::new(),
             blackboxed: HashSet::new(),
-            too_deep_here: None,
             endless: HashSet::new(),
             has_lets: false,
             expansions: 0,
@@ -1058,9 +1043,6 @@ impl<'a> Elab<'a> {
             }
         }
         let n = self.stack.len();
-        if self.is_too_deep_here(n) {
-            return true;
-        }
         let def = &self.instances[id].definition;
         let above = &self.stack[..n - 1];
         let same = |st: &InstState| self.instances[st.id].definition == *def;
@@ -1086,16 +1068,6 @@ impl<'a> Elab<'a> {
             self.unique_below(0);
         }
         recursive
-    }
-
-    /// Whether instances nest deeper than the stack of the caller is good
-    /// for, so that the design is elaborated again on a larger one.
-    fn is_too_deep_here(&self, depth: usize) -> bool {
-        let Some(found) = &self.too_deep_here else {
-            return false;
-        };
-        found.set(found.get() || depth > MAX_DEPTH_HERE);
-        found.get()
     }
 
     fn unused_overrides(&mut self, def: &str) {
@@ -1522,6 +1494,9 @@ impl<'a> Elab<'a> {
             } else {
                 None
             };
+            if record && !specparam {
+                self.declare_once(env, &name, span);
+            }
             if is_type {
                 let ty = match ovr {
                     Some((OvrVal::Type(t), _)) => t,
@@ -1704,7 +1679,28 @@ impl<'a> Elab<'a> {
         ty.name = Some(format!("{}{name}", env.type_prefix));
         ty.name_dims = ty.unpacked.len() as u32;
         self.enum_consts(env, &dt, &ty);
+        if !self.stack.is_empty() {
+            self.declare_once(env, &name, self.lib.span(node));
+        }
         self.define(env, name, Sym::Type(ty));
+    }
+
+    /// Reports a parameter or type whose name its scope declares already.
+    fn declare_once(&mut self, env: &Env, name: &str, span: Option<Span>) {
+        if env.locals.is_empty() && self.redeclared(&env.qualify(name), DeclFrom::Data) {
+            let message = format!("'{name}' is already declared in this scope");
+            self.diag(Code::Redeclared, span, message);
+        }
+    }
+
+    /// Whether an ANSI port has a default value.
+    fn has_port_default(&self, def: &Definition, port: &str) -> bool {
+        let list = ast::child(&def.node, SyntaxKind::PortList);
+        let ports = list
+            .iter()
+            .flat_map(|l| ast::children(l, SyntaxKind::AnsiPort));
+        let mut found = ports.filter(|p| ast::name_of(p).as_deref() == Some(port));
+        found.any(|p| ast::has_token(&p, SyntaxKind::Eq))
     }
 
     pub fn enum_consts(&mut self, env: &Env, dt: &SyntaxNode, ty: &Ty) {
@@ -2706,7 +2702,12 @@ impl<'a> Elab<'a> {
         Vec::new()
     }
 
-    fn connections(&mut self, hier: &SyntaxNode, def: &Definition) -> HashMap<String, Conn> {
+    fn connections(
+        &mut self,
+        env: &Env,
+        hier: &SyntaxNode,
+        def: &Definition,
+    ) -> HashMap<String, Conn> {
         let ports = Self::port_names(def);
         let mut map = HashMap::new();
         let Some(list) = ast::child(hier, SyntaxKind::ArgList) else {
@@ -2729,14 +2730,15 @@ impl<'a> Elab<'a> {
                         continue;
                     }
                     let implicit = !ast::has_token(&a, SyntaxKind::LParen);
-                    map.insert(
-                        p,
-                        Conn {
-                            expr,
-                            implicit,
-                            span,
-                        },
-                    );
+                    let conn = Conn {
+                        expr,
+                        implicit,
+                        span,
+                    };
+                    if map.insert(p.clone(), conn).is_some() {
+                        let message = format!("port '{p}' is connected twice");
+                        self.diag(Code::PortTwice, span, message);
+                    }
                 }
                 SyntaxKind::OrderedArg => {
                     match ports.get(pos) {
@@ -2765,6 +2767,10 @@ impl<'a> Elab<'a> {
         if wildcard {
             let span = self.lib.span(hier);
             for p in &ports {
+                // LRM 23.3.2.4: without a name to connect, a default counts.
+                if self.has_port_default(def, p) && self.lookup(env, p).is_none() {
+                    continue;
+                }
                 map.entry(p.clone()).or_insert(Conn {
                     expr: None,
                     implicit: true,
@@ -2785,7 +2791,7 @@ impl<'a> Elab<'a> {
             Some(p) => self.overrides(env, &p),
             None => Vec::new(),
         };
-        let conns = self.connections(hier, def);
+        let conns = self.connections(env, hier, def);
         let (indices, names): (Vec<_>, Vec<_>) =
             element_names(&name, self.array_indices(env, hier))
                 .into_iter()

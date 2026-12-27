@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a stream fills a wider port, argument or function result from the left"
+input_file: tests/fixtures/codegen/rtlil_stream_to_wider.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 8 input 1 \a
+  wire width 12 output 2 \x
+  wire width 12 output 3 \y
+  wire width 12 output 4 \z
+  wire width 8 $fn1\v
+  wire width 12 $fn1\back
+  wire $fn1\$done
+  wire width 12 $0$fn1\back
+  wire width 12 $fn3\v
+  wire width 12 $fn3\same
+  wire $fn3\$done
+  wire width 12 $0$fn3\same
+  cell \sub \u
+    connect \a { \a 4'0000 }
+    connect \y \x
+  end
+  process $proc$2
+    assign $0$fn1\back { $fn1\v 4'0000 }
+    sync always
+      update $fn1\back $0$fn1\back
+  end
+  process $proc$4
+    assign $0$fn3\same $fn3\v
+    sync always
+      update $fn3\same $0$fn3\same
+  end
+  connect $fn1\v \a
+  connect \y $fn1\back
+  connect $fn3\v { \a [3:0] \a [7:4] 4'0000 }
+  connect \z $fn3\same
+end
+module \sub
+  wire width 12 input 1 \a
+  wire width 12 output 2 \y
+  connect \y \a
+end

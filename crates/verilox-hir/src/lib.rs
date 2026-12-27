@@ -11,7 +11,7 @@ pub mod internal {
     use verilox_syntax::{Parse, Preprocessed, SyntaxNode};
 
     pub use crate::ast::*;
-    pub use crate::index::{with_large_stack, with_stack, Index};
+    pub use crate::index::{with_stack, Index};
     use crate::Library;
 
     /// A parsed file handed to [`library`].

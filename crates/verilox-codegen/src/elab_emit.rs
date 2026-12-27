@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 use verilox_diag::Diagnostic;
 use verilox_elab::internal::{
     bits, block_decls, elem_name, interface_ports, is_element_signed, is_packed, items,
-    member_default, name_dims, parts, port_default, position, pull, same_contents, supply, Item,
+    member_default, name_dims, parts, port_default, position, pull, same_contents, supply, wired,
+    Item,
 };
 use verilox_elab::{
     Attribute, Base, Design, Direction, Instance, InstanceId, InstanceKind, Param, ParamValue,
@@ -522,10 +523,11 @@ fn signals(
         }
         let (t, u) = type_text(&s.ty, &types.around(&s.name));
         attributes(p, &s.attributes);
-        let net = if s.kind == SignalKind::Net {
-            "wire "
-        } else {
-            ""
+        let net = match wired(inst, &s.name) {
+            Some(true) => "wor ",
+            Some(false) => "wand ",
+            None if s.kind == SignalKind::Net => "wire ",
+            None => "",
         };
         push_text(
             p,

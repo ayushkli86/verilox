@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a generate block with an index that the loop does not have
+input_file: tests/fixtures/elab/error_block_index.sv
+---
+== diagnostics ==
+E-UNDECLARED 12:14 'g[2]' does not exist
+== output ==
+top (module top)
+  port input a: logic
+  port output y: logic
+  scope g[0]
+  scope g[1]
+  net a: logic width 1
+  var y: logic width 1
+  var g[0].t: logic width 1
+  var g[1].t: logic width 1
+-- specializations --
+top: 1

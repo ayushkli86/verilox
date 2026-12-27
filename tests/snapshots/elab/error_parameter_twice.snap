@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a parameter or type has one declaration in a scope; another scope may use its name
+input_file: tests/fixtures/elab/error_parameter_twice.sv
+---
+== diagnostics ==
+E-REDECLARED 9:18 'N' is already declared in this scope
+E-REDECLARED 11:3 'word_t' is already declared in this scope
+== output ==
+top (module top)
+  param W = 4
+  localparam N = 4
+  localparam N = 8
+  port output y: logic[7:0]
+  scope g
+  var y: logic[7:0] width 8
+  var g.x: top.word_t width 1
+-- specializations --
+top W=4: 1

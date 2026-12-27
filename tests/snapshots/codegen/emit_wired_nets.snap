@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output keeps wand and wor nets
+input_file: tests/fixtures/codegen/emit_wired_nets.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic a, input logic b, output logic y, output logic z);
+  wand logic n;
+  wor logic [1:0] o;
+  assign n = a, n = b;
+  assign o = {a, b}, o = {b, 1'b0};
+  assign y = n, z = ^o;
+endmodule

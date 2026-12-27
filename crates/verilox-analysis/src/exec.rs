@@ -2646,8 +2646,18 @@ impl Exec<'_> {
     fn assign(&mut self, lhs: &[ir::Expr], rhs: &ir::Expr, blocking: bool) {
         let total: u32 = lhs.iter().map(|t| t.width).fold(0, u32::saturating_add);
         let v = self.assigned(rhs, total);
+        // Every index is evaluated before any target changes.
+        let placed = |me: &mut Self, t: &ir::Expr| match t.kind {
+            ExprKind::Dynamic { .. } | ExprKind::Select { .. } | ExprKind::Slice { .. } => {
+                me.place(t)
+            }
+            _ => None,
+        };
+        let mut places: Vec<Option<Place>> = lhs.iter().map(|t| placed(self, t)).collect();
+        places.reverse();
         let mut top = total;
         for t in lhs {
+            let place = places.pop().flatten();
             let w = t.width;
             let lo = top.saturating_sub(w);
             top = lo;
@@ -2681,7 +2691,7 @@ impl Exec<'_> {
                     write_src(state, Key::Local(name.clone()), *lsb, w, part, src)
                 }
                 ExprKind::Dynamic { .. } | ExprKind::Select { .. } | ExprKind::Slice { .. } => {
-                    if let Some(p) = self.place(t) {
+                    if let Some(p) = place {
                         self.write_place(p, w, part, src, blocking, t.span);
                     }
                 }
@@ -2779,7 +2789,45 @@ impl Exec<'_> {
                 signed: sel.signed,
             }))
         };
+        let unknown = |v: &LogicVec| !v.is_known();
+        let never = || val(Node::Const(LogicVec::zeros(1)));
         let mut conds = labels.into_iter().map(|l| match (sel.kind, &*l) {
+            (CaseKind::Casez | CaseKind::Casex, _)
+                if constant(&sel.value).is_some_and(|v| unknown(&v)) =>
+            {
+                // LRM 12.5.1: a z, for casex also an x, of the selector
+                // matches every value.
+                let wild = |b: Bit| b == Bit::Z || sel.kind == CaseKind::Casex && b == Bit::X;
+                let v = constant(&sel.value).unwrap_or_else(|| LogicVec::zeros(1));
+                if (0..v.width()).any(|i| !v.get(i).is_known() && !wild(v.get(i))) {
+                    return never();
+                }
+                match constant(&l) {
+                    Some(l) => {
+                        let same = |i: u32| {
+                            let (a, b) = (v.get(i), l.get(i));
+                            wild(a) || wild(b) || a == b
+                        };
+                        let hit = (0..v.width()).all(same);
+                        val(Node::Const(LogicVec::from_u64(1, u64::from(hit), false)))
+                    }
+                    None => fold(val(Node::Op {
+                        op: "==?".into(),
+                        args: vec![l, V::clone(&sel.value)],
+                        width: 1,
+                        signed: sel.signed,
+                    })),
+                }
+            }
+            // The values of signals are 0 and 1.
+            (CaseKind::Case, Node::Const(v)) if unknown(v) => match constant(&sel.value) {
+                Some(s) => {
+                    let same =
+                        s.width() == v.width() && (0..s.width()).all(|i| s.get(i) == v.get(i));
+                    val(Node::Const(LogicVec::from_u64(1, u64::from(same), false)))
+                }
+                None => never(),
+            },
             // LRM 12.5.1: an x in a label of a casez only matches an x.
             (CaseKind::Casez, Node::Const(v)) if (0..v.width()).any(|i| v.get(i) == Bit::X) => {
                 val(Node::Const(LogicVec::zeros(1)))

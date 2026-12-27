@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a port is connected once in an instance
+input_file: tests/fixtures/elab/error_port_twice.sv
+---
+== diagnostics ==
+E-PORT-TWICE 11:18 port 'a' is connected twice
+== output ==
+top (module top)
+  port input p: logic
+  port input q: logic
+  port output y: logic
+  net p: logic width 1
+  net q: logic width 1
+  var y: logic width 1
+top.u (module leaf)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  var y: logic width 1
+-- specializations --
+top: 1
+leaf: 1

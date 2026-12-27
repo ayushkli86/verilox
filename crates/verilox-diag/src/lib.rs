@@ -90,6 +90,7 @@ codes! {
     InterfacePort => "E-INTERFACE-PORT", "Interface port left open, or connected to something that does not fit it";
     ParamLocal => "E-PARAM-LOCAL", "Override of a localparam";
     ParamUnknown => "E-PARAM-UNKNOWN", "Override of a parameter that does not exist";
+    PortTwice => "E-PORT-TWICE", "Port connected twice in one instance";
     PortUnknown => "E-PORT-UNKNOWN", "Connection to a port that does not exist";
     EnumDup => "E-ENUM-DUP", "Duplicate enum value";
     EnumValue => "E-ENUM-VALUE", "Enum value that the base type cannot hold, or a sized one of another width";

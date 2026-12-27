@@ -204,7 +204,6 @@ impl Elab<'_> {
                 }
                 m
             }
-            None if self.is_too_deep_here(self.open.len()) => return id,
             None if self.open.len() >= MAX_DEPTH => {
                 self.endless(s.def, span);
                 return id;
