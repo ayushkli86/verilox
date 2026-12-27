@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a memory file is not read when a constant condition on its name is false
+input_file: tests/fixtures/dataflow/readmem_no_file.sv
+---
+== diagnostics ==
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.we
+  comb input
+  read by top.mem
+top.a
+  comb input
+  read by top.q, top.mem
+top.d
+  comb input
+  read by top.mem
+top.q
+  register always @14:3 <- top.mem[top.a]
+top.mem
+  memory <- write(top.a, top.d, top.we)
+  read by top.q
+-- registers --
+top.q: clock posedge top.clk, next top.mem[top.a]
+-- memories --
+top.mem: 16 x 8
+  write: clock posedge top.clk, enable top.we, address top.a, data top.d
+  read: address top.a to top.q, synchronous
+-- cones --
+fan-out of top.clk: top.q, top.mem
+fan-out of top.we: top.mem
+fan-out of top.a: top.q, top.mem
+fan-out of top.d: top.mem
+fan-in of top.q: top.a, top.mem

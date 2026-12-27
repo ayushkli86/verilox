@@ -25,11 +25,11 @@ top.c
 top.w
   comb always_comb @9:3 <- ((top.s == 2'b0) ? top.a : (((top.s == 2'b1) || (top.s == 2'b0)) ? top.b : ((top.s == 2'b10) ? top.c : ((top.s == 2'b10) ? 1'b1 : 1'b0))))
 top.x
-  comb always_comb @17:3 <- ((top.s ==? 2'b1z) ? top.a : ((top.s ==? 2'b10) ? top.b : ((top.s ==? 2'bz1) ? top.c : 1'b0)))
+  comb always_comb @17:3 <- ((top.s ==? 2'b1z) ? top.a : ((top.s == 2'b10) ? top.b : ((top.s ==? 2'bz1) ? top.c : 1'b0)))
 top.y
   comb always_comb @24:3 <- ((top.s ==? 2'bx0) ? top.a : ((top.s ==? 2'b1z) ? top.b : top.c))
 top.z
-  comb always_comb @30:3 <- ((top.s ==? 2'bz1) ? top.a : ((top.s ==? 2'b11) ? top.b : top.c))
+  comb always_comb @30:3 <- ((top.s ==? 2'bz1) ? top.a : ((top.s == 2'b11) ? top.b : top.c))
 -- cones --
 fan-out of top.s: top.w, top.x, top.y, top.z
 fan-out of top.a: top.w, top.x, top.y, top.z

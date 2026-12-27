@@ -2902,6 +2902,8 @@ impl Exec<'_> {
                 val(Node::Const(LogicVec::zeros(1)))
             }
             (CaseKind::Case, _) => matches("==", l),
+            // A label without wildcards.
+            (_, Node::Const(v)) if v.is_known() => matches("==", l),
             _ => matches("==?", l),
         });
         let Some(c0) = conds.next() else {

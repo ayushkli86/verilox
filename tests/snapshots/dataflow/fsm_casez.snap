@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a state machine whose case has wildcards in some labels
+input_file: tests/fixtures/dataflow/fsm_casez.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst
+  comb input
+  read by top.s, event control
+top.go
+  comb input
+  read by top.s
+top.stop
+  comb input
+  read by top.s
+top.busy
+  comb assign @16:10 <- (top.s != 2'b0)
+top.s
+  register always_ff @7:3 <- (top.rst ? 2'b0 : ((top.s == 2'b0) ? (top.go ? 2'b1 : hold) : ((top.s == 2'b1) ? 2'b10 : ((top.s ==? 2'b1z) ? (top.stop ? 2'b0 : hold) : 2'b0))))
+  read by top.busy, top.s
+-- registers --
+top.s: clock posedge top.clk, async reset when top.rst to 2'b0, next ((top.s == 2'b0) ? (top.go ? 2'b1 : hold) : ((top.s == 2'b1) ? 2'b10 : ((top.s ==? 2'b1z) ? (top.stop ? 2'b0 : hold) : 2'b0)))
+-- state machines --
+top.s: states 2'b0, 2'b1, 2'b10, reset 2'b0
+  2'b0 -> 2'b1 when top.go
+  2'b1 -> 2'b10
+  2'b10 -> 2'b0 when top.stop
+-- cones --
+fan-out of top.clk: top.s
+fan-out of top.rst: top.s
+fan-out of top.go: top.s
+fan-out of top.stop: top.s
+fan-in of top.busy: top.s

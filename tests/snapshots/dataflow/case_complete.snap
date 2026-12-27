@@ -18,7 +18,7 @@ top.a
   comb input
   read by top.z, top.x, top.inside_, top.range, top.negative, top.reduced, top.open, top.gap
 top.z
-  comb always_comb @9:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : 4'b0)))
+  comb always_comb @9:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s == 3'b1) ? 4'b1 : 4'b0)))
 top.x
   comb always_comb @15:3 <- ((top.s ==? 3'b1xx) ? top.a : ~top.a)
 top.inside_
@@ -30,11 +30,11 @@ top.negative
 top.reduced
   comb always_comb @23:3 <- (((top.s % 3) == 0) ? top.a : (((top.s % 3) == 1) ? ~top.a : 4'b11))
 top.open
-  latch always_comb @24:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : hold)))
+  latch always_comb @24:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s == 3'b1) ? 4'b1 : hold)))
 top.gap
   latch always_comb @25:3 <- ((top.s == 0) ? top.a : (((top.s >= 2) && (top.s <= 7)) ? ~top.a : hold))
 -- latches --
-top.open: ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : hold))), not intended
+top.open: ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s == 3'b1) ? 4'b1 : hold))), not intended
 top.gap: ((top.s == 0) ? top.a : (((top.s >= 2) && (top.s <= 7)) ? ~top.a : hold)), not intended
 -- cones --
 fan-out of top.s: top.z, top.x, top.inside_, top.range, top.reduced, top.open, top.gap

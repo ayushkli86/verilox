@@ -1096,3 +1096,5 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-20026 | `dataflow/multi_driver_bits` | VLX-DATAFLOW, 10.3.2 | 3 | the report of a second driver names the bits that both drive; W-MULTI-DRIVER |
 | DF-20027 | `dataflow/case_covered_function` | VLX-DATAFLOW, 12.5, 13.4 | 3 | an item of a case in a function that an earlier one covers; W-CASE-COVERED |
 | EL-26001 | `elab/pattern_one_item_sign` | 10.9, 11.4.10, 11.8.1 | 2 | one item alone in a pattern keeps its own sign for the operators in it |
+| DF-26002 | `dataflow/readmem_no_file` | VLX-DATAFLOW, 21.4, 12.4 | 3 | a memory file is not read when a constant condition on its name is false |
+| DF-26003 | `dataflow/fsm_casez` | VLX-DATAFLOW, 12.5.1 | 3 | a state machine whose case has wildcards in some labels |

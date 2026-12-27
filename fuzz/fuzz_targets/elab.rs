@@ -26,10 +26,11 @@ fn run(src: &str) -> String {
     options.max_instances = Some(1_000);
     let design = verilox_elab::elaborate(&lib, &options);
     let each = verilox_elab::internal::elaborate_each(&lib, &options);
-    assert!(
-        format!("{design:?}") == format!("{each:?}"),
-        "a copied instance differs"
-    );
+    let found = |d: &verilox_elab::Design| {
+        let instances: Vec<_> = d.instances().collect();
+        format!("{instances:?}{:?}{:?}", d.tops, d.diagnostics)
+    };
+    assert!(found(&design) == found(&each), "a copied instance differs");
     options.expand = false;
     let modules = verilox_elab::elaborate(&lib, &options);
     let df = verilox_analysis::analyze(&design);

@@ -98,6 +98,10 @@ impl Elab<'_> {
             .and_then(|t| String::from_utf8(t).ok());
         let text = match text {
             Some(t) => t,
+            // Nothing reads it, as in `if (FILE != "") $readmemh(FILE, mem);`.
+            None if !self.may_be_skipped() && self.is_dead(env, x) => {
+                return Some(Stmt::Block(Vec::new()));
+            }
             None => {
                 let msg = format!("cannot read memory file '{file}'");
                 self.diag(Code::ReadMem, Some(span), msg);

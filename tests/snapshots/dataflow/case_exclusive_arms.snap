@@ -28,7 +28,7 @@ top.q
 top.r
   register always_ff @10:3 <- ((top.s == 0) ? hold : (((top.s == 1) || (top.s == 2)) ? hold : (((top.s == 2) || (top.s == 3)) ? hold : (((top.s == 0) || (top.s == 4)) ? hold : ((top.s == 5) ? top.a : top.b)))))
 top.w
-  comb always_comb @19:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b11z) ? top.b : ((top.s ==? 3'b1) ? ~top.b : top.a)))
+  comb always_comb @19:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b11z) ? top.b : ((top.s == 3'b1) ? ~top.b : top.a)))
 -- registers --
 top.p: clock posedge top.clk, next ((top.s == 0) ? top.a : (((top.s == 0) || (top.s == 4)) ? top.b : hold))
 top.q: clock posedge top.clk, next (((top.s == 1) || (top.s == 2)) ? top.a : (((top.s == 2) || (top.s == 3)) ? top.b : hold))
