@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the next state from a function is followed, so the state machine and its conditions are found"
+input_file: tests/fixtures/dataflow/function_state_machine.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst
+  comb input
+  read by top.state
+top.go
+  comb input
+  read by top.state
+top.stop
+  comb input
+  read by top.state
+top.busy
+  comb assign @19:10 <- (top.state == 2'b1)
+top.state
+  register always_ff @16:3 <- (top.rst ? 2'b0 : ((top.state == 2'b0) ? (top.go ? 2'b1 : 2'b0) : ((top.state == 2'b1) ? (top.stop ? 2'b10 : 2'b1) : 2'b0)))
+  read by top.busy, top.state
+-- registers --
+top.state: clock posedge top.clk, sync reset when top.rst to 2'b0, next ((top.state == 2'b0) ? (top.go ? 2'b1 : 2'b0) : ((top.state == 2'b1) ? (top.stop ? 2'b10 : 2'b1) : 2'b0))
+-- state machines --
+top.state: states IDLE, RUN, DONE, reset IDLE
+  RUN, DONE -> IDLE when top.rst
+  IDLE -> RUN when !top.rst && top.go
+  RUN -> DONE when !top.rst && top.stop
+  DONE -> IDLE when !top.rst
+-- cones --
+fan-out of top.clk: top.state
+fan-out of top.rst: top.state
+fan-out of top.go: top.state
+fan-out of top.stop: top.state
+fan-in of top.busy: top.state

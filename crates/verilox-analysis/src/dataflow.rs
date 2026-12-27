@@ -552,11 +552,17 @@ fn memory_drivers<'a>(
 /// instance, without what its ports and the instances inside it drive. Works
 /// on a design that is not expanded, where modules have the processes.
 pub fn process_drivers(design: &Design, instance: InstanceId) -> Vec<Driver> {
-    let mut found = Found::default();
-    run_processes(design, instance, &mut found);
-    let mut drivers = std::mem::take(&mut found.drivers);
-    drivers.extend(memory_drivers(design, &found.mem_writes));
-    drivers
+    let run = || {
+        let mut found = Found::default();
+        run_processes(design, instance, &mut found);
+        let mut drivers = std::mem::take(&mut found.drivers);
+        drivers.extend(memory_drivers(design, &found.mem_writes));
+        drivers
+    };
+    match design[instance].functions.is_empty() {
+        true => run(),
+        false => on_large_stack(run),
+    }
 }
 
 /// Builds the dataflow of `design`. One that is not expanded has no

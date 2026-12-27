@@ -1,0 +1,185 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil gives functions and tasks in a generate block or interface the names of the block or instance they are called in
+input_file: tests/fixtures/codegen/rtlil_function_scopes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 input 2 \b
+  wire width 12 output 3 \scaled
+  wire width 4 output 4 \y
+  wire width 4 output 5 \z
+  wire width 4 output 6 \w
+  wire width 8 output 7 \sent
+  wire width 4 \first.d
+  wire width 4 \first.e
+  wire width 4 \second.d
+  wire width 4 \second.e
+  wire width 4 $fn1\k
+  wire width 4 $fn1\plus
+  wire $fn1\$done
+  wire width 4 $add$2_Y
+  wire width 4 $0$fn1\plus
+  wire width 4 $fn4\k
+  wire width 4 $fn4\plus
+  wire $fn4\$done
+  wire width 4 $add$5_Y
+  wire width 4 $0$fn4\plus
+  wire width 4 $local\send.x
+  wire width 4 $not$7_Y
+  wire width 4 $0\first.e
+  wire width 4 $local\send.x$9
+  wire width 4 $not$10_Y
+  wire width 4 $0\second.e
+  wire width 4 $fn12\x
+  wire width 4 $fn12\shift
+  wire $fn12\$done
+  wire width 4 $shl$13_Y
+  wire width 4 $0$fn12\shift
+  wire width 4 $fn15\x
+  wire width 4 $fn15\shift
+  wire $fn15\$done
+  wire width 4 $shl$16_Y
+  wire width 4 $0$fn15\shift
+  wire width 4 $fn18\x
+  wire width 4 $fn18\shift
+  wire $fn18\$done
+  wire width 4 $shl$19_Y
+  wire width 4 $0$fn18\shift
+  wire width 4 $fn21\x
+  wire width 4 $fn21\shift
+  wire $fn21\$done
+  wire width 4 $not$22_Y
+  wire width 4 $0$fn21\shift
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \first.d
+    connect \B $fn1\k
+    connect \Y $add$2_Y
+  end
+  cell $add $add$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \second.d
+    connect \B $fn4\k
+    connect \Y $add$5_Y
+  end
+  cell $not $not$7
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$7_Y
+  end
+  cell $not $not$10
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \b
+    connect \Y $not$10_Y
+  end
+  cell $shl $shl$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 4
+    connect \A $fn12\x
+    connect \B 32'00000000000000000000000000000000
+    connect \Y $shl$13_Y
+  end
+  cell $shl $shl$16
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 4
+    connect \A $fn15\x
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $shl$16_Y
+  end
+  cell $shl $shl$19
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 4
+    connect \A $fn18\x
+    connect \B 32'00000000000000000000000000000010
+    connect \Y $shl$19_Y
+  end
+  cell $not $not$22
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $fn21\x
+    connect \Y $not$22_Y
+  end
+  process $proc$3
+    assign $0$fn1\plus $add$2_Y
+    sync always
+      update $fn1\plus $0$fn1\plus
+  end
+  process $proc$6
+    assign $0$fn4\plus $add$5_Y
+    sync always
+      update $fn4\plus $0$fn4\plus
+  end
+  process $proc$8
+    assign $0\first.e $not$7_Y
+    sync always
+      update \first.e $0\first.e
+  end
+  process $proc$11
+    assign $0\second.e $not$10_Y
+    sync always
+      update \second.e $0\second.e
+  end
+  process $proc$14
+    assign $0$fn12\shift $shl$13_Y
+    sync always
+      update $fn12\shift $0$fn12\shift
+  end
+  process $proc$17
+    assign $0$fn15\shift $shl$16_Y
+    sync always
+      update $fn15\shift $0$fn15\shift
+  end
+  process $proc$20
+    assign $0$fn18\shift $shl$19_Y
+    sync always
+      update $fn18\shift $0$fn18\shift
+  end
+  process $proc$23
+    assign $0$fn21\shift $not$22_Y
+    sync always
+      update $fn21\shift $0$fn21\shift
+  end
+  connect \first.d \a
+  connect \second.d \b
+  connect $fn1\k 4'0001
+  connect \y $fn1\plus
+  connect $fn4\k 4'0001
+  connect \z $fn4\plus
+  connect \sent { \first.e \second.e }
+  connect $fn12\x \a
+  connect \scaled [3:0] $fn12\shift
+  connect $fn15\x \a
+  connect \scaled [7:4] $fn15\shift
+  connect $fn18\x \a
+  connect \scaled [11:8] $fn18\shift
+  connect $fn21\x \b
+  connect \w $fn21\shift
+end

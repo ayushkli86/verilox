@@ -20,6 +20,13 @@ pub struct Sources {
     /// Library files (`-v`): their modules resolve instances but are never
     /// tops.
     pub libraries: Vec<PathBuf>,
+    /// Library folders (`-y`): a module, interface or package that no file
+    /// defines is read from the file of its name in the first folder that has
+    /// one. What such a file uses is found the same way.
+    pub library_dirs: Vec<PathBuf>,
+    /// Endings of the files in `library_dirs`, in order (`+libext+`); empty
+    /// for `.v` and `.sv`.
+    pub library_extensions: Vec<String>,
     /// Directories searched by `` `include``.
     pub include_dirs: Vec<PathBuf>,
     /// Predefined macros.
@@ -43,6 +50,8 @@ impl Default for Sources {
             files: Vec::new(),
             texts: Vec::new(),
             libraries: Vec::new(),
+            library_dirs: Vec::new(),
+            library_extensions: Vec::new(),
             include_dirs: Vec::new(),
             defines: Vec::new(),
             keywords: KeywordVersion::default(),
@@ -56,10 +65,11 @@ impl Default for Sources {
 
 impl Sources {
     /// Adds what a file list names, as other tools read it with `-f`: source
-    /// files, and the options `+incdir+DIR`, `+define+NAME=VALUE`, `-I DIR`,
-    /// `-D NAME=VALUE`, `-v LIBRARY`, `--top NAME` and `-f LIST`. Other
-    /// options are ignored. Paths are relative to the folder of the list, and
-    /// `$NAME`, `${NAME}` and `$(NAME)` stand for environment variables.
+    /// files, and the options `+incdir+DIR`, `+define+NAME=VALUE`,
+    /// `+libext+ENDING`, `-I DIR`, `-D NAME=VALUE`, `-v LIBRARY`, `-y DIR`,
+    /// `--top NAME` and `-f LIST`. Other options are ignored. Paths are
+    /// relative to the folder of the list, and `$NAME`, `${NAME}` and
+    /// `$(NAME)` stand for environment variables.
     pub fn read_file_list(&mut self, path: impl AsRef<Path>) -> Result<(), CompileError> {
         self.read_list(path.as_ref(), &mut Vec::new())
     }
@@ -99,7 +109,7 @@ impl Sources {
                 }
                 "-v" => self.libraries.extend(words.next().map(|w| base.join(w))),
                 "--top" | "-top" | "--top-module" => self.tops.extend(words.next()),
-                "-y" => _ = words.next(),
+                "-y" => self.library_dirs.extend(words.next().map(|w| base.join(w))),
                 "-I" | "-incdir" => self.include_dirs.extend(words.next().map(|w| base.join(w))),
                 "-D" | "-define" => self.defines.extend(words.next().map(|w| define(&w))),
                 _ if !word.starts_with('-') => self.files.push(base.join(&word)),
@@ -113,8 +123,24 @@ impl Sources {
         Ok(())
     }
 
-    /// Applies `+incdir+` and `+define+` with folders relative to `base`;
-    /// whether `argument` is an option that starts with `+`.
+    /// The file of a library folder that should define `name`.
+    pub(crate) fn library_file(&self, name: &str) -> Option<PathBuf> {
+        // An escaped name can hold a path.
+        let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$');
+        if !name.chars().all(plain) {
+            return None;
+        }
+        let mut endings: Vec<&str> = self.library_extensions.iter().map(|e| &**e).collect();
+        if endings.is_empty() {
+            endings = vec![".v", ".sv"];
+        }
+        let folders = self.library_dirs.iter();
+        let mut files = folders.flat_map(|d| endings.iter().map(move |e| (d, e)));
+        files.find_map(|(d, e)| Some(d.join(format!("{name}{e}"))).filter(|p| p.is_file()))
+    }
+
+    /// Applies `+incdir+`, `+define+` and `+libext+` with folders relative to
+    /// `base`; whether `argument` is an option that starts with `+`.
     pub(crate) fn plus_argument(&mut self, argument: &str, base: &Path) -> bool {
         let parts = |rest: &str| -> Vec<String> {
             let parts = rest.split('+').filter(|s| !s.is_empty());
@@ -125,6 +151,8 @@ impl Sources {
             self.include_dirs.extend(dirs);
         } else if let Some(rest) = argument.strip_prefix("+define+") {
             self.defines.extend(parts(rest).iter().map(|d| define(d)));
+        } else if let Some(rest) = argument.strip_prefix("+libext+") {
+            self.library_extensions.extend(parts(rest));
         }
         argument.starts_with('+')
     }

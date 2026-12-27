@@ -47,6 +47,8 @@ def compile(
     file_lists: Optional[Sequence[_Path]] = None,
     top: Optional[Sequence[str]] = None,
     libraries: Optional[Sequence[_Path]] = None,
+    library_dirs: Optional[Sequence[_Path]] = None,
+    library_extensions: Optional[Sequence[str]] = None,
     include_dirs: Optional[Sequence[_Path]] = None,
     defines: Optional[dict[str, Optional[str]]] = None,
     keywords: str = "1800-2023",
@@ -60,9 +62,14 @@ def compile(
 
     `file_lists` are lists as other tools read them with `-f`. What they name
     comes before the other arguments, and paths in a list are relative to its
-    folder. They may hold `+incdir+DIR`, `+define+NAME=VALUE`, `-I DIR`,
-    `-D NAME=VALUE`, `-v LIBRARY`, `--top NAME`, `-f LIST` and environment
-    variables; other options are ignored.
+    folder. They may hold `+incdir+DIR`, `+define+NAME=VALUE`,
+    `+libext+ENDING`, `-I DIR`, `-D NAME=VALUE`, `-v LIBRARY`, `-y DIR`,
+    `--top NAME`, `-f LIST` and environment variables; other options are
+    ignored.
+
+    A module, interface or package that no file defines is read from the file
+    of its name in the first of `library_dirs` that has one, with an ending of
+    `library_extensions`, by default `.v` or `.sv`.
 
     With `expand=False` the design holds each module once for each set of
     parameter values, however many instances it has. `instances()` gives
@@ -369,18 +376,16 @@ class Crossing:
     | `protection` | |
     |---|---|
     | `synchronizer` | each bit goes straight into a register that only loads the next one; for a reset, a chain that shifts a constant in |
+    | `skewed` | as `synchronizer`, but several bits of the same signal cross and are not seen to hold a number in Gray code, so those that change together can arrive a cycle apart |
     | `enable` | loaded only under conditions of the receiving domain, which have to hold it off while it changes |
-    | `none` | anything else |
-
-    Bits that are synchronized side by side can still arrive one cycle
-    apart."""
+    | `none` | anything else |"""
 
     kind: Literal["data", "reset"]
     source: list[str]
     target: list[str]
     source_clocks: list[str]
     target_clocks: list[str]
-    protection: Literal["none", "synchronizer", "enable"]
+    protection: Literal["none", "synchronizer", "skewed", "enable"]
 
 @final
 class TestIssue:

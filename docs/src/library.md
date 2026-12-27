@@ -26,8 +26,13 @@ file they are in.
 
 `Sources::texts` takes source text that is not in a file, with the name that
 diagnostics give it. `Sources::read_file_list` adds what a file list for `-f`
-of other tools names: sources, `+incdir+`, `+define+`, `-v` libraries, further
-lists and environment variables. Other options in it are ignored.
+of other tools names: sources, `+incdir+`, `+define+`, `-v` libraries, `-y`
+library folders with `+libext+`, further lists and environment variables.
+Other options in it are ignored.
+
+A module, interface or package that no file defines is read from the file of
+its name in `Sources::library_dirs`, with the ending `.v` or `.sv` unless
+`Sources::library_extensions` names others.
 
 `Compiled` holds the source database (for rendering diagnostics), the
 elaborated `Design` and every diagnostic, and can be sent to other threads.

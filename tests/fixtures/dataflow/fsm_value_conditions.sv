@@ -2,6 +2,8 @@
 // @desc: transition conditions that compare multi-bit or signed values are kept as written, not reduced to the truth of their operands
 // @lrm: VLX-DATAFLOW, 11.4.5, 11.8.2
 // @top: top
+// @expect: warning
+// @diag: W-CONST-COMPARE
 module top (
   input  logic clk, rst,
   input  logic [3:0] x, c,

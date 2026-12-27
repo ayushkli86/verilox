@@ -2,7 +2,9 @@
 //! Long inputs stay within time and stack: a flat chain of operators builds
 //! a tree as deep as the chain is long.
 
-use verilox_analysis::SignalBits;
+use std::collections::HashSet;
+
+use verilox_analysis::{Node, NodeRef, SignalBits};
 use verilox_hir::internal::{library, Input};
 use verilox_span::SourceDb;
 use verilox_syntax::{parse, preprocess, Options, ParseOptions};
@@ -529,6 +531,116 @@ fn calls_that_multiply_share_the_unroll_budget() {
         .iter()
         .any(|d| d.code.as_str() == "W-UNFOLLOWED");
     assert!(unfollowed, "{:?}", df.diagnostics);
+}
+
+#[test]
+fn crossing_of_a_value_behind_64_conditions() {
+    let text = "module top (input logic ca, cb, input logic [63:0] a, b, output logic [1:0] q);
+  logic [1:0] s, m;
+  always_ff @(posedge ca) begin
+    s <= 0;
+    for (int i = 0; i < 64; i++) if (a[i]) begin if (b[i]) s <= 2'(i); end
+  end
+  always_ff @(posedge cb) begin m <= s; q <= m; end
+endmodule
+";
+    let (design, df) = dataflow_of(text);
+    let crossings = df.clock_crossings(&design, &[]);
+    assert_eq!(crossings.len(), 1);
+    assert_eq!(crossings[0].protection.as_str(), "skewed");
+}
+
+#[test]
+fn arbiter_with_jumps_in_64_calls() {
+    let text =
+        "module top (input logic [63:0] r, input logic [63:0][3:0] p, output logic [63:0][3:0] y);
+  function automatic logic [3:0] pick(input logic [63:0] r, input logic [63:0][3:0] p, input int s);
+    logic [3:0] best;
+    best = 0;
+    for (int i = 0; i < 64; i++) begin
+      automatic int k = (i + s) % 64;
+      if (!r[k]) continue;
+      if (p[k] > best) best = p[k];
+      if (best == 4'hf) return 4'(k);
+    end
+    return best;
+  endfunction
+  always_comb for (int i = 0; i < 64; i++) y[i] = pick(r, p, i);
+endmodule
+";
+    let (design, df) = dataflow_of(text);
+    let bits = SignalBits::find(&design, "top.y").unwrap();
+    assert!(df.drivers_of(bits.signal).next().is_some());
+}
+
+#[test]
+fn functions_that_multiply_share_a_budget() {
+    let mut text = String::from(
+        "module top (input logic [7:0] a, output logic [7:0] y, z);
+  function automatic logic [7:0] f0(input logic [7:0] x); return x + a; endfunction
+",
+    );
+    for i in 1..32 {
+        let call = |x: &str| format!("f{}({x})", i - 1);
+        text.push_str(&format!(
+            "  function automatic logic [7:0] f{i}(input logic [7:0] x); return {} ^ {}; endfunction\n",
+            call("x"),
+            call("x + 1")
+        ));
+    }
+    text.push_str("  assign y = f31(a);\n  assign z = f3(a);\nendmodule\n");
+    let (design, df) = dataflow_of(&text);
+    let value = |name: &str| {
+        let bits = SignalBits::find(&design, name).unwrap();
+        df.drivers_of(bits.signal).next().unwrap().value.clone()
+    };
+    let calls = |name: &str| {
+        let is_call = |n: &Node| matches!(n, Node::Op { op, .. } if op.starts_with('f'));
+        let (mut open, mut seen) = (vec![value(name)], HashSet::new());
+        while let Some(n) = open.pop() {
+            if is_call(&n) {
+                return true;
+            }
+            if let Node::Op { args, .. } = &*n {
+                open.extend(
+                    args.iter()
+                        .filter(|a| seen.insert(NodeRef::clone(a)))
+                        .cloned(),
+                );
+            }
+        }
+        false
+    };
+    assert!(calls("top.y"));
+    assert!(!calls("top.z"));
+}
+
+#[test]
+fn function_with_4000_returns_keeps_its_value() {
+    let returns: String = (0..4000)
+        .map(|i| format!("    if (v == {i}) return 13'd{};\n", i + 1))
+        .collect();
+    let text = format!(
+        "module top (input logic [11:0] a, input logic [3999:0] v, output logic [12:0] y, z);
+  function automatic logic [12:0] listed(input logic [11:0] v);
+{returns}    return 0;
+  endfunction
+  function automatic logic [12:0] first(input logic [3999:0] v);
+    for (int i = 0; i < 4000; i++) if (v[i]) return 13'(i);
+    return '1;
+  endfunction
+  assign y = listed(a);
+  assign z = first(v);
+endmodule
+"
+    );
+    let (design, df) = dataflow_of(&text);
+    for (output, input) in [("top.y", "top.a"), ("top.z", "top.v")] {
+        let [output, input] = [output, input].map(|n| SignalBits::find(&design, n).unwrap());
+        let driver = df.drivers_of(output.signal).next().unwrap();
+        assert!(matches!(&*driver.value, Node::Mux { .. }), "{output:?}");
+        assert_eq!(df.fan_in_bits(output, &Default::default()).bits, [input]);
+    }
 }
 
 #[test]

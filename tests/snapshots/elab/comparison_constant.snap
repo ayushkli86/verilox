@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: comparisons with a constant that no value or every value fulfills are reported; bounds with a name in them and unused code are not
+input_file: tests/fixtures/elab/comparison_constant.sv
+---
+== diagnostics ==
+W-CONST-COMPARE 12:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 13:19 comparison is always true, as one side is from 0 to 255
+W-CONST-COMPARE 14:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 15:19 comparison is always false, as one side is from 0 to 7
+W-CONST-COMPARE 16:19 comparison is always true, as one side is from 0 to 7
+W-CONST-COMPARE 17:19 comparison is always true, as one side is from -8 to 7
+W-CONST-COMPARE 18:19 comparison is always true, as one side is from 0 to 7
+W-CONST-COMPARE 19:19 comparison is always false, as one side is from 0 to 240
+W-CONST-COMPARE 20:19 comparison is always true, as one side is at least 0
+W-CONST-COMPARE 21:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 22:20 comparison is always false, as one side is from 4294967294 to 4294967295
+== output ==
+top (module top)
+  param MAX = 256
+  param N = 4
+  localparam ERR = 4'b1001
+  port input a: logic[7:0]
+  port input s: logic signed[3:0]
+  port input st: logic[2:0]
+  port input wide: logic[63:0]
+  port input en: logic
+  port output bad: logic[10:0]
+  port output good: logic[9:0]
+  net a: logic[7:0] width 8
+  net s: logic signed[3:0] width 4 signed
+  net st: logic[2:0] width 3
+  net wide: logic[63:0] width 64
+  net en: logic width 1
+  var bad: logic[10:0] width 11
+  var good: logic[9:0] width 10
+-- specializations --
+top MAX=256 N=4: 1

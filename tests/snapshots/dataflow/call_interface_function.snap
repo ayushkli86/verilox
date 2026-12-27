@@ -16,7 +16,7 @@ top.b
 top.y
   comb assign @15:10 <- top.mixed
 top.mixed
-  comb assign @14:14 <- bus.mix(top.a, top.bus.key)
+  comb assign @14:14 <- (top.a ^ top.bus.key)
   read by top.y
 top.bus.key
   comb assign @13:10 <- top.b

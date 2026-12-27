@@ -1,0 +1,42 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a case compares its selector and labels at the widest of them, as signed values when all are signed"
+input_file: tests/fixtures/dataflow/case_in_context.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.carry, top.kept, top.partly
+top.b
+  comb input
+  read by top.carry, top.partly
+top.s
+  comb input
+  read by top.sign
+top.carry
+  comb always_comb @10:3 <- (((top.a + top.b) == 4'b1000) ? 1'b1 : 1'b0)
+top.sign
+  comb always_comb @10:3 <- ((top.s == 32'd4294967295) ? 2'b1 : ((top.s == 3'b111) ? 2'b10 : 2'b11))
+top.kept
+  comb always_comb @10:3 <- ((top.a[0] == 0) ? 2'b1 : 2'b10)
+top.constant
+  comb always_comb @10:3 <- 2'b1
+top.partly
+  comb always_comb @10:3 <- ((top.a[0] == 0) ? top.b[0] : ((top.a[0] == 2) ? top.b[1] : top.b[2]))
+top.minus
+  comb always_comb @10:3 <- 3'b111
+-- constants --
+top.constant = 2'b1
+top.minus = 3'b111
+-- cones --
+fan-out of top.a: top.carry, top.kept, top.partly
+fan-out of top.b: top.carry, top.partly
+fan-out of top.s: top.sign
+fan-in of top.carry: top.a, top.b
+fan-in of top.sign: top.s
+fan-in of top.kept: top.a
+fan-in of top.constant: (none)
+fan-in of top.partly: top.a, top.b

@@ -1,0 +1,101 @@
+{
+  "fixture": "elab/comparison_constant",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ERR": "4'b1001",
+        "MAX": "256",
+        "N": "4"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "bad"
+        },
+        {
+          "direction": "input",
+          "name": "en"
+        },
+        {
+          "direction": "output",
+          "name": "good"
+        },
+        {
+          "direction": "input",
+          "name": "s"
+        },
+        {
+          "direction": "input",
+          "name": "st"
+        },
+        {
+          "direction": "input",
+          "name": "wide"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "bad",
+          "signed": false,
+          "type": "logic[10:0]",
+          "width": 11
+        },
+        {
+          "kind": "net",
+          "name": "en",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "good",
+          "signed": false,
+          "type": "logic[9:0]",
+          "width": 10
+        },
+        {
+          "kind": "net",
+          "name": "s",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "st",
+          "signed": false,
+          "type": "logic[2:0]",
+          "width": 3
+        },
+        {
+          "kind": "net",
+          "name": "wide",
+          "signed": false,
+          "type": "logic[63:0]",
+          "width": 64
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

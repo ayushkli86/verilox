@@ -1178,6 +1178,110 @@ W-PORT-WIDTH 12:15 port 'a' of 'u_bad' is 8 bits wide but is connected to 4 bits
 W-PORT-WIDTH 12:22 port 'y' of 'u_bad' is 8 bits wide but is connected to 4 bits
 ```
 
+## `W-SELECT-RANGE`
+
+Constant select of bits or elements that do not exist, warning.
+
+Example, `tests/fixtures/elab/select_outside.sv`:
+
+```systemverilog
+module top #(parameter int W = 8) (
+  input logic en, input logic [7:0] a, input logic [0:3] up, input logic [3:0] mem [2], input logic [3:0] i,
+  output logic [7:0] y, output logic [3:0] z, output logic [1:0] p, q, output logic [8:0] r
+);
+  logic [7:0] w;
+  function automatic logic top_bit(input logic [7:0] x);
+    if (W < 9) return x[0];
+    return x[W];
+  endfunction
+  assign y[0] = a[8];
+  assign y[1] = up[4];
+  assign y[5:2] = mem[2];
+  assign y[7:6] = a[W:W-1];
+  assign z = a[9 -: 4];
+  assign p[0] = W > 8 ? a[W] : a[0];
+  assign p[1] = (W > 8 && a[8]) | a[i] | top_bit(a);
+  assign r = a[0 +: 9];
+  always_comb begin
+    w = '0;
+    w[8] = a[0];
+    if (W > 8) w[W] = a[1];
+    for (int k = 0; k < 8; k++) if (k > 0 && en) w[k - 1] = a[k];
+    for (int k = 0; k < 16; k++) begin
+      if (k == 8) break;
+      w[k] = a[k];
+    end
+  end
+  always_comb begin
+    q = '0;
+    for (int k = 0; k < i; k++) q[k] = a[k];
+// ...
+```
+
+Reports:
+
+```text
+W-SELECT-RANGE 16:17 'a[8]' is outside [7:0]
+W-SELECT-RANGE 17:17 'up[4]' is outside [0:3]
+W-SELECT-RANGE 18:19 'mem[2]' is outside [0:1]
+W-SELECT-RANGE 19:19 'a[W:W-1]' is partly outside [7:0]
+W-SELECT-RANGE 20:14 'a[9 -: 4]' is partly outside [7:0]
+W-SELECT-RANGE 23:14 'a[0 +: 9]' is partly outside [7:0]
+W-SELECT-RANGE 26:5 'w[8]' is outside [7:0]
+```
+
+## `W-CONST-COMPARE`
+
+Comparison with a constant that has the same result for every value, warning.
+
+Example, `tests/fixtures/elab/comparison_constant.sv`:
+
+```systemverilog
+module top #(parameter int MAX = 256, N = 4) (
+  input logic [7:0] a, input logic signed [3:0] s, input logic [2:0] st, input logic [63:0] wide,
+  input logic en, output logic [10:0] bad, output logic [9:0] good
+);
+  localparam logic [3:0] ERR = 4'd9;
+  assign bad[0] = a > 8'd255;
+  assign bad[1] = a >= 0;
+  assign bad[2] = a < 0;
+  assign bad[3] = st == ERR;
+  assign bad[4] = st != 4'd8;
+  assign bad[5] = s < 8;
+  assign bad[6] = 16 > {1'b0, st};
+  assign bad[7] = (a & 8'hf0) == 8'h0f;
+  assign bad[8] = wide >= 0;
+  assign bad[9] = a == -1;
+  assign bad[10] = ~en == 1;
+  assign good[0] = a < MAX;
+  assign good[1] = s == -8;
+  assign good[2] = a + 1 > 255;
+  assign good[3] = N > 8 ? st == 4'd8 : st == 4'd7;
+  assign good[4] = a == 8'd255;
+  assign good[5] = s < 7;
+  assign good[6] = s < a;
+  assign good[7] = wide > 64'h7fff_ffff_ffff_ffff;
+  assign good[8] = ~en == 8'hff;
+  assign good[9] = (en - st[0]) == 2'd3;
+endmodule
+```
+
+Reports:
+
+```text
+W-CONST-COMPARE 12:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 13:19 comparison is always true, as one side is from 0 to 255
+W-CONST-COMPARE 14:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 15:19 comparison is always false, as one side is from 0 to 7
+W-CONST-COMPARE 16:19 comparison is always true, as one side is from 0 to 7
+W-CONST-COMPARE 17:19 comparison is always true, as one side is from -8 to 7
+W-CONST-COMPARE 18:19 comparison is always true, as one side is from 0 to 7
+W-CONST-COMPARE 19:19 comparison is always false, as one side is from 0 to 240
+W-CONST-COMPARE 20:19 comparison is always true, as one side is at least 0
+W-CONST-COMPARE 21:19 comparison is always false, as one side is from 0 to 255
+W-CONST-COMPARE 22:20 comparison is always false, as one side is from 4294967294 to 4294967295
+```
+
 ## `N-IMPLICIT-NET`
 
 Implicit net created, note.

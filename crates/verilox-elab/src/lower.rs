@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::rc::Rc;
 
-use verilox_const::{Bit, LogicVec};
+use verilox_const::{Bit, LogicVec, MAX_WIDTH};
 use verilox_diag::Code;
 use verilox_hir::internal as ast;
 use verilox_span::Span;
@@ -20,7 +20,7 @@ use crate::ir::{
 use crate::range::Range;
 use crate::scope::{Env, Frame, FrameId, ItemUse, Sym};
 use crate::ty::{dim_size, Base, Ty, Value};
-use crate::unroll::{effects, guarded, join, set_flag, Jumps};
+use crate::unroll::{effects, forget, guarded, join, set_flag, Jumps};
 use crate::InstanceId;
 
 /// Width of a type including its unpacked dimensions.
@@ -34,6 +34,12 @@ pub(crate) fn total_width(t: &Ty) -> u32 {
 /// through, and so are the low bits of `+`, `-`, `*` and `<<`, which depend
 /// only on the low bits of their operands.
 pub(crate) fn slice_expr(e: &Expr, lsb: u32, width: u32) -> Expr {
+    slice_in(e, lsb, width, e.signed)
+}
+
+/// [`slice_expr`] of an operand in an expression of signedness `signed`,
+/// which extends what is narrower inside it (LRM 11.8.2).
+fn slice_in(e: &Expr, lsb: u32, width: u32, signed: bool) -> Expr {
     if lsb == 0 && width == e.width {
         return e.clone();
     }
@@ -77,7 +83,7 @@ pub(crate) fn slice_expr(e: &Expr, lsb: u32, width: u32) -> Expr {
             }
         }
         ExprKind::Unary(UnaryOp::Not, x) if same(x) => {
-            ExprKind::Unary(UnaryOp::Not, Box::new(slice_expr(x, lsb, width)))
+            ExprKind::Unary(UnaryOp::Not, Box::new(slice_in(x, lsb, width, signed)))
         }
         ExprKind::Binary(
             op @ (BinaryOp::And | BinaryOp::Or | BinaryOp::Xor | BinaryOp::Xnor),
@@ -85,31 +91,34 @@ pub(crate) fn slice_expr(e: &Expr, lsb: u32, width: u32) -> Expr {
             b,
         ) if same(a) && same(b) => ExprKind::Binary(
             *op,
-            Box::new(slice_expr(a, lsb, width)),
-            Box::new(slice_expr(b, lsb, width)),
+            Box::new(slice_in(a, lsb, width, signed)),
+            Box::new(slice_in(b, lsb, width, signed)),
         ),
         ExprKind::Cond(c, a, b) if same(a) && same(b) => ExprKind::Cond(
             c.clone(),
-            Box::new(slice_expr(a, lsb, width)),
-            Box::new(slice_expr(b, lsb, width)),
+            Box::new(slice_in(a, lsb, width, signed)),
+            Box::new(slice_in(b, lsb, width, signed)),
         ),
         ExprKind::Binary(op @ (BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul), a, b)
             if lsb == 0 && same(a) && same(b) =>
         {
             ExprKind::Binary(
                 *op,
-                Box::new(slice_expr(a, 0, width)),
-                Box::new(slice_expr(b, 0, width)),
+                Box::new(slice_in(a, 0, width, signed)),
+                Box::new(slice_in(b, 0, width, signed)),
             )
         }
         ExprKind::Binary(op @ (BinaryOp::Shl | BinaryOp::AShl), a, b) if lsb == 0 && same(a) => {
-            ExprKind::Binary(*op, Box::new(slice_expr(a, 0, width)), b.clone())
+            ExprKind::Binary(*op, Box::new(slice_in(a, 0, width, signed)), b.clone())
         }
         ExprKind::Unary(op @ (UnaryOp::Neg | UnaryOp::Plus), x) if lsb == 0 && same(x) => {
-            ExprKind::Unary(*op, Box::new(slice_expr(x, 0, width)))
+            ExprKind::Unary(*op, Box::new(slice_in(x, 0, width, signed)))
         }
         _ => ExprKind::Slice {
-            base: Box::new(e.clone()),
+            base: Box::new(Expr {
+                signed: signed && e.signed,
+                ..e.clone()
+            }),
             lsb,
         },
     };
@@ -492,11 +501,7 @@ impl Target {
                 } else {
                     ExprKind::LocalBits { name, lsb }
                 },
-                width: if lsb == 0 && width == root {
-                    s.width
-                } else {
-                    width
-                },
+                width,
                 signed: s.signed,
                 span,
             },
@@ -1047,7 +1052,9 @@ impl Elab<'_> {
                         | B::Ge => {
                             let sg = a.signed && b.signed;
                             let side = |x| relax(settle(x, wider), wider, sg);
-                            (side(a), side(b), 1, false)
+                            let (a, b) = (side(a), side(b));
+                            self.fixed_compare(env, e, op, (&a, &b), sg);
+                            (a, b, 1, false)
                         }
                         B::LogAnd | B::LogOr | B::Implies | B::Iff => {
                             (closed(a, 0), closed(b, 0), 1, false)
@@ -1125,7 +1132,10 @@ impl Elab<'_> {
                     Some(c) => {
                         let name = self.record_function(env, e, &c, &written);
                         let args = self.function_args(env, e, &c, dflt);
-                        (name.unwrap_or(written), args)
+                        let ty = self.function_return_ty(&c.frames, &c.node);
+                        let width = total_width(&ty).max(1);
+                        let call = ExprKind::Call(name.unwrap_or(written), args);
+                        return mk(call, width, ty.signed);
                     }
                     None => (written, self.call_args(env, e, dflt)),
                 };
@@ -1456,6 +1466,8 @@ impl Elab<'_> {
                     Target::Partly { .. } => return None,
                 };
                 let unpacked = !ty.unpacked.is_empty();
+                let range = ty.unpacked.first().copied();
+                let range = range.unwrap_or_else(|| ty.msb_lsb());
                 let element = total_width(&select_elem(ty));
                 let mut edge = None;
                 let picked = match self.pick(env, e, &sub, ty)? {
@@ -1467,7 +1479,12 @@ impl Elab<'_> {
                         ty,
                     } => {
                         edge = Some((above, below));
+                        self.outside_select(env, e, range, true);
                         Picked::Fixed { lsb, width, ty }
+                    }
+                    Picked::Outside { ty } => {
+                        self.outside_select(env, e, range, false);
+                        Picked::Outside { ty }
                     }
                     picked => picked,
                 };
@@ -1703,7 +1720,7 @@ impl Elab<'_> {
             )
         } else {
             let count = if part { known(sub.get(2))? } else { 1 };
-            let count = (1..=n).contains(&count).then_some(count)?;
+            let count = Some(count).filter(|&c| c > 0)?;
             match known(sub.get(1)) {
                 Some(i) => {
                     let last = match (part, up) {
@@ -1713,6 +1730,7 @@ impl Elab<'_> {
                     };
                     (pos(i).min(pos(last)), count)
                 }
+                None if count > n => return None,
                 None => {
                     let low = match (up, dir) {
                         (true, -1) | (false, 1) => count - 1,
@@ -1728,6 +1746,10 @@ impl Elab<'_> {
                 }
             }
         };
+        let widest = i64::from(MAX_WIDTH) / ew64.max(1);
+        if count > widest.max(n) {
+            return None;
+        }
         if lo >= n || lo.checked_add(count)? <= 0 {
             return Some(Picked::Outside { ty: of(count) });
         }
@@ -2564,28 +2586,36 @@ impl Elab<'_> {
                 DataDecl => {
                     self.local_decl(env, c);
                     for d in ast::children(c, Declarator) {
-                        let (Some(n), Some(init)) =
-                            (ast::name_of(&d), ast::exprs(&d).into_iter().last())
-                        else {
+                        let Some(n) = ast::name_of(&d) else { continue };
+                        let Some(Sym::Signal { ty, .. }) = self.lookup(env, &n) else {
                             continue;
                         };
-                        let Some(Sym::Signal { ty, .. }) = self.lookup(env, &n) else {
+                        let place = Expr {
+                            width: total_width(&ty).max(1),
+                            signed: ty.signed,
+                            span,
+                            kind: ExprKind::Local(env.local_name(&n)),
+                        };
+                        if self.keeps_value(env, c, &n) {
+                            out.push(forget(place, span));
+                            continue;
+                        }
+                        let assign = |rhs| Stmt::Assign {
+                            lhs: vec![place.clone()],
+                            rhs,
+                            blocking: true,
+                            span,
+                        };
+                        let Some(init) = ast::exprs(&d).into_iter().last() else {
+                            if self.declares_unset(c) {
+                                out.push(assign(unset(&ty, span)));
+                            }
                             continue;
                         };
                         let outer = self.start_statement();
                         let rhs = self.lower_to(env, &init, &ty, span);
                         out.extend(self.end_statement(outer));
-                        out.push(Stmt::Assign {
-                            lhs: vec![Expr {
-                                width: total_width(&ty).max(1),
-                                signed: ty.signed,
-                                span,
-                                kind: ExprKind::Local(env.local_name(&n)),
-                            }],
-                            rhs,
-                            blocking: true,
-                            span,
-                        });
+                        out.push(assign(rhs));
                         out.extend(self.lower_effects(env, &init, true, span));
                     }
                 }
@@ -2600,6 +2630,28 @@ impl Elab<'_> {
             }
         }
         out
+    }
+
+    /// Whether the declaration `decl` gives the variable `name` a value only
+    /// once, before it changes for good (LRM 6.21).
+    fn keeps_value(&mut self, env: &Env, decl: &SyntaxNode, name: &str) -> bool {
+        let declared = ast::children(decl, SyntaxKind::Declarator)
+            .find(|d| ast::name_of(d).as_deref() == Some(name));
+        let is_set = declared.is_some_and(|d| !ast::exprs(&d).is_empty());
+        if !is_set || !ast::has_token(decl, SyntaxKind::KwStatic) {
+            return false;
+        }
+        let others = decl.parent().into_iter().flat_map(|b| b.children());
+        let changes = others
+            .filter(|s| s != decl)
+            .any(|s| self.all_changed(env, &s).contains(name));
+        if changes {
+            let message = format!(
+                "static variable '{name}' is not followed, the value it has from before is unknown"
+            );
+            self.diag(Code::Unfollowed, self.lib.span(decl), message);
+        }
+        changes
     }
 
     /// Lowers the function a call names into the current instance's
@@ -2664,7 +2716,7 @@ impl Elab<'_> {
             .iter()
             .map(|(n, _, v)| format!("{n}={}", v.display()))
             .collect();
-        let id = (cur, node.clone(), values.join(","));
+        let id = (cur, node.clone(), frames.clone(), values.join(","));
         if let Some(key) = self.lowered_fns.get(&id) {
             return Some(key.clone());
         }
@@ -2724,8 +2776,26 @@ impl Elab<'_> {
         let saved_ret = self.fn_result.replace(ret.clone());
         let saved_jumps = std::mem::take(&mut self.jumps);
         let saved_calls = std::mem::take(&mut self.inlining);
+        self.inlining.alone = true;
         let span = self.span_or_own(f, cur);
-        let body = Stmt::Block(self.block_items(&mut env, &body_items(f), span));
+        let mut body = self.block_items(&mut env, &body_items(f), span);
+        if !ret.four_state && ret.width() > 0 {
+            body.insert(
+                0,
+                Stmt::Assign {
+                    lhs: vec![Expr {
+                        width: total_width(&ret).max(1),
+                        signed: ret.signed,
+                        span,
+                        kind: ExprKind::Local(result.clone()),
+                    }],
+                    rhs: unset(&ret, span),
+                    blocking: true,
+                    span,
+                },
+            );
+        }
+        let body = Stmt::Block(body);
         self.cur_unit = saved_unit;
         self.fn_result = saved_ret;
         self.jumps = saved_jumps;
@@ -2876,6 +2946,7 @@ impl Elab<'_> {
                     return end;
                 }
                 self.end_loops(0);
+                self.doubt_loops();
                 Stmt::Return(value)
             }
             AssignStmt => self.lower_assign(env, s, span),

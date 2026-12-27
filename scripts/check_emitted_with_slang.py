@@ -55,7 +55,7 @@ def main(files: list[str]) -> int:
         for path, out, h in todo:
             sys.stdout.flush()
             checked += 1
-            own = {**header(""), "blackbox": h.get("blackbox")}
+            own = {**header(""), "blackbox": h.get("blackbox"), "diag": h["diag"]}
             if not slang_ok(out, own):
                 failures.append(f"{path}: slang rejects the elaborated Verilog")
     print(f"\nchecked {checked} files with slang")

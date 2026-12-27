@@ -1,6 +1,5 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-assertion_line: 566
 description: "a recursive task is kept with its body and expanded until constant arguments end it, its outputs written back"
 input_file: tests/fixtures/codegen/rtlil_recursive_task.sv
 ---
@@ -16,11 +15,11 @@ module \top
   wire width 4 output 4 \z
   wire width 3 $local\acc.n
   wire width 8 $local\acc.v
+  wire width 8 $local\acc.s
   wire width 4 $local\acc.c
   wire $eq$1_Y
-  wire width 8 $local\acc.s
-  wire width 4 $2$local\acc.c
-  wire width 8 $3$local\acc.s
+  wire width 8 $2$local\acc.s
+  wire width 4 $3$local\acc.c
   wire width 3 $shr$4_Y
   wire width 8 $add$5_Y
   wire width 3 $fn6\n
@@ -32,18 +31,18 @@ module \top
   wire $eq$7_Y
   wire width 3 $local\acc.n$8
   wire width 8 $local\acc.v$9
-  wire width 4 $local\acc.c$10
-  wire width 8 $local\acc.s$11
+  wire width 8 $local\acc.s$10
+  wire width 4 $local\acc.c$11
   wire width 8 $12$fn6\s
   wire width 4 $13$fn6\c
   wire width 3 $14$local\acc.n$8
   wire width 8 $15$local\acc.v$9
-  wire width 4 $16$local\acc.c$10
-  wire width 8 $17$local\acc.s$11
+  wire width 8 $16$local\acc.s$10
+  wire width 4 $17$local\acc.c$11
   wire width 8 $add$18_Y
   wire $eq$19_Y
-  wire width 4 $20$local\acc.c$10
-  wire width 8 $21$local\acc.s$11
+  wire width 8 $20$local\acc.s$10
+  wire width 4 $21$local\acc.c$11
   wire width 8 $add$22_Y
   wire width 3 $fn23\n
   wire width 8 $fn23\v
@@ -54,14 +53,14 @@ module \top
   wire $eq$24_Y
   wire width 3 $local\acc.n$25
   wire width 8 $local\acc.v$26
-  wire width 4 $local\acc.c$27
-  wire width 8 $local\acc.s$28
+  wire width 8 $local\acc.s$27
+  wire width 4 $local\acc.c$28
   wire width 8 $29$fn23\s
   wire width 4 $30$fn23\c
   wire width 3 $31$local\acc.n$25
   wire width 8 $32$local\acc.v$26
-  wire width 4 $33$local\acc.c$27
-  wire width 8 $34$local\acc.s$28
+  wire width 8 $33$local\acc.s$27
+  wire width 4 $34$local\acc.c$28
   wire width 8 $add$35_Y
   wire $0$fn23\acc
   wire width 8 $0$fn23\s
@@ -180,7 +179,7 @@ module \top
     parameter \A_WIDTH 32
     parameter \B_WIDTH 32
     parameter \Y_WIDTH 32
-    connect \A { 28'0000000000000000000000000000 $20$local\acc.c$10 }
+    connect \A { 28'0000000000000000000000000000 $21$local\acc.c$11 }
     connect \B 32'00000000000000000000000000000001
     connect \Y $add$38_Y
   end
@@ -199,8 +198,8 @@ module \top
     assign $30$fn23\c 4'0001
     assign $31$local\acc.n$25 $local\acc.n$25
     assign $32$local\acc.v$26 $local\acc.v$26
-    assign $33$local\acc.c$27 $local\acc.c$27
-    assign $34$local\acc.s$28 $local\acc.s$28
+    assign $33$local\acc.s$27 $local\acc.s$27
+    assign $34$local\acc.c$28 $local\acc.c$28
     assign $0$fn23\acc 1'x
     assign $0$fn23\s $29$fn23\s
     assign $0$fn23\c { 2'00 $30$fn23\c [1:0] }
@@ -212,8 +211,8 @@ module \top
         assign $30$fn23\c [1:0] 2'10
         assign $31$local\acc.n$25 3'000
         assign $32$local\acc.v$26 $add$35_Y
-        assign $33$local\acc.c$27 4'0001
-        assign $34$local\acc.s$28 $add$35_Y
+        assign $33$local\acc.s$27 $add$35_Y
+        assign $34$local\acc.c$28 4'0001
     end
     sync always
       update $fn23\acc $0$fn23\acc
@@ -225,8 +224,8 @@ module \top
     assign $13$fn6\c 4'0001
     assign $14$local\acc.n$8 $local\acc.n$8
     assign $15$local\acc.v$9 $local\acc.v$9
-    assign $16$local\acc.c$10 $local\acc.c$10
-    assign $17$local\acc.s$11 $local\acc.s$11
+    assign $16$local\acc.s$10 $local\acc.s$10
+    assign $17$local\acc.c$11 $local\acc.c$11
     assign $0$fn6\acc 1'x
     assign $0$fn6\s $12$fn6\s
     assign $0$fn6\c $13$fn6\c
@@ -234,20 +233,20 @@ module \top
       case 1'1
         assign $12$fn6\s $add$5_Y
       case 
-        assign $20$local\acc.c$10 4'0001
-        assign $21$local\acc.s$11 $local\acc.s$11
-        assign $12$fn6\s $21$local\acc.s$11
+        assign $20$local\acc.s$10 8'xxxxxxxx
+        assign $21$local\acc.c$11 4'0001
+        assign $12$fn6\s $20$local\acc.s$10
         assign $13$fn6\c $add$38_Y [3:0]
         assign $14$local\acc.n$8 { 1'0 $shr$4_Y [2:1] }
         assign $15$local\acc.v$9 $add$18_Y
-        assign $16$local\acc.c$10 $20$local\acc.c$10
-        assign $17$local\acc.s$11 $21$local\acc.s$11
+        assign $16$local\acc.s$10 $20$local\acc.s$10
+        assign $17$local\acc.c$11 $21$local\acc.c$11
         switch $eq$19_Y
           case 1'1
-            assign $21$local\acc.s$11 $add$18_Y
+            assign $20$local\acc.s$10 $add$18_Y
           case 
-            assign $20$local\acc.c$10 $add$37_Y [3:0]
-            assign $21$local\acc.s$11 $fn23\s
+            assign $20$local\acc.s$10 $fn23\s
+            assign $21$local\acc.c$11 $add$37_Y [3:0]
         end
     end
     sync always
@@ -256,16 +255,16 @@ module \top
       update $fn6\c $0$fn6\c
   end
   process $proc$41
-    assign $2$local\acc.c 4'0001
-    assign $3$local\acc.s $local\acc.s
-    assign $0\y $3$local\acc.s
-    assign $0\z $2$local\acc.c
+    assign $2$local\acc.s 8'xxxxxxxx
+    assign $3$local\acc.c 4'0001
+    assign $0\y $2$local\acc.s
+    assign $0\z $3$local\acc.c
     switch $eq$1_Y
       case 1'1
-        assign $3$local\acc.s \b
+        assign $2$local\acc.s \b
       case 
-        assign $2$local\acc.c $add$40_Y [3:0]
-        assign $3$local\acc.s $fn6\s
+        assign $2$local\acc.s $fn6\s
+        assign $3$local\acc.c $add$40_Y [3:0]
     end
     sync always
       update \y $0\y

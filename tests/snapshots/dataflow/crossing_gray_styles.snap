@@ -1,0 +1,154 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "Gray code is seen in reductions of two bits, behind a register that only delays it, chosen in the next value and in each element of an array"
+input_file: tests/fixtures/dataflow/crossing_gray_styles.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.cb
+  comb input
+  read by top.u_reduced.clk, top.u_delayed.clk, top.u_chosen.clk, top.u_low.clk, top.u_high.clk
+top.rst
+  comb input
+  read by top.bin, top.delayed
+top.en
+  comb input
+  read by top.chosen_next, top.channels
+top.q
+  [2] comb connection @26:40 <- top.u_chosen.q
+  [1] comb connection @25:42 <- top.u_delayed.q
+  [4] comb connection @28:43 <- top.u_high.q
+  [3] comb connection @27:42 <- top.u_low.q
+  [0] comb connection @24:42 <- top.u_reduced.q
+top.bin
+  register always_ff @15:3 <- (top.rst ? 4'b0 : top.next)
+  read by top.next, top.channels
+top.next
+  comb assign @13:10 <- (top.bin + 1)
+  read by top.bin, top.reduced, top.chosen_next, top.channels
+top.reduced
+  [0] register always_ff @15:3 <- ^top.next[1:0]
+  [1] register always_ff @15:3 <- ^top.next[2:1]
+  [2] register always_ff @15:3 <- ^top.next[3:2]
+  [3] register always_ff @15:3 <- top.next[3]
+  read by top.delayed, top.u_reduced.d
+top.delayed
+  register always_ff @15:3 <- (top.rst ? 4'b0 : top.reduced)
+  read by top.u_delayed.d
+top.chosen
+  register always_ff @15:3 <- top.chosen_next
+  read by top.chosen_next, top.u_chosen.d
+top.chosen_next
+  comb assign @14:10 <- (top.en ? (top.next ^ (top.next >> 1)) : top.chosen)
+  read by top.chosen
+top.channels
+  [0] register always_ff @22:3 <- (top.bin ^ (top.bin >> 1))
+  [1] register always_ff @23:3 <- (top.en ? (top.next ^ (top.next >> 1)) : hold)
+  read by top.u_low.d, top.u_high.d
+top.u_chosen.clk
+  comb connection @26:18 <- top.cb
+  read by event control
+top.u_chosen.d
+  comb connection @26:28 <- top.chosen
+  read by top.u_chosen.m
+top.u_chosen.q
+  register always_ff @8:3 <- top.u_chosen.m
+  read by top.q
+top.u_chosen.m
+  register always_ff @8:3 <- top.u_chosen.d
+  read by top.u_chosen.q
+top.u_delayed.clk
+  comb connection @25:19 <- top.cb
+  read by event control
+top.u_delayed.d
+  comb connection @25:29 <- top.delayed
+  read by top.u_delayed.m
+top.u_delayed.q
+  register always_ff @8:3 <- top.u_delayed.m
+  read by top.q
+top.u_delayed.m
+  register always_ff @8:3 <- top.u_delayed.d
+  read by top.u_delayed.q
+top.u_high.clk
+  comb connection @28:16 <- top.cb
+  read by event control
+top.u_high.d
+  comb connection @28:26 <- top.channels[1]
+  read by top.u_high.m
+top.u_high.q
+  register always_ff @8:3 <- top.u_high.m
+  read by top.q
+top.u_high.m
+  register always_ff @8:3 <- top.u_high.d
+  read by top.u_high.q
+top.u_low.clk
+  comb connection @27:15 <- top.cb
+  read by event control
+top.u_low.d
+  comb connection @27:25 <- top.channels[0]
+  read by top.u_low.m
+top.u_low.q
+  register always_ff @8:3 <- top.u_low.m
+  read by top.q
+top.u_low.m
+  register always_ff @8:3 <- top.u_low.d
+  read by top.u_low.q
+top.u_reduced.clk
+  comb connection @24:19 <- top.cb
+  read by event control
+top.u_reduced.d
+  comb connection @24:29 <- top.reduced
+  read by top.u_reduced.m
+top.u_reduced.q
+  register always_ff @8:3 <- top.u_reduced.m
+  read by top.q
+top.u_reduced.m
+  register always_ff @8:3 <- top.u_reduced.d
+  read by top.u_reduced.q
+-- registers --
+top.bin: clock posedge top.ca, sync reset when top.rst to 4'b0, next top.next
+top.reduced[0]: clock posedge top.ca, next ^top.next[1:0]
+top.reduced[1]: clock posedge top.ca, next ^top.next[2:1]
+top.reduced[2]: clock posedge top.ca, next ^top.next[3:2]
+top.reduced[3]: clock posedge top.ca, next top.next[3]
+top.delayed: clock posedge top.ca, sync reset when top.rst to 4'b0, next top.reduced
+top.chosen: clock posedge top.ca, next top.chosen_next
+top.channels[0]: clock posedge top.ca, next (top.bin ^ (top.bin >> 1))
+top.channels[1]: clock posedge top.ca, enable top.en, next (top.next ^ (top.next >> 1))
+top.u_chosen.q: clock posedge top.u_chosen.clk, next top.u_chosen.m
+top.u_chosen.m: clock posedge top.u_chosen.clk, next top.u_chosen.d
+top.u_delayed.q: clock posedge top.u_delayed.clk, next top.u_delayed.m
+top.u_delayed.m: clock posedge top.u_delayed.clk, next top.u_delayed.d
+top.u_high.q: clock posedge top.u_high.clk, next top.u_high.m
+top.u_high.m: clock posedge top.u_high.clk, next top.u_high.d
+top.u_low.q: clock posedge top.u_low.clk, next top.u_low.m
+top.u_low.m: clock posedge top.u_low.clk, next top.u_low.d
+top.u_reduced.q: clock posedge top.u_reduced.clk, next top.u_reduced.m
+top.u_reduced.m: clock posedge top.u_reduced.clk, next top.u_reduced.d
+-- cones --
+fan-out of top.ca: top.bin, top.reduced, top.delayed, top.chosen, top.channels
+fan-out of top.cb: top.u_reduced.q, top.u_reduced.m, top.u_delayed.q, top.u_delayed.m, top.u_chosen.q, top.u_chosen.m, top.u_low.q, top.u_low.m, top.u_high.q, top.u_high.m
+fan-out of top.rst: top.bin, top.delayed
+fan-out of top.en: top.chosen, top.channels
+fan-in of top.q: top.u_reduced.q, top.u_delayed.q, top.u_chosen.q, top.u_low.q, top.u_high.q
+-- crossings --
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.chosen
+  to top.u_chosen.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.delayed
+  to top.u_delayed.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.channels[1]
+  to top.u_high.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.channels[0]
+  to top.u_low.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.reduced
+  to top.u_reduced.m

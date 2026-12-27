@@ -1,0 +1,153 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a pointer in Gray code can cross bit by bit: from a shift, a function, a loop over the bits and under an enable; one with a wrong bit is skewed"
+input_file: tests/fixtures/dataflow/crossing_gray.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.cb
+  comb input
+  read by top.u_shifted.clk, top.u_called.clk, top.u_looped.clk, top.u_enabled.clk, top.u_wrong.clk
+top.rst_n
+  comb input
+  read by top.bin, top.shifted, event control
+top.en
+  comb input
+  read by top.enabled
+top.q
+  [1] comb connection @26:40 <- top.u_called.q
+  [3] comb connection @28:42 <- top.u_enabled.q
+  [2] comb connection @27:40 <- top.u_looped.q
+  [0] comb connection @25:42 <- top.u_shifted.q
+  [4] comb connection @29:38 <- top.u_wrong.q
+top.bin
+  register always_ff @18:3 <- (!top.rst_n ? 4'b0 : top.next)
+  read by top.next, top.enabled, top.wrong, top.bits
+top.next
+  comb assign @15:10 <- (top.bin + 1)
+  read by top.bin, top.shifted, top.called
+top.shifted
+  register always_ff @18:3 <- (!top.rst_n ? 4'b0 : ((top.next >> 1) ^ top.next))
+  read by top.u_shifted.d
+top.called
+  register always_ff @21:3 <- (top.next ^ (top.next >> 1))
+  read by top.u_called.d
+top.looped
+  register always_ff @22:3 <- top.bits
+  read by top.u_looped.d
+top.enabled
+  register always_ff @23:3 <- (top.en ? {top.bin[3], (top.bin[3:1] ^ top.bin[2:0])} : hold)
+  read by top.u_enabled.d
+top.wrong
+  register always_ff @24:3 <- {top.bin[3], (top.bin[3:1] ^ {top.bin[2:1], top.bin[3]})}
+  read by top.u_wrong.d
+top.bits
+  [3] comb assign @16:10 <- top.bin[3]
+  [0] comb assign @17:41 <- (top.bin[1] ^ top.bin[0])
+  [1] comb assign @17:41 <- (top.bin[2] ^ top.bin[1])
+  [2] comb assign @17:41 <- (top.bin[3] ^ top.bin[2])
+  read by top.looped
+top.u_called.clk
+  comb connection @26:18 <- top.cb
+  read by event control
+top.u_called.d
+  comb connection @26:28 <- top.called
+  read by top.u_called.m
+top.u_called.q
+  register always_ff @8:3 <- top.u_called.m
+  read by top.q
+top.u_called.m
+  register always_ff @8:3 <- top.u_called.d
+  read by top.u_called.q
+top.u_enabled.clk
+  comb connection @28:19 <- top.cb
+  read by event control
+top.u_enabled.d
+  comb connection @28:29 <- top.enabled
+  read by top.u_enabled.m
+top.u_enabled.q
+  register always_ff @8:3 <- top.u_enabled.m
+  read by top.q
+top.u_enabled.m
+  register always_ff @8:3 <- top.u_enabled.d
+  read by top.u_enabled.q
+top.u_looped.clk
+  comb connection @27:18 <- top.cb
+  read by event control
+top.u_looped.d
+  comb connection @27:28 <- top.looped
+  read by top.u_looped.m
+top.u_looped.q
+  register always_ff @8:3 <- top.u_looped.m
+  read by top.q
+top.u_looped.m
+  register always_ff @8:3 <- top.u_looped.d
+  read by top.u_looped.q
+top.u_shifted.clk
+  comb connection @25:19 <- top.cb
+  read by event control
+top.u_shifted.d
+  comb connection @25:29 <- top.shifted
+  read by top.u_shifted.m
+top.u_shifted.q
+  register always_ff @8:3 <- top.u_shifted.m
+  read by top.q
+top.u_shifted.m
+  register always_ff @8:3 <- top.u_shifted.d
+  read by top.u_shifted.q
+top.u_wrong.clk
+  comb connection @29:17 <- top.cb
+  read by event control
+top.u_wrong.d
+  comb connection @29:27 <- top.wrong
+  read by top.u_wrong.m
+top.u_wrong.q
+  register always_ff @8:3 <- top.u_wrong.m
+  read by top.q
+top.u_wrong.m
+  register always_ff @8:3 <- top.u_wrong.d
+  read by top.u_wrong.q
+-- registers --
+top.bin: clock posedge top.ca, async reset when !top.rst_n to 4'b0, next top.next
+top.shifted: clock posedge top.ca, async reset when !top.rst_n to 4'b0, next ((top.next >> 1) ^ top.next)
+top.called: clock posedge top.ca, next (top.next ^ (top.next >> 1))
+top.looped: clock posedge top.ca, next top.bits
+top.enabled: clock posedge top.ca, enable top.en, next {top.bin[3], (top.bin[3:1] ^ top.bin[2:0])}
+top.wrong: clock posedge top.ca, next {top.bin[3], (top.bin[3:1] ^ {top.bin[2:1], top.bin[3]})}
+top.u_called.q: clock posedge top.u_called.clk, next top.u_called.m
+top.u_called.m: clock posedge top.u_called.clk, next top.u_called.d
+top.u_enabled.q: clock posedge top.u_enabled.clk, next top.u_enabled.m
+top.u_enabled.m: clock posedge top.u_enabled.clk, next top.u_enabled.d
+top.u_looped.q: clock posedge top.u_looped.clk, next top.u_looped.m
+top.u_looped.m: clock posedge top.u_looped.clk, next top.u_looped.d
+top.u_shifted.q: clock posedge top.u_shifted.clk, next top.u_shifted.m
+top.u_shifted.m: clock posedge top.u_shifted.clk, next top.u_shifted.d
+top.u_wrong.q: clock posedge top.u_wrong.clk, next top.u_wrong.m
+top.u_wrong.m: clock posedge top.u_wrong.clk, next top.u_wrong.d
+-- cones --
+fan-out of top.ca: top.bin, top.shifted, top.called, top.looped, top.enabled, top.wrong
+fan-out of top.cb: top.u_shifted.q, top.u_shifted.m, top.u_called.q, top.u_called.m, top.u_looped.q, top.u_looped.m, top.u_enabled.q, top.u_enabled.m, top.u_wrong.q, top.u_wrong.m
+fan-out of top.rst_n: top.bin, top.shifted
+fan-out of top.en: top.enabled
+fan-in of top.q: top.u_shifted.q, top.u_called.q, top.u_looped.q, top.u_enabled.q, top.u_wrong.q
+-- crossings --
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.called
+  to top.u_called.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.enabled
+  to top.u_enabled.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.looped
+  to top.u_looped.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.shifted
+  to top.u_shifted.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.wrong
+  to top.u_wrong.m

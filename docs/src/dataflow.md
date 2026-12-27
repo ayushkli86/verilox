@@ -26,12 +26,15 @@ signals had before the process ran.
   (`W-LOOP-UNROLL`).
 - `break`, `continue` and `disable` of an enclosing block guard the
   statements they skip.
-- A task, a void function or a function with output arguments is followed
-  where it is called: it drives its outputs and the signals it assigns by
-  name. A call that cannot be followed, such as of a recursive task, a task
-  of an interface or one with delays, is reported (`W-UNFOLLOWED`).
-- A call of any other function keeps its name, `f(a, b)`. The signals it
-  reads by name stand after its arguments.
+- Tasks and functions are followed where they are called. A task or a
+  function with output arguments drives its outputs and the signals it
+  assigns by name. A call of a task that cannot be followed, such as of a
+  recursive one or one with delays, is reported (`W-UNFOLLOWED`).
+- A call of a recursive function keeps its name, `f(a, b)`. The signals it
+  reads by name stand after its arguments. So does a call more than 32 calls
+  deep, or after 262,144 statements of functions in one process.
+- A static variable of a task or function that changes has an unknown value
+  when the call starts (`W-UNFOLLOWED`).
 - A combinational write at a run-time index changes every element the index
   can name, each when the index has its value. Bits past the end of the
   vector, element or member it selects from are not written.
@@ -144,8 +147,7 @@ for step in dataflow.path("top.addr", "top.hit") or []:
 
 `with_constants` returns the dataflow while some signals or bits have fixed
 values. What follows from them is constant too, and branches that cannot be
-taken are gone, so every other query answers for that mode of the design.
-Calls of functions are not evaluated:
+taken are gone, so every other query answers for that mode of the design:
 
 ```python
 functional = dataflow.with_constants({"top.test_mode": 0, "top.scan_en": 0})
@@ -175,12 +177,17 @@ another through combinational logic, with the protection it found:
 | Protection | Meaning |
 |---|---|
 | `synchronizer` | each bit goes straight into a register that only loads the next one; for a reset, a chain that shifts a constant in and has that reset itself |
+| `skewed` | each bit has a synchronizer, but several bits of the same signal cross and are not seen to hold a number in Gray code, so those that change together can arrive a cycle apart |
 | `enable` | loaded only under conditions that registers of the receiving domain make, which have to hold it off while it changes |
 | `none` | anything else |
 
-Bits that are synchronized side by side can still arrive one cycle apart,
-which the list does not check. Top-level inputs, latches and black boxes have
-no known clock and are left out.
+A number is in Gray code when each bit that crosses is loaded with the
+exclusive or of two neighboring bits of the same value, `n ^ (n >> 1)`, and
+all of them load at the same time. Registers that only delay the number, a
+reset to a constant and each element of an array on its own are fine too. It
+is not checked that the number changes by one at a time. Different signals
+that are synchronized apart and used together are not checked. Top-level
+inputs, latches and black boxes have no known clock and are left out.
 
 ## Test checks
 

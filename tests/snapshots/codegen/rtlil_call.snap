@@ -28,8 +28,8 @@ module \top
   wire width 4 $0$fn4\mixed
   wire width 4 $add$7_Y
   wire width 4 $local\carry.x
-  wire $local\carry.carry
   wire width 4 $local\carry.o
+  wire $local\carry.carry
   wire width 5 $add$8_Y
   wire $local\carry()#1
   wire width 4 $9\z

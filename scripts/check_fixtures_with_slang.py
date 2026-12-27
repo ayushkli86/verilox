@@ -80,6 +80,8 @@ def slang_ok(path: Path, h: dict) -> bool:
         args += ["-D", d]
     if h.get("top") not in (None, "auto"):
         args += ["--top", h["top"]]
+    if "W-SELECT-RANGE" in h["diag"]:
+        args += ["-Wno-error=index-oob", "-Wno-error=range-oob"]
     if path.stem in UNKNOWN_MODULES_OK or h.get("blackbox"):
         args.append("--ignore-unknown-modules")
     drv = Driver()

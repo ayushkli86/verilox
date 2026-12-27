@@ -110,10 +110,13 @@ impl Copied {
                     *f = frames.get(f).copied().unwrap_or(*f);
                 }
             }
+            Sym::Func { frames: of, .. } | Sym::Task { frames: of, .. } => {
+                for f in of {
+                    *f = frames.get(f).copied().unwrap_or(*f);
+                }
+            }
             Sym::Const { .. }
             | Sym::Type(_)
-            | Sym::Func { .. }
-            | Sym::Task { .. }
             | Sym::Signal { id: None, .. }
             | Sym::IfacePort { iface: None, .. }
             | Sym::Modport => {}

@@ -13,6 +13,7 @@ mod follow;
 mod fsm;
 mod given;
 mod graph;
+mod gray;
 mod index;
 mod lint;
 mod node;

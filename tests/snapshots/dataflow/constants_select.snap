@@ -13,7 +13,7 @@ top.i
   comb input
 top.a
   comb input
-  read by top.y, top.w, top.x, top.mem
+  read by top.y, top.x, top.mem
 top.b
   comb input
   read by top.w
@@ -25,7 +25,7 @@ top.y
 top.z
   comb assign @22:10 <- top.mem[2][0]
 top.w
-  comb assign @23:10 <- {top.b, top.a}[5]
+  comb assign @23:10 <- top.b[1]
 top.x
   comb assign @25:10 <- {top.a[3:1], 1'b1}
 top.q

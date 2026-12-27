@@ -56,20 +56,24 @@ pub enum Protection {
     /// Nothing that the analysis knows.
     None,
     /// Each bit goes straight from one register to another whose only use is
-    /// to load the next one. Bits that are synchronized side by side can
-    /// still arrive one cycle apart.
+    /// to load the next one.
     Synchronizer,
+    /// Each bit has a synchronizer, but several bits of the same signal cross
+    /// and are not seen to hold a number in Gray code: those that change
+    /// together can arrive a cycle apart.
+    Skewed,
     /// The value is only loaded under conditions that registers of the
     /// receiving domain make, which have to hold it off while it changes.
     Enable,
 }
 
 impl Protection {
-    /// `none`, `synchronizer` or `enable`.
+    /// `none`, `synchronizer`, `skewed` or `enable`.
     pub fn as_str(self) -> &'static str {
         match self {
             Protection::None => "none",
             Protection::Synchronizer => "synchronizer",
+            Protection::Skewed => "skewed",
             Protection::Enable => "enable",
         }
     }
@@ -524,18 +528,20 @@ impl Finder<'_> {
         loads > 0
     }
 
-    /// Whether bit `at` of the value of `r` is a plain copy of a register of
-    /// domain `from`, and the bit it loads is used only by the next register.
-    fn synchronized(&self, r: &Register, at: u32, from: usize, to: usize) -> bool {
+    /// The register bit of domain `from` that bit `at` of the value of `r`
+    /// is a plain copy of, if only the next register uses the bit it loads.
+    fn synchronized(&self, r: &Register, at: u32, from: usize, to: usize) -> Option<SignalBits> {
         let d = &self.df.drivers[r.driver];
         let Term::Copy { signal, bit, .. } = bit_of(&r.next, at) else {
-            return false;
+            return None;
         };
-        let End::State(source) = self.df.root(signal, bit).end else {
-            return false;
+        let root = self.df.root(signal, bit);
+        let End::State(source) = root.end else {
+            return None;
         };
-        self.domain(source) == Some(from)
-            && self.only_loaded(d.signal, d.lsb.saturating_add(at), to)
+        let alone = self.domain(source) == Some(from)
+            && self.only_loaded(d.signal, d.lsb.saturating_add(at), to);
+        alone.then(|| SignalBits::new(root.signal, root.bit, 1))
     }
 
     /// Whether `r` is part of a chain of registers that shifts a constant in
@@ -617,7 +623,7 @@ impl Finder<'_> {
         // Most of the design is not worth walking for a few registers.
         let cone = (inside > outside).then(|| self.read_outside(from));
         let reach = Reach::new(self.df, front, cone.as_ref());
-        let mut add = |kind, from_bits, to_bits, to: usize, protection| {
+        let add = |out: &mut Vec<_>, kind, from_bits, to_bits, to: usize, protection| {
             out.push(Crossing {
                 kind,
                 from: from_bits,
@@ -627,6 +633,9 @@ impl Finder<'_> {
                 protection,
             });
         };
+        // By the domain they reach and their signal: the synchronized bits
+        // and the crossings they are in.
+        let mut words: BTreeMap<_, (BTreeSet<SignalBits>, BTreeSet<usize>)> = BTreeMap::new();
         type Shared = (usize, Protection, Vec<SignalBits>);
         let mut resets: BTreeMap<Shared, Vec<SignalBits>> = BTreeMap::new();
         for &i in &reach.loaded {
@@ -654,12 +663,19 @@ impl Finder<'_> {
             if data.is_empty() && !control {
                 continue;
             }
-            let mut each = data.iter().flat_map(|(a, b)| a..b);
+            let each = data.iter().flat_map(|(a, b)| a..b);
+            let synchronized = || each.map(|at| self.synchronized(r, at, from, to)).collect();
             let protection = if control {
                 Protection::None
             } else if self.made_by(to, &r.enables) {
                 Protection::Enable
-            } else if each.all(|at| self.synchronized(r, at, from, to)) {
+            } else if let Some(sources) = synchronized() {
+                let sources: Vec<SignalBits> = sources;
+                for bit in sources {
+                    let word = words.entry((to, bit.signal)).or_default();
+                    word.0.insert(bit);
+                    word.1.insert(out.len());
+                }
                 Protection::Synchronizer
             } else {
                 Protection::None
@@ -672,7 +688,7 @@ impl Finder<'_> {
                     .collect(),
             };
             let behind = reach.behind(self.df, controls(r).chain([&r.next]));
-            add(CrossingKind::Data, behind, bits, to, protection);
+            add(out, CrossingKind::Data, behind, bits, to, protection);
         }
         for (m, ports) in self.df.memories.iter().zip(&self.domains.ports) {
             for (w, to) in m.writes.iter().zip(ports) {
@@ -690,6 +706,7 @@ impl Finder<'_> {
                 let all = w.enables.iter().chain([&w.address, &w.data]);
                 let bits = SignalBits::new(m.signal, 0, self.df.numbers.width(m.signal));
                 add(
+                    out,
                     CrossingKind::Data,
                     reach.behind(self.df, all),
                     vec![bits],
@@ -699,7 +716,15 @@ impl Finder<'_> {
             }
         }
         for ((to, protection, behind), bits) in resets {
-            add(CrossingKind::Reset, behind, bits, to, protection);
+            add(out, CrossingKind::Reset, behind, bits, to, protection);
+        }
+        let register = |i| self.register.get(&i).copied();
+        for (bits, crossings) in words.into_values() {
+            if bits.len() > 1 && !self.df.is_gray(&bits, &register) {
+                for i in crossings {
+                    out[i].protection = Protection::Skewed;
+                }
+            }
         }
     }
 }

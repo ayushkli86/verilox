@@ -17,7 +17,7 @@ top.i
   comb input
   read by top.z
 top.y
-  comb assign @10:10 <- swap(top.a)[3:2]
+  comb assign @10:10 <- top.a[1:0]
 top.z
   comb assign @11:10 <- {top.a, top.b}[top.i]
 -- cones --

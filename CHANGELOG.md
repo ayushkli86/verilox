@@ -26,9 +26,9 @@ First release, as a Rust crate and a Python package.
   unknown types and undeclared names in constant expressions.
 - Dataflow: drivers, fan-in and fan-out, registers with clocks, resets and
   sets, latches, memories and state machines, also of structure members and
-  array elements, and through flip-flop modules. Loops are unrolled and tasks followed where they are called,
-  with a warning for a loop whose iterations are not known and a call that
-  cannot be followed.
+  array elements, and through flip-flop modules. Loops are unrolled, and
+  tasks and functions followed where they are called, with a warning for a
+  loop whose iterations are not known and a task that cannot be followed.
 - Queries for single bits: fan-in and fan-out with signals to stop at, and
   the path between two signals. Values as trees of operators with their
   widths, in which parts are shared, so that a loop such as a CRC keeps its
@@ -36,9 +36,12 @@ First release, as a Rust crate and a Python package.
 - The dataflow with some inputs fixed, such as a test mode.
 - Lint for multiple drivers, latches, combinational loops, undriven bits,
   unused signals, incomplete sensitivity lists, `case` items that are never
-  chosen, and blocking assignments that race with another clocked block.
+  chosen, blocking assignments that race with another clocked block, constant
+  selects outside a signal, and comparisons with a constant that always have
+  the same result.
 - Clock domains, the data and resets that cross between them and how each
-  crossing is protected. Clocks can be given as the same.
+  crossing is protected, also whether the bits of a bus can arrive a cycle
+  apart. Clocks can be given as the same.
 - Checks for test: clocks and resets that no input controls, and scan chains
   in shift order.
 - User-defined primitives as logic, latches and flip-flops, so that cell
@@ -46,8 +49,8 @@ First release, as a Rust crate and a Python package.
   name.
 - A warning for what the dataflow does not follow, such as `force`, `tran`
   gates and waits inside an `always` block. RTLIL reports it as an error.
-- Sources from files, from text in memory and from the file lists of other
-  tools.
+- Sources from files, from text in memory, from the file lists of other
+  tools and from library folders that are searched for missing modules.
 - Chains of any length in `else if`, `?:`, `case` and operators, on a thread
   with any stack size.
 - Elaboration without expanding instances (`expand` off), which holds each

@@ -115,8 +115,8 @@ with open("top.il", "w") as f:
 ```
 
 `compile` also takes `texts` for source that is not in a file, `file_lists` as
-other tools read them with `-f`, `libraries`, `include_dirs`, `defines` and
-`blackbox_unknown`, for netlists whose cells are not defined.
+other tools read them with `-f`, `libraries`, `library_dirs`, `include_dirs`,
+`defines` and `blackbox_unknown`, for netlists whose cells are not defined.
 
 ## Documentation
 

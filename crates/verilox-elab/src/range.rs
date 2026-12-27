@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::ir::{BinaryOp, Expr, ExprKind};
+use crate::ir::{BinaryOp, Expr, ExprKind, UnaryOp};
 
 /// Evenly spaced values that include all an expression can have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,28 @@ impl Range {
     /// The values of `e` evaluated on its own.
     pub fn of(e: &Expr) -> Range {
         in_context(e, e.width, e.signed)
+    }
+
+    /// The values of `e` as an operand of a comparison of `width` bits;
+    /// `None` for a constant that is not known or too large.
+    pub fn compared(e: &Expr, width: u32, signed: bool) -> Option<Range> {
+        const LARGEST: i64 = 1 << 61;
+        if let ExprKind::Const(v) = &e.kind {
+            let v = v.clone().with_signed(signed && e.signed).to_i64()?;
+            let fits = (-LARGEST..LARGEST).contains(&v);
+            return fits.then_some(Range {
+                min: v,
+                max: v,
+                step: 0,
+            });
+        }
+        let mut values = in_context(e, width, signed);
+        // `all` ends at 62 bits.
+        if values.max >= LARGEST - 1 {
+            values.max = i64::MAX;
+            values.min = if signed { i64::MIN } else { values.min };
+        }
+        Some(values)
     }
 
     /// The values from `lo` to `hi`, in order.
@@ -67,27 +89,32 @@ fn in_context(e: &Expr, width: u32, signed: bool) -> Range {
             None => leaf,
         },
         ExprKind::Binary(op, a, b) => {
-            let a = match op {
-                BinaryOp::Add | BinaryOp::Mul | BinaryOp::Mod | BinaryOp::And | BinaryOp::Shl => {
-                    sub(a)
-                }
-                _ if e.width == 1 => return leaf,
-                _ => return any,
-            };
-            let b = match op {
-                BinaryOp::Shl => Range::of(b),
-                _ => sub(b),
+            use BinaryOp as B;
+            let (a, b) = match op {
+                B::Add | B::Mul | B::Div | B::Mod | B::And | B::Or | B::Xor => (sub(a), sub(b)),
+                B::Shl | B::Shr | B::AShr => (sub(a), Range::of(b)),
+                B::Sub | B::Xnor | B::AShl | B::Pow => return any,
+                _ => return leaf,
             };
             if a.min < 0 || b.min < 0 {
                 return any;
             }
             match op {
-                BinaryOp::Add => known(
+                B::Div | B::Shr | B::AShr => known(Some(0), Some(a.max), 1),
+                B::Or | B::Xor => {
+                    let bits = i64::BITS - a.max.max(b.max).leading_zeros();
+                    known(
+                        Some(0),
+                        1i64.checked_shl(bits).map(|v| v.wrapping_sub(1)),
+                        1,
+                    )
+                }
+                B::Add => known(
                     a.min.checked_add(b.min),
                     a.max.checked_add(b.max),
                     gcd(a.step, b.step),
                 ),
-                BinaryOp::Mul => {
+                B::Mul => {
                     let steps = [(a.min, b.step), (b.min, a.step), (a.step, b.step)];
                     let step = steps.map(|(x, y)| x.checked_mul(y));
                     match step {
@@ -99,15 +126,15 @@ fn in_context(e: &Expr, width: u32, signed: bool) -> Range {
                         _ => any,
                     }
                 }
-                BinaryOp::Shl if b.step == 0 && b.max < 62 => {
+                B::Shl if b.step == 0 && b.max < 62 => {
                     let by = |v: i64| v.checked_mul(1 << b.max);
                     known(by(a.min), by(a.max), by(a.step).unwrap_or(1))
                 }
-                BinaryOp::Mod if b.step == 0 && b.max > 0 => match a.max < b.max {
+                B::Mod if b.step == 0 && b.max > 0 => match a.max < b.max {
                     true => a,
                     false => known(Some(0), Some(b.max - 1), 1),
                 },
-                BinaryOp::And => {
+                B::And => {
                     let unit = |r: Range| match (r.step, r.max) {
                         (0, v) if v > 0 => v & v.wrapping_neg(),
                         _ => 1,
@@ -161,7 +188,30 @@ fn in_context(e: &Expr, width: u32, signed: bool) -> Range {
                 _ => leaf,
             }
         }
-        ExprKind::Unary(..) if e.width > 1 => any,
+        ExprKind::Unary(UnaryOp::Plus, x) => sub(x),
+        ExprKind::Unary(UnaryOp::Not, x) if width < 62 => {
+            let x = sub(x);
+            let ones = if signed { -1 } else { any.max };
+            Range {
+                min: ones - x.max,
+                max: ones - x.min,
+                step: x.step,
+            }
+        }
+        ExprKind::Unary(UnaryOp::Neg, x) if width < 62 => match sub(x) {
+            x if signed && x.min > any.min => Range {
+                min: -x.max,
+                max: -x.min,
+                step: x.step,
+            },
+            x if !signed && x.min > 0 => Range {
+                min: any.max - x.max + 1,
+                max: any.max - x.min + 1,
+                step: x.step,
+            },
+            _ => any,
+        },
+        ExprKind::Unary(UnaryOp::Not | UnaryOp::Neg, _) => any,
         _ => leaf,
     }
 }
@@ -226,6 +276,23 @@ mod tests {
         assert_eq!(values(&wraps), [0, 1, 2, 3, 4, 5, 6, 7]);
         let wraps = binary(BinaryOp::Add, local(2, false), number(1, 2));
         assert_eq!(values(&wraps), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn operators_take_the_width_of_the_context() {
+        let not = |x| expr(ExprKind::Unary(UnaryOp::Not, Box::new(x)), 1, false);
+        let index = binary(BinaryOp::Add, not(local(1, false)), number(2, 4));
+        assert!(values(&index).contains(&0) && values(&index).contains(&1));
+        let compared = |e: &Expr| Range::compared(e, 4, false).unwrap();
+        let of = |e: &Expr| compared(e).within(0, 15).collect::<Vec<_>>();
+        assert_eq!(of(&not(local(1, false))), [14, 15]);
+        let difference = binary(BinaryOp::Sub, local(1, false), local(1, false));
+        assert!(of(&difference).contains(&15));
+        let either = binary(BinaryOp::Or, local(2, false), local(1, false));
+        assert_eq!(of(&either), [0, 1, 2, 3]);
+        let minus = |v| expr(ExprKind::Unary(UnaryOp::Neg, Box::new(v)), 4, false);
+        assert_eq!(of(&minus(number(1, 4))), [15]);
+        assert_eq!(of(&minus(number(0, 4))).len(), 16);
     }
 
     #[test]

@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "functions and tasks use the names of the generate block or interface instance they are called in, not those of the first one"
+input_file: tests/fixtures/dataflow/function_scopes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.scaled, top.first.d, top.first.e
+top.b
+  comb input
+  read by top.w, top.second.d, top.second.e
+top.scaled
+  [0] comb assign @27:12 <- (top.a << 0)
+  [1] comb assign @27:12 <- (top.a << 1)
+  [2] comb assign @27:12 <- (top.a << 2)
+top.y
+  comb assign @18:10 <- (top.first.d + 4'b1)
+top.z
+  comb assign @19:10 <- (top.second.d + 4'b1)
+top.w
+  comb assign @32:10 <- ~top.b
+top.sent
+  comb assign @22:10 <- {top.first.e, top.second.e}
+top.first.d
+  comb assign @16:10 <- top.a
+  read by top.y
+top.first.e
+  comb always_comb @20:3 <- ~top.a
+  read by top.sent
+top.second.d
+  comb assign @17:10 <- top.b
+  read by top.z
+top.second.e
+  comb always_comb @21:3 <- ~top.b
+  read by top.sent
+-- cones --
+fan-out of top.a: top.scaled, top.y, top.sent
+fan-out of top.b: top.z, top.w, top.sent
+fan-in of top.scaled: top.a
+fan-in of top.y: top.a
+fan-in of top.z: top.b
+fan-in of top.w: top.b
+fan-in of top.sent: top.a, top.b

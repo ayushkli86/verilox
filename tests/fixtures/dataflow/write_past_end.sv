@@ -2,6 +2,8 @@
 // @desc: a write partly past the end of a vector keeps the bits inside, and an index past an element or member does not reach the next one
 // @lrm: VLX-DATAFLOW, 11.5.1, 7.4.6
 // @top: top
+// @expect: warning
+// @diag: W-SELECT-RANGE
 module top (
     input  logic [1:0]      i,
     input  logic [2:0]      j,

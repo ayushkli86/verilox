@@ -1,0 +1,63 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "each target of an assignment to a concatenation depends only on its part of the value, also in nested concatenations and shift registers"
+input_file: tests/fixtures/dataflow/concat_target_parts.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.x, top.p
+top.b
+  comb input
+  read by top.y, top.q
+top.c
+  comb input
+  read by top.p, top.q, top.r1
+top.d
+  comb input
+  read by top.p, top.q, top.s
+top.x
+  comb assign @8:10 <- top.a
+top.y
+  comb assign @8:10 <- top.b
+top.p
+  [1:0] comb assign @9:10 <- {top.d[0], top.a}
+  [3:2] comb assign @9:10 <- {2{top.c}}
+top.q
+  comb assign @9:10 <- {top.b, {top.c, top.d[2:1]}}
+top.r
+  comb assign @11:10 <- {top.r3, top.r2, top.r1}
+top.s
+  [0] comb assign @12:10 <- top.d[2]
+  [1] comb assign @12:10 <- top.d[2]
+top.r1
+  register always_ff @10:3 <- top.c
+  read by top.r, top.r2
+top.r2
+  register always_ff @10:3 <- top.r1
+  read by top.r, top.r3
+top.r3
+  register always_ff @10:3 <- top.r2
+  read by top.r
+-- registers --
+top.r1: clock posedge top.clk, next top.c
+top.r2: clock posedge top.clk, next top.r1
+top.r3: clock posedge top.clk, next top.r2
+-- cones --
+fan-out of top.clk: top.r1, top.r2, top.r3
+fan-out of top.a: top.x, top.p
+fan-out of top.b: top.y, top.q
+fan-out of top.c: top.p, top.q, top.r1
+fan-out of top.d: top.p, top.q, top.s
+fan-in of top.x: top.a
+fan-in of top.y: top.b
+fan-in of top.p: top.a, top.c, top.d
+fan-in of top.q: top.b, top.c, top.d
+fan-in of top.r: top.r1, top.r2, top.r3
+fan-in of top.s: top.d

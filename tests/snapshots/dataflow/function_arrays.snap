@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "unpacked arrays keep all elements as locals, arguments and results of a function and as locals of a process"
+input_file: tests/fixtures/dataflow/function_arrays.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.local_first, top.given
+top.b
+  comb input
+  read by top.copied, top.given
+top.s
+  comb input
+  read by top.picked
+top.local_first
+  comb assign @23:10 <- top.a
+top.picked
+  comb assign @25:10 <- top.back[top.s]
+top.swapped
+  comb assign @24:10 <- top.back[0]
+top.copied
+  comb always_comb @26:3 <- top.b
+top.given
+  comb assign @21:10 <- {top.a, top.b}
+  read by top.back
+top.back
+  comb assign @22:10 <- {top.given[1], top.given[0]}
+  read by top.picked, top.swapped
+-- cones --
+fan-out of top.a: top.local_first, top.picked
+fan-out of top.b: top.picked, top.swapped, top.copied
+fan-out of top.s: top.picked
+fan-in of top.local_first: top.a
+fan-in of top.picked: top.a, top.b, top.s
+fan-in of top.swapped: top.b
+fan-in of top.copied: top.b

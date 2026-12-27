@@ -1,0 +1,36 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "fixed inputs settle what a function returns, and constant arguments are computed with their sign"
+input_file: tests/fixtures/dataflow/function_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.mode
+  comb input
+top.a
+  comb input
+  read by top.y, top.shifted
+top.b
+  comb input
+  read by top.y
+top.s
+  comb input
+  read by top.clamped
+top.y
+  comb assign @24:10 <- (top.a & top.b)
+top.shifted
+  comb assign @25:10 <- (top.a >> 2)
+top.clamped
+  comb assign @26:10 <- ((top.s < -5) ? 8'd251 : top.s)
+-- constants --
+top.mode = 2'b10
+-- cones --
+fan-out of top.mode: (none)
+fan-out of top.a: top.y, top.shifted
+fan-out of top.b: top.y
+fan-out of top.s: top.clamped
+fan-in of top.y: top.a, top.b
+fan-in of top.shifted: top.a
+fan-in of top.clamped: top.s

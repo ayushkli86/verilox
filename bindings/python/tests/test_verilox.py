@@ -192,6 +192,16 @@ class Compile(unittest.TestCase):
             with self.assertRaises(OSError):
                 verilox.compile(file_lists=[Path(folder, "b.f")])
 
+    def test_library_dirs(self):
+        with TemporaryDirectory() as folder:
+            Path(folder, "cell_x.vlib").write_text("module cell_x (output y); endmodule")
+            text = {"t.v": "module top (output y); cell_x u (y); endmodule"}
+            d = verilox.compile(texts=text, library_dirs=[folder])
+            self.assertEqual([x.code for x in d.diagnostics if x.severity == "error"], ["E-UNKNOWN-MODULE"])
+            d = verilox.compile(texts=text, library_dirs=[folder], library_extensions=[".vlib"])
+            self.assertFalse(d.has_errors)
+            self.assertEqual(d.instance("top.u").definition, "cell_x")
+
     def test_diagnostics(self):
         d = verilox.compile([fixture("preprocess/error_undefined_macro.sv")])
         self.assertTrue(d.has_errors)

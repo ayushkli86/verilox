@@ -108,6 +108,8 @@ codes! {
     WidthTrunc => "W-WIDTH-TRUNC", "Assignment truncates the value";
     LiteralTrunc => "W-LITERAL-TRUNC", "Literal value does not fit its size";
     PortWidth => "W-PORT-WIDTH", "Port connected with a different width";
+    SelectRange => "W-SELECT-RANGE", "Constant select of bits or elements that do not exist";
+    ConstCompare => "W-CONST-COMPARE", "Comparison with a constant that has the same result for every value";
     ImplicitNet => "N-IMPLICIT-NET", "Implicit net created";
     Blackbox => "N-BLACKBOX", "Undefined module treated as a black-box cell";
     Unconnected => "N-UNCONNECTED", "Input port left unconnected";

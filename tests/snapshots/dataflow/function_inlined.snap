@@ -14,7 +14,7 @@ top.b
   comb input
   read by top.y
 top.y
-  comb assign @10:10 <- max8(top.a, top.b)
+  comb assign @10:10 <- ((top.a > top.b) ? top.a : top.b)
 -- cones --
 fan-out of top.a: top.y
 fan-out of top.b: top.y

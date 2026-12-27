@@ -1,0 +1,142 @@
+{
+  "fixture": "elab/select_outside",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "W": "8"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "en"
+        },
+        {
+          "direction": "input",
+          "name": "i"
+        },
+        {
+          "direction": "input",
+          "name": "mem"
+        },
+        {
+          "direction": "output",
+          "name": "p"
+        },
+        {
+          "direction": "output",
+          "name": "q"
+        },
+        {
+          "direction": "output",
+          "name": "r"
+        },
+        {
+          "direction": "input",
+          "name": "up"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "en",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "net",
+          "name": "i",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "mem",
+          "signed": false,
+          "type": "logic[3:0]$[0:1]",
+          "unpacked": [
+            2
+          ],
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "p",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "logic[8:0]",
+          "width": 9
+        },
+        {
+          "kind": "net",
+          "name": "up",
+          "signed": false,
+          "type": "logic[0:3]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "z",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

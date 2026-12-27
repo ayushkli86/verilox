@@ -58,6 +58,8 @@ pub(crate) struct Effects {
     outputs: bool,
     /// Whether it has delays or event controls, or calls too deep to follow.
     beyond_reach: bool,
+    /// Whether every call has variables of its own.
+    automatic: bool,
     /// Syntax nodes of its body.
     size: usize,
 }
@@ -66,6 +68,9 @@ pub(crate) struct Effects {
 #[derive(Default)]
 pub(crate) struct Inlining {
     open: Vec<Open>,
+    /// Whether a function is lowered on its own: every call of it has
+    /// variables of its own.
+    pub alone: bool,
     /// Subroutines with the prefix of their locals in this procedure.
     prefixes: Vec<(SyntaxNode, String)>,
     results: u32,
@@ -80,6 +85,7 @@ pub(crate) struct Inlining {
 
 struct Open {
     node: SyntaxNode,
+    automatic: bool,
     /// Index in `Jumps` of the target that `return` ends.
     end: usize,
     result: Option<Expr>,
@@ -368,6 +374,7 @@ impl Elab<'_> {
         own.extend(ast::name_of(&callee.node));
         let mut out = Effects {
             outputs: formals.iter().any(|f| f.dir != Direction::In),
+            automatic: is_automatic(&callee.node),
             ..Effects::default()
         };
         let mut called = Vec::new();
@@ -694,7 +701,8 @@ impl Elab<'_> {
         };
         let formals = self.formals(&def_env, node);
         let actuals = self.actuals(&formals, call);
-        let again = self.inlining.prefixes.iter().any(|(n, _)| n == node);
+        let automatic = effects.automatic;
+        let again = automatic || self.inlining.prefixes.iter().any(|(n, _)| n == node);
         let prefix = self.prefix_of(node);
         let local = |name: &str, ty: &Ty| Expr {
             kind: ExprKind::Local(format!("{prefix}{name}")),
@@ -767,11 +775,13 @@ impl Elab<'_> {
         let end = self.enter_jump(ast::name_of(node).or(Some(String::new())));
         self.inlining.open.push(Open {
             node: node.clone(),
+            automatic,
             end,
             result: result.clone(),
         });
         let items = body_items(node);
-        for d in items.iter().filter(|d| again && is_plain_variable(d)) {
+        let left = again && !automatic;
+        for d in items.iter().filter(|d| left && is_plain_variable(d)) {
             self.local_decl(&mut inner, d);
             for name in ast::children(d, SyntaxKind::Declarator).filter_map(|d| ast::name_of(&d)) {
                 if let Some(Sym::Signal { ty, .. }) = self.lookup(&inner, &name) {
@@ -797,6 +807,13 @@ impl Elab<'_> {
         Some((out, result))
     }
 
+    /// Whether a variable declared here has no value when its declaration is
+    /// reached.
+    pub(crate) fn declares_unset(&self, decl: &SyntaxNode) -> bool {
+        let automatic = self.inlining.open.last().is_some_and(|o| o.automatic);
+        (automatic || self.inlining.alone) && !ast::has_token(decl, SyntaxKind::KwStatic)
+    }
+
     /// A `return` in an expanded body; `None` elsewhere.
     pub(crate) fn lower_return(&mut self, value: Option<Expr>, span: Span) -> Option<Stmt> {
         let open = self.inlining.open.last()?;
@@ -808,6 +825,25 @@ impl Elab<'_> {
         out.push(self.stop(end, span));
         Some(Stmt::Block(out))
     }
+}
+
+/// LRM 13.3.1, 13.4.2: whether the variables of a subroutine are automatic
+/// unless they say otherwise.
+fn is_automatic(node: &SyntaxNode) -> bool {
+    use SyntaxKind::*;
+    let is_scope = |n: &SyntaxNode| {
+        matches!(
+            n.kind(),
+            FunctionDecl | TaskDecl | ModuleDecl | InterfaceDecl | PackageDecl
+        )
+    };
+    let mut scopes = node.ancestors().filter(is_scope);
+    scopes
+        .find_map(|n| match ast::has_token(&n, KwAutomatic) {
+            true => Some(true),
+            false => ast::has_token(&n, KwStatic).then_some(false),
+        })
+        .unwrap_or(false)
 }
 
 /// Whether a declaration makes variables that are new in every call and have

@@ -328,11 +328,25 @@ pub fn preprocess(db: &mut SourceDb, main: FileId, options: &Options) -> Preproc
 /// macro defined in a file is defined in the files after it. The other
 /// directives apply to the file they are in.
 pub fn preprocess_all(db: &mut SourceDb, files: &[FileId], options: &Options) -> Vec<Preprocessed> {
-    let mut macros = None;
+    let mut unit = UnitMacros::default();
     files
         .iter()
-        .map(|&f| preprocess_file(db, f, options, &mut macros))
+        .map(|&f| preprocess_next(db, f, options, &mut unit))
         .collect()
+}
+
+/// The macros that the files of a compilation unit have defined so far.
+#[derive(Debug, Default)]
+pub struct UnitMacros(Option<Macros>);
+
+/// Preprocesses one more file of the compilation unit that `unit` is of.
+pub fn preprocess_next(
+    db: &mut SourceDb,
+    file: FileId,
+    options: &Options,
+    unit: &mut UnitMacros,
+) -> Preprocessed {
+    preprocess_file(db, file, options, &mut unit.0)
 }
 
 type Macros = HashMap<String, Rc<MacroDef>>;

@@ -24,7 +24,7 @@ top.y
 top.z
   comb connection @16:32 <- {{4{top.u_constant.o[3]}}, top.u_constant.o}
 top.u_constant.a
-  comb connection @16:20 <- -4'sb1
+  comb connection @16:20 <- -8'sd1
   read by top.u_constant.o
 top.u_constant.o
   comb assign @8:10 <- top.u_constant.a[3:0]
@@ -41,6 +41,8 @@ top.u_unsigned.a
 top.u_unsigned.o
   comb assign @8:10 <- top.u_unsigned.a[3:0]
   read by top.y
+-- constants --
+top.u_constant.a = -8'sd1
 -- cones --
 fan-out of top.b: top.x
 fan-out of top.c: top.y

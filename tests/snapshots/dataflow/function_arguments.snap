@@ -14,11 +14,11 @@ top.b
   comb input
   read by top.named, top.one_bit
 top.named
-  comb assign @19:10 <- sub(top.b, top.a)
+  comb assign @19:10 <- (top.b - top.a)
 top.left_out
-  comb assign @20:10 <- sub(top.a, 8'd3)
+  comb assign @20:10 <- (top.a - 8'd3)
 top.one_bit
-  comb assign @21:10 <- add(top.a, top.b)
+  comb assign @21:10 <- (top.a + top.b[0])
 -- cones --
 fan-out of top.a: top.named, top.left_out, top.one_bit
 fan-out of top.b: top.named, top.one_bit

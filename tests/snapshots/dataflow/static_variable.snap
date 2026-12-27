@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a static variable that changes has an unknown value when it is declared, one that never changes keeps its initial value"
+input_file: tests/fixtures/dataflow/static_variable.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 9:5 static variable 'sum' is not followed, the value it has from before is unknown
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.total, top.moved
+top.total
+  register always_ff @17:3 <- (unknown() + top.a)
+top.moved
+  comb assign @18:10 <- (top.a + 4'b11)
+-- registers --
+top.total: clock posedge top.clk, next (unknown() + top.a)
+-- cones --
+fan-out of top.clk: top.total
+fan-out of top.a: top.total, top.moved
+fan-in of top.total: top.a
+fan-in of top.moved: top.a

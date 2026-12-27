@@ -1,0 +1,154 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "several bits of a signal that are synchronized side by side, in one register or each on its own, are skewed; independent signals are not"
+input_file: tests/fixtures/dataflow/crossing_skewed.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.cb
+  comb input
+  read by top.u_count.clk, top.u_low.clk, top.u_high.clk, top.u_go.clk, top.u_stop.clk, event control
+top.d
+  comb input
+  read by top.pair
+top.go
+  comb input
+  read by top.go_a
+top.stop
+  comb input
+  read by top.stop_a
+top.count_b
+  comb connection @18:43 <- top.u_count.q
+top.both
+  register always_ff @23:3 <- &top.pair_b
+top.run
+  register always_ff @23:3 <- (top.go_b & ~top.stop_b)
+top.count
+  register always_ff @17:3 <- (top.count + 1)
+  read by top.count, top.u_count.d
+top.pair
+  register always_ff @17:3 <- top.d
+  read by top.u_low.d, top.u_high.d
+top.pair_b
+  [1] comb connection @20:39 <- top.u_high.q
+  [0] comb connection @19:38 <- top.u_low.q
+  read by top.both
+top.go_a
+  register always_ff @17:3 <- top.go
+  read by top.u_go.d
+top.stop_a
+  register always_ff @17:3 <- top.stop
+  read by top.u_stop.d
+top.go_b
+  comb connection @21:34 <- top.u_go.q
+  read by top.run
+top.stop_b
+  comb connection @22:38 <- top.u_stop.q
+  read by top.run
+top.u_count.clk
+  comb connection @18:22 <- top.cb
+  read by event control
+top.u_count.d
+  comb connection @18:32 <- top.count
+  read by top.u_count.m
+top.u_count.q
+  register always_ff @8:3 <- top.u_count.m
+  read by top.count_b
+top.u_count.m
+  register always_ff @8:3 <- top.u_count.d
+  read by top.u_count.q
+top.u_go.clk
+  comb connection @21:14 <- top.cb
+  read by event control
+top.u_go.d
+  comb connection @21:24 <- top.go_a
+  read by top.u_go.m
+top.u_go.q
+  register always_ff @8:3 <- top.u_go.m
+  read by top.go_b
+top.u_go.m
+  register always_ff @8:3 <- top.u_go.d
+  read by top.u_go.q
+top.u_high.clk
+  comb connection @20:16 <- top.cb
+  read by event control
+top.u_high.d
+  comb connection @20:26 <- top.pair[1]
+  read by top.u_high.m
+top.u_high.q
+  register always_ff @8:3 <- top.u_high.m
+  read by top.pair_b
+top.u_high.m
+  register always_ff @8:3 <- top.u_high.d
+  read by top.u_high.q
+top.u_low.clk
+  comb connection @19:15 <- top.cb
+  read by event control
+top.u_low.d
+  comb connection @19:25 <- top.pair[0]
+  read by top.u_low.m
+top.u_low.q
+  register always_ff @8:3 <- top.u_low.m
+  read by top.pair_b
+top.u_low.m
+  register always_ff @8:3 <- top.u_low.d
+  read by top.u_low.q
+top.u_stop.clk
+  comb connection @22:16 <- top.cb
+  read by event control
+top.u_stop.d
+  comb connection @22:26 <- top.stop_a
+  read by top.u_stop.m
+top.u_stop.q
+  register always_ff @8:3 <- top.u_stop.m
+  read by top.stop_b
+top.u_stop.m
+  register always_ff @8:3 <- top.u_stop.d
+  read by top.u_stop.q
+-- registers --
+top.count: clock posedge top.ca, next (top.count + 1)
+top.pair: clock posedge top.ca, next top.d
+top.go_a: clock posedge top.ca, next top.go
+top.stop_a: clock posedge top.ca, next top.stop
+top.both: clock posedge top.cb, next &top.pair_b
+top.run: clock posedge top.cb, next (top.go_b & ~top.stop_b)
+top.u_count.q: clock posedge top.u_count.clk, next top.u_count.m
+top.u_count.m: clock posedge top.u_count.clk, next top.u_count.d
+top.u_go.q: clock posedge top.u_go.clk, next top.u_go.m
+top.u_go.m: clock posedge top.u_go.clk, next top.u_go.d
+top.u_high.q: clock posedge top.u_high.clk, next top.u_high.m
+top.u_high.m: clock posedge top.u_high.clk, next top.u_high.d
+top.u_low.q: clock posedge top.u_low.clk, next top.u_low.m
+top.u_low.m: clock posedge top.u_low.clk, next top.u_low.d
+top.u_stop.q: clock posedge top.u_stop.clk, next top.u_stop.m
+top.u_stop.m: clock posedge top.u_stop.clk, next top.u_stop.d
+-- cones --
+fan-out of top.ca: top.count, top.pair, top.go_a, top.stop_a
+fan-out of top.cb: top.both, top.run, top.u_count.q, top.u_count.m, top.u_low.q, top.u_low.m, top.u_high.q, top.u_high.m, top.u_go.q, top.u_go.m, top.u_stop.q, top.u_stop.m
+fan-out of top.d: top.pair
+fan-out of top.go: top.go_a
+fan-out of top.stop: top.stop_a
+fan-in of top.count_b: top.u_count.q
+fan-in of top.both: top.u_low.q, top.u_high.q
+fan-in of top.run: top.u_go.q, top.u_stop.q
+-- crossings --
+data (top.ca) -> (top.cb), protection skewed
+  from top.count
+  to top.u_count.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.go_a
+  to top.u_go.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.pair[1]
+  to top.u_high.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.pair[0]
+  to top.u_low.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.stop_a
+  to top.u_stop.m

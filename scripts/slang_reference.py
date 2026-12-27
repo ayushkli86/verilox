@@ -33,6 +33,9 @@ import pyslang
 import pyslang.ast as ast
 from pyslang.driver import Driver
 
+# Selects outside a signal, legal in the LRM and errors in slang.
+OUTSIDE = (pyslang.Diags.IndexOOB, pyslang.Diags.RangeOOB)
+
 # The translate_off comment forms yosys-slang enables by default, which
 # verilox skips the same way.
 TRANSLATE_OFF = [
@@ -94,7 +97,8 @@ def compile_fixture(path: Path, h: dict):
     if not (drv.parseCommandLine(" ".join(args)) and drv.processOptions() and drv.parseAllSources()):
         raise RuntimeError(f"{path}: slang could not load the fixture")
     comp = drv.createCompilation()
-    errors = [d for d in comp.getAllDiagnostics() if d.isError()]
+    allowed = OUTSIDE if h.get("diag") == "W-SELECT-RANGE" else ()
+    errors = [d for d in comp.getAllDiagnostics() if d.isError() and d.code not in allowed]
     if errors:
         raise RuntimeError(f"{path}: slang reports {len(errors)} error(s); fix the fixture")
     return comp

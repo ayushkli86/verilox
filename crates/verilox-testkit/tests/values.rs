@@ -144,7 +144,7 @@ impl Values<'_> {
             } => match self.of(cond).to_bool() {
                 Some(true) => zero_extended(then_value, n.width().unwrap()),
                 Some(false) => zero_extended(else_value, n.width().unwrap()),
-                None => panic!("unknown condition in {n:?}"),
+                None => LogicVec::xs(n.width().unwrap()),
             },
             Node::Op {
                 op,
@@ -252,29 +252,53 @@ fn design(text: String) -> (Design, Dataflow) {
 /// values of the first three.
 type Case = ([String; 5], String, [u32; 3]);
 
-/// Compares the dataflow of each procedure with what a constant function with
-/// the same text returns, also with inputs that are held. Returns how many
-/// changes of one input bit change an output bit.
+/// Statements that can return `t` or `y` before the end of a function.
+fn returns(r: &mut Random) -> &'static str {
+    r.pick(&[
+        "if (a[0]) return t;",
+        "for (int i = 0; i < 3; i++) begin if (b[i]) return t; y = y ^ a; t = t + y; end",
+        "case (c[1:0]) 0: return y; 1: begin t = y; if (a[1]) return t; end default: t = a; endcase",
+        "if (a[1]) begin if (b[0]) return y; else t = c; end else begin y = t; if (c[0]) return b; end",
+        "for (int i = 0; i < 3; i++) begin if (a[i]) continue; if (c[i]) break; if (b[i]) return y; t = t ^ b; end",
+        "for (int i = 0; i < 3; i++) if (t[i]) begin y = y + 1; if (y[0]) return y; end",
+    ])
+}
+
+/// Compares the dataflow of each procedure, also as a function that is called
+/// and with returns in it, with what a constant function with the same text
+/// returns, also with inputs that are held. Returns how many changes of one
+/// input bit change an output bit.
 fn compare(r: &mut Random, cases: &[Case]) -> usize {
     let mut text = String::new();
     let mut bodies = Vec::new();
     for (i, (types, body, inputs)) in cases.iter().enumerate() {
         let [a, b, c, t, y] = types;
+        let (early, late) = (returns(r), returns(r));
         let _ = write!(
             text,
-            "module m{i} (input {a} a, input {b} b, input {c} c, output {y} y);
+            "module m{i} (input {a} a, input {b} b, input {c} c, output {y} y, z, w);
                function automatic {y} f(input {a} a, input {b} b, input {c} c);
                  {t} t; {y} y;
                  begin {body} return y; end
                endfunction
+               function automatic {y} g(input {a} a, input {b} b, input {c} c);
+                 {t} t; {y} y;
+                 t = f(b, a, c); y = b;
+                 {early}
+                 {body}
+                 {late}
+                 return f(c, t, y);
+               endfunction
                localparam {a} A = {}; localparam {b} B = {}; localparam {c} C = {};
-               localparam {y} Y = f(A, B, C);
+               localparam {y} Y = f(A, B, C); localparam {y} W = g(A, B, C);
+               assign z = f(a, b, c);
+               always_comb w = g(a, b, c);
                {t} t;
                always_comb begin {body} end
              endmodule\n",
             inputs[0], inputs[1], inputs[2]
         );
-        bodies.push(format!("{types:?} {inputs:?} {body}"));
+        bodies.push(format!("{types:?} {inputs:?} {body}; {early} {late}"));
     }
     let (design, df) = design(text);
     let unfollowed = df.diagnostics.iter().map(|d| d.code.as_str());
@@ -302,15 +326,29 @@ fn compare(r: &mut Random, cases: &[Case]) -> usize {
             }
         }
         let body = &bodies[inst.definition[1..].parse::<usize>().unwrap()];
-        modules.push((body, signal(inst, id, "y"), constant("Y"), inputs));
+        for (output, value, returns) in [("y", "Y", false), ("z", "Y", false), ("w", "W", true)] {
+            let output = signal(inst, id, output);
+            modules.push((body, output, constant(value), inputs.clone(), returns));
+        }
     }
     let all_held = df.with_constants(&given);
     given.retain(|_| r.below(3) > 0);
     let some_held = df.with_constants(&given);
     let mut flips = 0;
-    for (body, y, expected, mut inputs) in modules {
+    let mut unknown = 0;
+    let count = modules.len();
+    for (body, y, mut expected, mut inputs, returns) in modules {
         let width = expected.width();
         let found = drive(&df, y, width, &inputs);
+        // An `if` takes an unknown condition as false, which a value does
+        // not say.
+        if returns && !found.is_known() {
+            unknown += 1;
+            let known = |b: &u32| matches!(found.get(*b), Bit::Zero | Bit::One);
+            (0..width)
+                .filter(|b| !known(b))
+                .for_each(|b| expected.set(b, Bit::X));
+        }
         assert_eq!(
             found.to_binary_string(),
             expected.to_binary_string(),
@@ -347,6 +385,7 @@ fn compare(r: &mut Random, cases: &[Case]) -> usize {
             }
         }
     }
+    assert!(unknown * 20 < count, "{unknown} of {count}");
     flips
 }
 

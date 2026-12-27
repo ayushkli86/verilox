@@ -1,0 +1,197 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "digits of a Gray code that load at different times, move between bits, skip values, come from two counters or give way to several constants are skewed"
+input_file: tests/fixtures/dataflow/crossing_gray_unsafe.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.cb
+  comb input
+  read by top.u_apart.clk, top.u_shifted.clk, top.u_rotated.clk, top.u_skipping.clk, top.u_constants.clk, top.u_parities.clk, top.u_chosen.clk
+top.rst
+  comb input
+  read by top.shifted
+top.en
+  comb input
+  read by top.apart, top.rotated, top.skipping, top.constants, top.chosen
+top.q
+  [0] comb connection @25:38 <- top.u_apart.q
+  [6] comb connection @31:40 <- top.u_chosen.q
+  [4] comb connection @29:46 <- top.u_constants.q
+  [5] comb connection @30:44 <- top.u_parities.q
+  [2] comb connection @27:42 <- top.u_rotated.q
+  [1] comb connection @26:42 <- top.u_shifted.q
+  [3] comb connection @28:44 <- top.u_skipping.q
+top.bin
+  register always_ff @14:3 <- (top.bin + 1)
+  read by top.bin, top.gray, top.parities
+top.other
+  register always_ff @14:3 <- (top.other - 1)
+  read by top.other, top.chosen
+top.gray
+  comb assign @13:10 <- {top.bin[1], (top.bin[1] ^ top.bin[0])}
+  read by top.apart, top.rotated, top.constants, top.chosen
+top.apart
+  [0] register always_ff @24:34 <- (top.en[0] ? top.gray[0] : hold)
+  [1] register always_ff @24:34 <- (top.en[1] ? top.gray[1] : hold)
+  read by top.skipping, top.u_apart.d
+top.shifted
+  register always_ff @14:3 <- (top.rst ? 2'b11 : {(top.shifted[1] ^ top.shifted[0]), top.shifted[1]})
+  read by top.shifted, top.u_shifted.d
+top.rotated
+  register always_ff @14:3 <- (top.en[0] ? {top.rotated[0], top.rotated[1]} : top.gray)
+  read by top.rotated, top.u_rotated.d
+top.skipping
+  register always_ff @14:3 <- (top.en[0] ? top.apart : hold)
+  read by top.u_skipping.d
+top.constants
+  register always_ff @14:3 <- (top.en[0] ? 2'b1 : (top.en[1] ? 2'b10 : top.gray))
+  read by top.u_constants.d
+top.parities
+  register always_ff @14:3 <- {(top.bin[3] ^ top.bin[2]), (top.bin[1] ^ top.bin[0])}
+  read by top.u_parities.d
+top.chosen
+  register always_ff @14:3 <- (top.en[0] ? top.gray : (top.other[1:0] ^ {1'b0, top.other[1]}))
+  read by top.u_chosen.d
+top.u_apart.clk
+  comb connection @25:17 <- top.cb
+  read by event control
+top.u_apart.d
+  comb connection @25:27 <- top.apart
+  read by top.u_apart.m
+top.u_apart.q
+  register always_ff @8:3 <- top.u_apart.m
+  read by top.q
+top.u_apart.m
+  register always_ff @8:3 <- top.u_apart.d
+  read by top.u_apart.q
+top.u_chosen.clk
+  comb connection @31:18 <- top.cb
+  read by event control
+top.u_chosen.d
+  comb connection @31:28 <- top.chosen
+  read by top.u_chosen.m
+top.u_chosen.q
+  register always_ff @8:3 <- top.u_chosen.m
+  read by top.q
+top.u_chosen.m
+  register always_ff @8:3 <- top.u_chosen.d
+  read by top.u_chosen.q
+top.u_constants.clk
+  comb connection @29:21 <- top.cb
+  read by event control
+top.u_constants.d
+  comb connection @29:31 <- top.constants
+  read by top.u_constants.m
+top.u_constants.q
+  register always_ff @8:3 <- top.u_constants.m
+  read by top.q
+top.u_constants.m
+  register always_ff @8:3 <- top.u_constants.d
+  read by top.u_constants.q
+top.u_parities.clk
+  comb connection @30:20 <- top.cb
+  read by event control
+top.u_parities.d
+  comb connection @30:30 <- top.parities
+  read by top.u_parities.m
+top.u_parities.q
+  register always_ff @8:3 <- top.u_parities.m
+  read by top.q
+top.u_parities.m
+  register always_ff @8:3 <- top.u_parities.d
+  read by top.u_parities.q
+top.u_rotated.clk
+  comb connection @27:19 <- top.cb
+  read by event control
+top.u_rotated.d
+  comb connection @27:29 <- top.rotated
+  read by top.u_rotated.m
+top.u_rotated.q
+  register always_ff @8:3 <- top.u_rotated.m
+  read by top.q
+top.u_rotated.m
+  register always_ff @8:3 <- top.u_rotated.d
+  read by top.u_rotated.q
+top.u_shifted.clk
+  comb connection @26:19 <- top.cb
+  read by event control
+top.u_shifted.d
+  comb connection @26:29 <- top.shifted
+  read by top.u_shifted.m
+top.u_shifted.q
+  register always_ff @8:3 <- top.u_shifted.m
+  read by top.q
+top.u_shifted.m
+  register always_ff @8:3 <- top.u_shifted.d
+  read by top.u_shifted.q
+top.u_skipping.clk
+  comb connection @28:20 <- top.cb
+  read by event control
+top.u_skipping.d
+  comb connection @28:30 <- top.skipping
+  read by top.u_skipping.m
+top.u_skipping.q
+  register always_ff @8:3 <- top.u_skipping.m
+  read by top.q
+top.u_skipping.m
+  register always_ff @8:3 <- top.u_skipping.d
+  read by top.u_skipping.q
+-- registers --
+top.bin: clock posedge top.ca, next (top.bin + 1)
+top.other: clock posedge top.ca, next (top.other - 1)
+top.shifted: clock posedge top.ca, sync reset when top.rst to 2'b11, next {(top.shifted[1] ^ top.shifted[0]), top.shifted[1]}
+top.rotated: clock posedge top.ca, next (top.en[0] ? {top.rotated[0], top.rotated[1]} : top.gray)
+top.skipping: clock posedge top.ca, enable top.en[0], next top.apart
+top.constants: clock posedge top.ca, sync reset when top.en[0] to 2'b1, next (top.en[1] ? 2'b10 : top.gray)
+top.parities: clock posedge top.ca, next {(top.bin[3] ^ top.bin[2]), (top.bin[1] ^ top.bin[0])}
+top.chosen: clock posedge top.ca, next (top.en[0] ? top.gray : (top.other[1:0] ^ {1'b0, top.other[1]}))
+top.apart[0]: clock posedge top.ca, enable top.en[0], next top.gray[0]
+top.apart[1]: clock posedge top.ca, enable top.en[1], next top.gray[1]
+top.u_apart.q: clock posedge top.u_apart.clk, next top.u_apart.m
+top.u_apart.m: clock posedge top.u_apart.clk, next top.u_apart.d
+top.u_chosen.q: clock posedge top.u_chosen.clk, next top.u_chosen.m
+top.u_chosen.m: clock posedge top.u_chosen.clk, next top.u_chosen.d
+top.u_constants.q: clock posedge top.u_constants.clk, next top.u_constants.m
+top.u_constants.m: clock posedge top.u_constants.clk, next top.u_constants.d
+top.u_parities.q: clock posedge top.u_parities.clk, next top.u_parities.m
+top.u_parities.m: clock posedge top.u_parities.clk, next top.u_parities.d
+top.u_rotated.q: clock posedge top.u_rotated.clk, next top.u_rotated.m
+top.u_rotated.m: clock posedge top.u_rotated.clk, next top.u_rotated.d
+top.u_shifted.q: clock posedge top.u_shifted.clk, next top.u_shifted.m
+top.u_shifted.m: clock posedge top.u_shifted.clk, next top.u_shifted.d
+top.u_skipping.q: clock posedge top.u_skipping.clk, next top.u_skipping.m
+top.u_skipping.m: clock posedge top.u_skipping.clk, next top.u_skipping.d
+-- cones --
+fan-out of top.ca: top.bin, top.other, top.apart, top.shifted, top.rotated, top.skipping, top.constants, top.parities, top.chosen
+fan-out of top.cb: top.u_apart.q, top.u_apart.m, top.u_shifted.q, top.u_shifted.m, top.u_rotated.q, top.u_rotated.m, top.u_skipping.q, top.u_skipping.m, top.u_constants.q, top.u_constants.m, top.u_parities.q, top.u_parities.m, top.u_chosen.q, top.u_chosen.m
+fan-out of top.rst: top.shifted
+fan-out of top.en: top.apart, top.rotated, top.skipping, top.constants, top.chosen
+fan-in of top.q: top.u_apart.q, top.u_shifted.q, top.u_rotated.q, top.u_skipping.q, top.u_constants.q, top.u_parities.q, top.u_chosen.q
+-- crossings --
+data (top.ca) -> (top.cb), protection skewed
+  from top.apart
+  to top.u_apart.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.chosen
+  to top.u_chosen.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.constants
+  to top.u_constants.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.parities
+  to top.u_parities.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.rotated
+  to top.u_rotated.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.shifted
+  to top.u_shifted.m
+data (top.ca) -> (top.cb), protection skewed
+  from top.skipping
+  to top.u_skipping.m

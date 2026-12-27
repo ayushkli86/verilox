@@ -171,3 +171,67 @@ fn file_lists_are_read_from_their_folder() {
     assert_eq!(find(&c, "top.y[4:0]").width, 5);
     assert!(own.to_string().contains("includes itself"), "{own}");
 }
+
+#[test]
+fn library_folders_give_what_the_design_lacks() {
+    let dir = std::env::temp_dir().join(format!("verilox-folders-{}", std::process::id()));
+    for folder in ["one", "two"] {
+        std::fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write(
+        "top.sv",
+        "`define W 3\nmodule top import types::*; (bus_if.reader b, output word_t y);
+  outer u (y);\nendmodule\nmodule own; endmodule\n",
+    );
+    write(
+        "one/outer.v",
+        "module outer (output [`W-1:0] y); inner i (y); own o (); endmodule",
+    );
+    write("two/outer.v", "module outer; missing m (); endmodule");
+    write(
+        "two/inner.sv",
+        "module inner (output logic [2:0] y); endmodule",
+    );
+    write("two/inner.vh", "not Verilog");
+    write("two/own.v", "not Verilog");
+    write("two/never_used.v", "not Verilog");
+    write(
+        "two/types.sv",
+        "package types; typedef logic [2:0] word_t; endpackage",
+    );
+    write(
+        "two/bus_if.sv",
+        "interface bus_if; logic r; modport reader (input r); endinterface",
+    );
+    write(
+        "cells.v",
+        "module spare; absent a (); endmodule module own; unused u (); endmodule
+module cell_top; inner i (); endmodule",
+    );
+    write("two/word_t.sv", "not Verilog");
+    write("two/unused.v", "not Verilog");
+    write(
+        "old.sv",
+        "module old (b, y); bus_if b; output y; assign y = b.r; endmodule",
+    );
+    write("all.f", "top.sv -y one -y two -v cells.v");
+    write("only_v.f", "-f all.f +libext+.v");
+    write("old.f", "old.sv -y two");
+    let compile = |list: &str, top: &str| {
+        let mut sources = verilox::Sources::default();
+        sources.read_file_list(dir.join(list)).unwrap();
+        sources.tops = vec![top.into()];
+        verilox::compile(&sources).unwrap()
+    };
+    let (all, only_v) = (compile("all.f", "top"), compile("only_v.f", "top"));
+    let others = [("all.f", "cell_top"), ("old.f", "inner"), ("old.f", "old")];
+    let others = others.map(|(list, top)| compile(list, top));
+    std::fs::remove_dir_all(&dir).unwrap();
+    for c in others.iter().chain([&all]) {
+        assert!(!c.has_errors(), "{:?}", c.diagnostics);
+    }
+    assert_eq!(find(&all, "top.u.i.y[2:0]").width, 3);
+    let codes = only_v.diagnostics.iter().map(|d| d.code.as_str());
+    assert!(codes.into_iter().any(|c| c == "E-UNKNOWN-MODULE"));
+}

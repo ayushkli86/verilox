@@ -64,6 +64,8 @@ struct Unroll {
     lost: Option<String>,
     /// The statements lowered last leave the loop on every path.
     ended: bool,
+    /// Only a run-time condition tells whether the iteration takes place.
+    doubtful: bool,
 }
 
 /// A variable that is a constant in each iteration of a loop.
@@ -161,7 +163,7 @@ fn assign(lhs: Expr, rhs: Expr, span: Span) -> Stmt {
     }
 }
 
-fn forget(place: Expr, span: Span) -> Stmt {
+pub(crate) fn forget(place: Expr, span: Span) -> Stmt {
     let unknown = Expr {
         kind: ExprKind::Opaque(Vec::new()),
         ..place.clone()
@@ -426,7 +428,7 @@ impl Elab<'_> {
         self.known_truth(env, cond)
     }
 
-    fn known_truth(&mut self, env: &Env, e: &SyntaxNode) -> Option<bool> {
+    pub(crate) fn known_truth(&mut self, env: &Env, e: &SyntaxNode) -> Option<bool> {
         self.truth_of(env, e, true)
     }
 
@@ -892,6 +894,7 @@ impl Elab<'_> {
                 places,
                 lost: None,
                 ended: false,
+                doubtful: false,
             });
         }
         env.locals.push(frame);
@@ -1009,6 +1012,8 @@ impl Elab<'_> {
                 }
                 let cond = self.lower_expr(env, cond, span);
                 nested.push((std::mem::take(&mut out), raised(self), cond));
+                let unroll = self.jumps.targets[at].unroll.as_mut();
+                unroll?.doubtful |= nested.len() > 1;
             }
             let stopped = raised(self);
             let mut body = match &parts.body {
@@ -1039,6 +1044,20 @@ impl Elab<'_> {
             }
         }
         None
+    }
+
+    /// Whether a jump, or the end of a loop at run time, may keep the
+    /// statement being lowered from running.
+    pub(crate) fn may_be_skipped(&self) -> bool {
+        let mut unrolls = self.jumps.targets.iter().flat_map(|t| &t.unroll);
+        !self.jumps.raised.is_empty() || unrolls.any(|u| u.doubtful)
+    }
+
+    /// Notes that a `return` may keep the rest of the loops around it from
+    /// running.
+    pub(crate) fn doubt_loops(&mut self) {
+        let unrolls = self.jumps.targets.iter_mut().flat_map(|t| &mut t.unroll);
+        unrolls.for_each(|u| u.doubtful = true);
     }
 
     /// The variables of a `foreach` loop with their dimensions, outermost

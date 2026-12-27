@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a variable or result that a function does not assign on every path is x there, or 0 with a 2-state type, and makes no latch"
+input_file: tests/fixtures/dataflow/function_unset_values.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.four, top.two, top.local_four, top.local_two
+top.four
+  comb assign @19:10 <- (top.a ? 1'b1 : 1'bx)
+top.two
+  comb assign @20:10 <- (top.a ? 4'b101 : 4'b0)
+top.local_four
+  comb assign @21:10 <- {2'b0, (top.a ? 2'b1 : 2'bxx)}
+top.local_two
+  comb always_comb @22:3 <- {2'b0, (top.a ? 2'b1 : 2'b0)}
+-- cones --
+fan-out of top.a: top.four, top.two, top.local_four, top.local_two
+fan-in of top.four: top.a
+fan-in of top.two: top.a
+fan-in of top.local_four: top.a
+fan-in of top.local_two: top.a

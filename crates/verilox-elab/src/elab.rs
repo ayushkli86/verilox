@@ -228,7 +228,7 @@ pub(crate) struct Elab<'a> {
     pub too_deep: bool,
     /// Names of lowered functions by instance, declaration and the values of
     /// the arguments they are lowered for.
-    pub lowered_fns: HashMap<(InstanceId, SyntaxNode, String), String>,
+    pub lowered_fns: HashMap<(InstanceId, SyntaxNode, Vec<FrameId>, String), String>,
     /// Result type of the function body being lowered.
     pub fn_result: Option<Ty>,
     /// Index of each file's tree root in the library.

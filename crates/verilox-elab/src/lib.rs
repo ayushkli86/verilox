@@ -8,6 +8,7 @@ mod elab;
 mod eval;
 mod inline;
 pub mod ir;
+mod lint;
 mod list;
 mod lower;
 mod methods;

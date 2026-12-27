@@ -15,6 +15,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
+mod needed;
 pub mod rewrite;
 mod sources;
 
@@ -32,7 +33,10 @@ pub use sources::Sources;
 use verilox_diag::Diagnostic;
 use verilox_span::internal::on_large_stack;
 use verilox_span::{FileId, SourceDb};
+use verilox_syntax::internal::{preprocess_next, UnitMacros};
 use verilox_syntax::{Options, ParseOptions};
+
+use needed::Needed;
 
 /// A compiled design with everything needed to inspect and report on it.
 #[non_exhaustive]
@@ -118,14 +122,39 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
     options.defines.clone_from(&sources.defines);
     options.include_dirs.clone_from(&sources.include_dirs);
     options.keyword_version = sources.keywords;
-    let ids: Vec<_> = files.iter().map(|&(f, _)| f).collect();
-    let pps = syntax::preprocess_all(&mut db, &ids, &options);
     let mut parse_options = ParseOptions::default();
     parse_options.strict = sources.strict;
-    let trees: Vec<_> = pps
-        .iter()
-        .map(|pp| syntax::parse(&db, pp, &parse_options))
-        .collect();
+    let mut unit = UnitMacros::default();
+    let mut pps = Vec::new();
+    for &(file, _) in &files {
+        pps.push(preprocess_next(&mut db, file, &options, &mut unit));
+    }
+    let mut trees = Vec::new();
+    for pp in &pps {
+        trees.push(syntax::parse(&db, pp, &parse_options));
+    }
+    if !sources.library_dirs.is_empty() {
+        let mut needed = Needed::default();
+        for (&(_, library), tree) in files.iter().zip(&trees) {
+            needed.add(tree, library);
+        }
+        needed.want(&sources.tops);
+        while let Some(name) = needed.next() {
+            let Some(path) = sources.library_file(&name) else {
+                continue;
+            };
+            let file = load(&mut db, &path)?;
+            if files.iter().any(|&(f, _)| f == file) {
+                continue;
+            }
+            let pp = preprocess_next(&mut db, file, &options, &mut unit);
+            let tree = syntax::parse(&db, &pp, &parse_options);
+            needed.add(&tree, true);
+            files.push((file, true));
+            pps.push(pp);
+            trees.push(tree);
+        }
+    }
     let index = hir::internal::Index::new(&inputs(&files, &pps, &trees));
     let mut elab_options = elab::Options::default();
     elab_options.tops.clone_from(&sources.tops);

@@ -1,0 +1,62 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an operand of one bit in an index is extended to the width of the index before it is inverted, negated or subtracted"
+input_file: tests/fixtures/dataflow/index_in_context.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.en
+  comb input
+  read by top.inverted, top.negated, top.difference, top.either
+top.up
+  comb input
+  read by top.difference, top.either
+top.a
+  comb input
+  read by top.inverted, top.negated, top.difference, top.either
+top.q
+  comb input
+  read by top.inverted, top.negated, top.difference, top.either
+top.inverted
+  [0] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b0) ? top.a : top.q[0])
+  [1] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b1) ? top.a : top.q[1])
+  [2] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b10) ? top.a : top.q[2])
+  [3] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b11) ? top.a : top.q[3])
+  [4] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b100) ? top.a : top.q[4])
+  [5] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b101) ? top.a : top.q[5])
+  [6] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b110) ? top.a : top.q[6])
+  [7] comb always_comb @15:3 <- (((~top.en + 3'b10) == 3'b111) ? top.a : top.q[7])
+top.negated
+  [0] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b0) ? top.a : top.q[0])
+  [1] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b1) ? top.a : top.q[1])
+  [2] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b10) ? top.a : top.q[2])
+  [3] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b11) ? top.a : top.q[3])
+  [4] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b100) ? top.a : top.q[4])
+  [5] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b101) ? top.a : top.q[5])
+  [6] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b110) ? top.a : top.q[6])
+  [7] comb always_comb @15:3 <- (((-top.en + 3'b10) == 3'b111) ? top.a : top.q[7])
+top.difference
+  [0] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b0) ? top.a : top.q[0])
+  [1] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b1) ? top.a : top.q[1])
+  [2] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b10) ? top.a : top.q[2])
+  [3] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b11) ? top.a : top.q[3])
+  [4] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b100) ? top.a : top.q[4])
+  [5] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b101) ? top.a : top.q[5])
+  [6] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b110) ? top.a : top.q[6])
+  [7] comb always_comb @15:3 <- ((((top.en - top.up) + 3'b10) == 3'b111) ? top.a : top.q[7])
+top.either
+  [1:0] comb always_comb @15:3 <- top.q[1:0]
+  [2] comb always_comb @15:3 <- ((((top.en | top.up) + 3'b10) == 3'b10) ? top.a : top.q[2])
+  [3] comb always_comb @15:3 <- ((((top.en | top.up) + 3'b10) == 3'b11) ? top.a : top.q[3])
+  [7:4] comb always_comb @15:3 <- top.q[7:4]
+-- cones --
+fan-out of top.en: top.inverted, top.negated, top.difference, top.either
+fan-out of top.up: top.difference, top.either
+fan-out of top.a: top.inverted, top.negated, top.difference, top.either
+fan-out of top.q: top.inverted, top.negated, top.difference, top.either
+fan-in of top.inverted: top.en, top.a, top.q
+fan-in of top.negated: top.en, top.a, top.q
+fan-in of top.difference: top.en, top.up, top.a, top.q
+fan-in of top.either: top.en, top.up, top.a, top.q

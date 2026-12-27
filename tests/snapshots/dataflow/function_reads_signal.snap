@@ -20,16 +20,16 @@ top.b
   comb input
   read by top.y, top.z, top.m
 top.y
-  comb always_comb @24:3 <- outer(top.b, top.a)
+  comb always_comb @24:3 <- ((top.b ^ top.a) + 8'd1)
 top.z
-  comb always_comb @24:3 <- outer(8'd2, top.b)
+  comb always_comb @24:3 <- ((8'd2 ^ top.b) + 8'd1)
 top.count
-  register always_ff @30:3 <- next(top.en, top.count)
+  register always_ff @30:3 <- (top.en ? (top.count + 8'd1) : top.count)
   read by top.count
 top.m
   comb always_comb @24:3 <- top.b
 -- registers --
-top.count: clock posedge top.clk, next next(top.en, top.count)
+top.count: clock posedge top.clk, next (top.en ? (top.count + 8'd1) : top.count)
 -- cones --
 fan-out of top.clk: top.count
 fan-out of top.en: top.count

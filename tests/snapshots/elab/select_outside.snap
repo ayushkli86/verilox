@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constant selects outside the bits or elements of a signal, in part or in whole, are reported; those that a constant condition, a jump or the end of a loop keeps from being used are not"
+input_file: tests/fixtures/elab/select_outside.sv
+---
+== diagnostics ==
+W-SELECT-RANGE 16:17 'a[8]' is outside [7:0]
+W-SELECT-RANGE 17:17 'up[4]' is outside [0:3]
+W-SELECT-RANGE 18:19 'mem[2]' is outside [0:1]
+W-SELECT-RANGE 19:19 'a[W:W-1]' is partly outside [7:0]
+W-SELECT-RANGE 20:14 'a[9 -: 4]' is partly outside [7:0]
+W-SELECT-RANGE 23:14 'a[0 +: 9]' is partly outside [7:0]
+W-SELECT-RANGE 26:5 'w[8]' is outside [7:0]
+== output ==
+top (module top)
+  param W = 8
+  port input en: logic
+  port input a: logic[7:0]
+  port input up: logic[0:3]
+  port input mem: logic[3:0]$[0:1]
+  port input i: logic[3:0]
+  port output y: logic[7:0]
+  port output z: logic[3:0]
+  port output p: logic[1:0]
+  port output q: logic[1:0]
+  port output r: logic[8:0]
+  net en: logic width 1
+  net a: logic[7:0] width 8
+  net up: logic[0:3] width 4
+  net mem: logic[3:0]$[0:1] width 4 unpacked [2]
+  net i: logic[3:0] width 4
+  var y: logic[7:0] width 8
+  var z: logic[3:0] width 4
+  var p: logic[1:0] width 2
+  var q: logic[1:0] width 2
+  var r: logic[8:0] width 9
+  var w: logic[7:0] width 8
+-- specializations --
+top W=8: 1

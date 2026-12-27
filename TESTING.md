@@ -511,6 +511,8 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-121 | `elab/error_genvar_repeat` | 27.4 | 2 | a genvar with the same value twice ends the loop with one error and keeps the blocks before it; E-GENVAR-REPEAT |
 | EL-122 | `elab/error_instance_name` | 23.3.2, 29.8 | 2 | only an instance of a primitive can go without a name; E-INSTANCE-NAME |
 | EL-123 | `elab/condition_chain` | 11.4.11, 12.4.1 | 2 | 640 conditions in one `?:` chain and in one `else if` chain, which nest in their last branch but do not reach the nesting limit |
+| EL-124 | `elab/select_outside` | VLX-LINT, 7.4.6, 11.5.1 | 2 | constant selects outside the bits or elements of a signal, in part or in whole, are reported; those that a constant condition, a jump or the end of a loop keeps from being used are not; W-SELECT-RANGE |
+| EL-125 | `elab/comparison_constant` | VLX-LINT, 11.4.4, 11.4.5, 11.6.1, 11.8.1 | 2 | comparisons with a constant that no value or every value fulfills are reported; bounds with a name in them and unused code are not; W-CONST-COMPARE |
 
 ### 8.5 Dataflow
 
@@ -658,6 +660,22 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-142 | `dataflow/fsm_narrow_signed_constant` | VLX-DATAFLOW, 11.8.1, 11.8.2 | 3 | a signed constant with fewer bits than the state has zeros above it when the operator it is in is not signed, for a branch, a mask and a reset |
 | DF-143 | `dataflow/loop_break_keeps_width` | VLX-DATAFLOW, 11.6.1, 12.8 | 3 | a value with fewer bits than the part of the variable it is assigned to keeps the zeros above it when a `break` rules out its other branch |
 | DF-144 | `dataflow/crossing_same_gated_clock` | VLX-DATAFLOW, 9.4.2 | 3 | a gated clock given as the same as another one joins the clock it gates, also through a latch and a multiplexer |
+| DF-145 | `dataflow/function_state_machine` | VLX-DATAFLOW, 13.4, 13.4.1 | 3 | the next state from a function is followed, so the state machine and its conditions are found |
+| DF-146 | `dataflow/function_returns` | VLX-DATAFLOW, 12.8, 13.4.1 | 3 | a return ends a function also inside a loop, and statements after it only run on the other paths |
+| DF-147 | `dataflow/function_unset_values` | VLX-DATAFLOW, 6.8, 13.4.1, 13.4.2 | 3 | a variable or result that a function does not assign on every path is x there, or 0 with a 2-state type, and makes no latch |
+| DF-148 | `dataflow/function_calls_itself` | VLX-DATAFLOW, 13.4.2 | 3 | a function that calls itself, also through another one, stays a call; one that only uses it is followed |
+| DF-149 | `dataflow/function_constants` | VLX-DATAFLOW, 11.8.1, 13.4 | 3 | fixed inputs settle what a function returns, and constant arguments are computed with their sign |
+| DF-150 | `dataflow/concat_target_parts` | VLX-DATAFLOW, 10.3.2, 11.4.12, 11.4.12.1 | 3 | each target of an assignment to a concatenation depends only on its part of the value, also in nested concatenations and shift registers |
+| DF-151 | `dataflow/crossing_skewed` | VLX-DATAFLOW, 9.4.2 | 3 | several bits of a signal that are synchronized side by side, in one register or each on its own, are skewed; independent signals are not |
+| DF-152 | `dataflow/crossing_gray` | VLX-DATAFLOW, 9.4.2 | 3 | a pointer in Gray code can cross bit by bit: from a shift, a function, a loop over the bits and under an enable; one with a wrong bit is skewed |
+| DF-153 | `dataflow/index_in_context` | VLX-DATAFLOW, 11.6.1, 11.5.1 | 3 | an operand of one bit in an index is extended to the width of the index before it is inverted, negated or subtracted |
+| DF-154 | `dataflow/function_scopes` | VLX-DATAFLOW, 13.3, 13.4, 25.3, 27.4 | 3 | functions and tasks use the names of the generate block or interface instance they are called in, not those of the first one |
+| DF-155 | `dataflow/function_arrays` | VLX-DATAFLOW, 7.4, 10.9, 13.4 | 3 | unpacked arrays keep all elements as locals, arguments and results of a function and as locals of a process |
+| DF-156 | `dataflow/case_in_context` | VLX-DATAFLOW, 11.6.1, 12.5.1 | 3 | a case compares its selector and labels at the widest of them, as signed values when all are signed |
+| DF-157 | `dataflow/static_variable` | VLX-DATAFLOW, 6.21, 13.4.2 | 3 | a static variable that changes has an unknown value when it is declared, one that never changes keeps its initial value; W-UNFOLLOWED |
+| DF-158 | `dataflow/crossing_gray_styles` | VLX-DATAFLOW, 9.4.2 | 3 | Gray code is seen in reductions of two bits, behind a register that only delays it, chosen in the next value and in each element of an array |
+| DF-159 | `dataflow/crossing_gray_unsafe` | VLX-DATAFLOW, 9.4.2 | 3 | digits of a Gray code that load at different times, move between bits, skip values, come from two counters or give way to several constants are skewed |
+| DF-160 | `dataflow/cast_keeps_context` | VLX-DATAFLOW, 6.24, 11.8 | 3 | a cast to fewer bits keeps the sign the operands get from the whole expression |
 
 ### 8.6 Codegen
 
@@ -741,3 +759,5 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-76 | `codegen/rtlil_clock_iff` | VLX-RTLIL, 9.4.2.3 | 3 | rtlil of a clock with iff loads the register only when the condition holds; an event control inside the block is a clock |
 | CG-77 | `codegen/emit_udp_unnamed` | VLX-EMIT, 29.3, 29.8 | 3 | elaborated output keeps a primitive instance without a name, its strengths and its delays |
 | CG-78 | `codegen/rtlil_port_widths` | VLX-RTLIL, 23.3.3, 11.6.1 | 3 | rtlil extends an output port that is narrower than its net with its sign or zeros, and computes a connected expression at the width of the port |
+| CG-79 | `codegen/rtlil_function_scopes` | VLX-RTLIL, 13.3, 13.4, 25.3, 27.4 | 3 | rtlil gives functions and tasks in a generate block or interface the names of the block or instance they are called in |
+| CG-80 | `codegen/rtlil_cast_context` | VLX-RTLIL, 6.24, 11.8 | 3 | rtlil of a cast to fewer bits keeps the sign the operands get from the whole expression |

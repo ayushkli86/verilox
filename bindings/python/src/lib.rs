@@ -1143,6 +1143,8 @@ impl Rewriter {
     file_lists = None,
     top = None,
     libraries = None,
+    library_dirs = None,
+    library_extensions = None,
     include_dirs = None,
     defines = None,
     keywords = "1800-2023",
@@ -1158,6 +1160,8 @@ fn compile(
     file_lists: Option<Vec<PathBuf>>,
     top: Option<Vec<String>>,
     libraries: Option<Vec<PathBuf>>,
+    library_dirs: Option<Vec<PathBuf>>,
+    library_extensions: Option<Vec<String>>,
     include_dirs: Option<Vec<PathBuf>>,
     defines: Option<BTreeMap<String, Option<String>>>,
     keywords: &str,
@@ -1182,6 +1186,10 @@ fn compile(
         sources.texts = texts.items().extract()?;
     }
     sources.libraries.extend(libraries.unwrap_or_default());
+    let dirs = library_dirs.unwrap_or_default();
+    sources.library_dirs.extend(dirs);
+    let extensions = library_extensions.unwrap_or_default();
+    sources.library_extensions.extend(extensions);
     sources.keywords = keywords;
     sources.strict = strict;
     if let Some(top) = top {

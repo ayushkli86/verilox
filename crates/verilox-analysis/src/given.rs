@@ -48,7 +48,7 @@ fn known_part(v: LogicVec) -> Option<LogicVec> {
 }
 
 /// The result of an operator on operands of their own widths (LRM 11.6.1).
-fn apply(op: &str, args: &[LogicVec], width: u32, signed: bool) -> Option<LogicVec> {
+pub(crate) fn apply(op: &str, args: &[LogicVec], width: u32, signed: bool) -> Option<LogicVec> {
     let to = |v: &LogicVec, w: u32| v.clone().with_signed(signed).resize(w);
     let widest = args.iter().map(LogicVec::width).max()?;
     Some(match (op, args) {

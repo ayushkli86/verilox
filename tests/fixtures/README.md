@@ -163,6 +163,8 @@ becomes the source of truth and this table is generated from it.
 | `W-WIDTH-TRUNC` | elab | Assignment truncates the value |
 | `W-LITERAL-TRUNC` | elab | Literal value does not fit its size |
 | `W-PORT-WIDTH` | elab | Port connected with a different width |
+| `W-SELECT-RANGE` | elab | Constant select of bits or elements that do not exist |
+| `W-CONST-COMPARE` | elab | Comparison with a constant that has the same result for every value |
 | `N-IMPLICIT-NET` | elab | Implicit net created |
 | `N-BLACKBOX` | elab | Undefined module treated as a black-box cell |
 | `N-UNCONNECTED` | elab | Input port left unconnected |
