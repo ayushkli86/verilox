@@ -255,12 +255,12 @@ impl Elab<'_> {
     /// The interfaces that `res` is, or why `port` cannot be bound to it.
     fn port_binding(&mut self, res: Res, port: &Declared) -> Result<Binding, Option<String>> {
         let (elements, modport) = match res {
-            Res::Instance(id, modport) => (vec![(Vec::new(), id)], modport),
+            Res::Instance(id, modport) => (Rc::new(vec![(Vec::new(), id)]), modport),
             Res::InstArray {
                 elements, modport, ..
             } => (elements, modport),
             Res::Opaque => return Err(None),
-            _ => (Vec::new(), None),
+            _ => (Rc::default(), None),
         };
         let Some(&(_, first)) = elements.first() else {
             return Err(Some("is not connected to an interface".into()));
@@ -287,7 +287,10 @@ impl Elab<'_> {
             (Some(own), Some(given)) if own != given => Err(Some(format!(
                 "uses modport '{own}' but is connected through modport '{given}'"
             ))),
-            _ => Ok(Binding { elements, modport }),
+            _ => Ok(Binding {
+                elements: elements.to_vec(),
+                modport,
+            }),
         }
     }
 
@@ -429,7 +432,10 @@ impl Elab<'_> {
             }
         }
         let sym = match array {
-            true => Sym::IfaceArray { elements, modport },
+            true => Sym::IfaceArray {
+                elements: Rc::new(elements),
+                modport,
+            },
             false => Sym::IfacePort {
                 iface: elements.first().map(|e| e.1),
                 modport,

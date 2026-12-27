@@ -24,7 +24,7 @@ top.r
   register always_ff @26:3 <- (!top.rst_n ? 6'b0 : top.rin)
   read by top.busy, top.rin
 top.rin
-  .count comb always_comb @15:3 <- ((top.r.state == 2'b0) ? top.r.count : ((top.r.state == 2'b1) ? (top.r.count + 1) : top.r.count))
+  .count comb always_comb @15:3 <- ((top.r.state == 2'b1) ? (top.r.count + 1) : top.r.count)
   .state comb always_comb @15:3 <- ((top.r.state == 2'b0) ? (top.go ? 2'b1 : top.r.state) : ((top.r.state == 2'b1) ? ((top.r.count == 9) ? 2'b10 : top.r.state) : 2'b0))
   read by top.r
 top.link

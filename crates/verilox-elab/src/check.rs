@@ -10,10 +10,11 @@ use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::{truth, Conn, DeclFrom, Elab, Near};
 use crate::eval::{is_assign_op, real_function, select_elem, stream_parts, CastTo};
+use crate::internal::connected;
 use crate::ir::{Expr, ExprKind, ProcessKind, SignalId, Stmt};
 use crate::lower::{flatten, is_relation, takes_type, total_width};
 use crate::pattern::values;
-use crate::scope::{Env, Frame, FrameId, ItemUse, Sym};
+use crate::scope::{Elements, Env, Frame, FrameId, ItemUse, Sym};
 use crate::ty::{dim_size, same_values, Base, Ty, Value};
 use crate::{Direction, InstanceId, InstanceKind, Port, SignalKind};
 
@@ -37,12 +38,12 @@ pub(crate) enum Res {
     Instance(InstanceId, Option<String>),
     /// Here and below, `via` is the instance whose module they were found in.
     InstArray {
-        elements: Vec<(Vec<i64>, InstanceId)>,
+        elements: Elements,
         modport: Option<String>,
         via: Option<InstanceId>,
     },
     Block(FrameId, Option<InstanceId>),
-    Blocks(Vec<(i64, FrameId, String)>, Option<InstanceId>),
+    Blocks(Rc<Vec<(i64, FrameId, String)>>, Option<InstanceId>),
     Missing(String),
     /// Resolved to something whose members are not checked.
     Opaque,
@@ -289,7 +290,7 @@ impl Elab<'_> {
                 let index = |me: &mut Self| me.eval_self(env, &ast::nth_expr(e, 1)?).as_i64();
                 Some(match base {
                     Res::InstArray {
-                        mut elements,
+                        elements,
                         modport,
                         via,
                     } => {
@@ -298,21 +299,22 @@ impl Elab<'_> {
                             return Some(Res::Opaque);
                         };
                         let all = elements.len();
-                        elements
-                            .retain(|(k, _)| k.first().is_some_and(|i| (low..=high).contains(i)));
+                        let inside =
+                            |k: &[i64]| k.first().is_some_and(|i| (low..=high).contains(i));
+                        let chosen = elements.iter().filter(|(k, _)| inside(k));
+                        let elements: Vec<(Vec<i64>, InstanceId)> = chosen
+                            .map(|(k, id)| (k[usize::from(!part)..].to_vec(), *id))
+                            .collect();
                         if elements.is_empty() && all > 0 {
                             let text = ast::text(e);
                             return Some(Res::Missing(format!("'{text}' does not exist")));
-                        }
-                        if !part {
-                            elements.iter_mut().for_each(|(k, _)| _ = k.remove(0));
                         }
                         match elements.as_slice() {
                             [(k, id)] if k.is_empty() => {
                                 self.seen_through(via, Res::Instance(*id, modport))
                             }
                             _ => Res::InstArray {
-                                elements,
+                                elements: Rc::new(elements),
                                 modport,
                                 via,
                             },
@@ -1400,10 +1402,9 @@ impl Elab<'_> {
             if child.kind == InstanceKind::Blackbox {
                 continue;
             }
-            for conn in &child.connections {
-                let out = child
-                    .port(&conn.port)
-                    .is_some_and(|p| matches!(p.direction, Direction::Out | Direction::InOut));
+            for (conn, port, _) in connected(child) {
+                let out =
+                    port.is_some_and(|p| matches!(p.direction, Direction::Out | Direction::InOut));
                 let Some(e) = conn.expr.as_ref().filter(|_| out) else {
                     continue;
                 };
@@ -1477,10 +1478,8 @@ impl Elab<'_> {
         }
         for &c in &inst.children {
             let child = &self.instances[c];
-            for conn in &child.connections {
-                let input = child
-                    .port(&conn.port)
-                    .is_some_and(|p| p.direction == Direction::In)
+            for (conn, port, _) in connected(child) {
+                let input = port.is_some_and(|p| p.direction == Direction::In)
                     && child.kind != InstanceKind::Blackbox;
                 if let Some(e) = conn.expr.as_ref().filter(|_| !input) {
                     add(usize::MAX, e);

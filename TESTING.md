@@ -1085,3 +1085,4 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-20016 | `dataflow/port_expression_header` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port with an expression in the header of an old module is reported as not followed; W-UNFOLLOWED, W-UNDRIVEN, W-PORT-WIDTH |
 | DF-20017 | `dataflow/undriven_output` | VLX-DATAFLOW, 23.2.2 | 3 | an output of the top module without a driver is reported, a signal on a port that nothing reads is not; W-UNDRIVEN |
 | EL-20018 | `elab/warning_in_dead_branch` | 12.4, 12.5 | 2 | width and select warnings follow constant guards, also with &, and look into case (1) with run-time labels; W-SELECT-RANGE |
+| DF-22001 | `dataflow/case_exclusive_arms` | VLX-DATAFLOW, 12.5 | 3 | arms of a case that leave a variable alone are no condition of its value, arms with a shared label still are |

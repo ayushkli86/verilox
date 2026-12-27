@@ -1,0 +1,44 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "arms of a case that leave a variable alone are no condition of its value, arms with a shared label still are"
+input_file: tests/fixtures/dataflow/case_exclusive_arms.sv
+---
+== diagnostics ==
+W-CASE-COVERED 14:7 an earlier case item covers '2'
+W-CASE-COVERED 15:7 an earlier case item covers '0'
+W-CASE-COVERED 23:7 an earlier case item covers '3'b11z'
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.s
+  comb input
+  read by top.p, top.q, top.r, top.w
+top.a
+  comb input
+  read by top.p, top.q, top.r, top.w
+top.b
+  comb input
+  read by top.p, top.q, top.r, top.w
+top.p
+  register always_ff @10:3 <- ((top.s == 0) ? top.a : (((top.s == 0) || (top.s == 4)) ? top.b : hold))
+top.q
+  register always_ff @10:3 <- (((top.s == 1) || (top.s == 2)) ? top.a : (((top.s == 2) || (top.s == 3)) ? top.b : hold))
+top.r
+  register always_ff @10:3 <- ((top.s == 0) ? hold : (((top.s == 1) || (top.s == 2)) ? hold : (((top.s == 2) || (top.s == 3)) ? hold : (((top.s == 0) || (top.s == 4)) ? hold : ((top.s == 5) ? top.a : top.b)))))
+top.w
+  comb always_comb @19:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b11z) ? top.b : ((top.s ==? 3'b1) ? ~top.b : top.a)))
+-- registers --
+top.p: clock posedge top.clk, next ((top.s == 0) ? top.a : (((top.s == 0) || (top.s == 4)) ? top.b : hold))
+top.q: clock posedge top.clk, next (((top.s == 1) || (top.s == 2)) ? top.a : (((top.s == 2) || (top.s == 3)) ? top.b : hold))
+top.r: clock posedge top.clk, enable !(top.s == 0) && !((top.s == 1) || (top.s == 2)) && !((top.s == 2) || (top.s == 3)) && !((top.s == 0) || (top.s == 4)), next ((top.s == 5) ? top.a : top.b)
+-- cones --
+fan-out of top.clk: top.p, top.q, top.r
+fan-out of top.s: top.p, top.q, top.r, top.w
+fan-out of top.a: top.p, top.q, top.r, top.w
+fan-out of top.b: top.p, top.q, top.r, top.w
+fan-in of top.p: top.s, top.a, top.b
+fan-in of top.q: top.s, top.a, top.b
+fan-in of top.r: top.s, top.a, top.b
+fan-in of top.w: top.s, top.a, top.b

@@ -38,7 +38,8 @@ struct Piece {
     src: u32,
 }
 
-type State = BTreeMap<Key, Vec<Piece>>;
+/// Shared pieces are the same in the states of two branches.
+type State = BTreeMap<Key, Rc<Vec<Piece>>>;
 
 /// Bits `lsb..lsb + width` of a signal and the value a process gives them.
 pub(crate) struct Seg {
@@ -634,21 +635,21 @@ pub(crate) fn run(design: &Design, instance: InstanceId, p: &ir::Process) -> Out
     for key in keys {
         let Key::Sig(sig) = key else { continue };
         let mut state = State::new();
-        for s in blk.get(&key).into_iter().flatten() {
+        for s in held(&blk, &key) {
             let v = V::clone(&s.val);
             write_src(&mut state, key.clone(), s.lsb, s.width, v, s.src);
         }
-        for s in nba.get(&key).into_iter().flatten() {
+        for s in held(&nba, &key) {
             let v = match blk.get(&key).filter(|_| s.val.holds()) {
                 Some(segs) => filled(&s.val, sig, segs, s.lsb, s.width),
                 None => V::clone(&s.val),
             };
             write_src(&mut state, key.clone(), s.lsb, s.width, v, s.src);
         }
-        for s in state.remove(&key).unwrap_or_default() {
+        for s in held(&state, &key) {
             let v = match partial {
                 true => kept(&s.val, sig, s.lsb, s.width),
-                false => s.val,
+                false => V::clone(&s.val),
             };
             let v = match ex.clocked && !partial {
                 true => v,
@@ -816,7 +817,7 @@ fn kept(v: &V, sig: SignalId, lsb: u32, width: u32) -> V {
 /// `v`, which nonblocking assignments give to bits `lsb..lsb + width` of
 /// `sig`, with what blocking ones gave them, `before`, on the paths without
 /// any.
-fn filled(v: &V, sig: SignalId, before: &Vec<Piece>, lsb: u32, width: u32) -> V {
+fn filled(v: &V, sig: SignalId, before: &[Piece], lsb: u32, width: u32) -> V {
     let own = |lsb, width| {
         val(Node::Signal {
             signal: sig,
@@ -824,7 +825,7 @@ fn filled(v: &V, sig: SignalId, before: &Vec<Piece>, lsb: u32, width: u32) -> V 
             width,
         })
     };
-    let old = |lsb, width| pieces(Some(before), lsb, width, &own);
+    let old = |lsb, width| pieces(before, lsb, width, &own);
     let leaf = |v: &V, lsb: u32, width: u32| match &**v {
         Node::Hold => Some(old(lsb, width)),
         Node::Unknown(args) => {
@@ -903,6 +904,11 @@ fn unknown_over(vals: &[&V]) -> Node {
     Node::Unknown(args)
 }
 
+/// The pieces that `state` has for a variable.
+fn held<'s>(state: &'s State, key: &Key) -> &'s [Piece] {
+    state.get(key).map_or(&[], |s| s.as_slice())
+}
+
 fn write(state: &mut State, key: Key, lsb: u32, width: u32, v: V) {
     write_src(state, key, lsb, width, v, width);
 }
@@ -910,7 +916,7 @@ fn write(state: &mut State, key: Key, lsb: u32, width: u32, v: V) {
 /// `write` of a value of `src` bits, which reads of the bits truncate.
 fn write_src(state: &mut State, key: Key, lsb: u32, width: u32, v: V, src: u32) {
     let v = cap(v);
-    let segs = state.entry(key).or_default();
+    let segs = Rc::make_mut(state.entry(key).or_default());
     let hi = lsb.saturating_add(width);
     // The pieces are in order and do not overlap.
     let from = segs.partition_point(|s| s.lsb.saturating_add(s.width) <= lsb);
@@ -957,11 +963,11 @@ fn bits(segs: &[Piece], lo: u32, hi: u32) -> Option<(V, u32)> {
 
 /// Bits `lsb..lsb + width` from segments, and from `missing` where there is
 /// none.
-fn pieces(segs: Option<&Vec<Piece>>, lsb: u32, width: u32, missing: &dyn Fn(u32, u32) -> V) -> V {
+fn pieces(segs: &[Piece], lsb: u32, width: u32, missing: &dyn Fn(u32, u32) -> V) -> V {
     let hi = lsb.saturating_add(width);
     let mut out = Vec::new();
     let mut pos = hi;
-    for s in segs.into_iter().flatten().rev() {
+    for s in segs.iter().rev() {
         let s_hi = s.lsb.saturating_add(s.width);
         if s.lsb >= pos || s_hi <= lsb {
             continue;
@@ -984,8 +990,58 @@ fn pieces(segs: Option<&Vec<Piece>>, lsb: u32, width: u32, missing: &dyn Fn(u32,
     }
 }
 
+/// Whether no value makes both conditions true: they compare the same value
+/// with constants, of which none is in both.
+fn exclusive(a: &V, b: &V) -> bool {
+    fn labels<'v>(v: &'v V, out: &mut Vec<(&'v V, &'v LogicVec)>) -> bool {
+        const LABELS: usize = 16;
+        match &**v {
+            Node::Op { op, args, .. } => match (&**op, args.as_slice()) {
+                ("||", [x, y]) => labels(x, out) && labels(y, out),
+                ("==", [x, c]) => match &**c {
+                    Node::Const(c) if c.is_known() && out.len() < LABELS => {
+                        out.push((x, c));
+                        true
+                    }
+                    _ => false,
+                },
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    labels(a, &mut x)
+        && labels(b, &mut y)
+        && x.iter().all(|(v, c)| {
+            let mut others = y.iter();
+            others.all(|(w, d)| v.same(w) && c.width() == d.width() && c != d)
+        })
+}
+
+/// Whether `v` is `x` when `cond` holds, by its conditions alone.
+fn is_other(cond: &V, x: &V, v: &V) -> bool {
+    const ARMS: usize = 64;
+    let mut v = v;
+    for _ in 0..ARMS {
+        match &**v {
+            Node::Mux {
+                cond: c,
+                else_value,
+                ..
+            } if exclusive(cond, c) => v = else_value,
+            _ => break,
+        }
+    }
+    v == x
+}
+
 /// `cond ? x : y`, capped like a written value.
 fn mux(cond: &V, x: V, y: V, parallel: bool) -> V {
+    // The arms of a `case` that leave a variable alone say nothing about it.
+    if matches!(&*y, Node::Mux { .. }) && is_other(cond, &x, &y) {
+        return y;
+    }
     cap(val(Node::Mux {
         cond: V::clone(cond),
         then_value: x,
@@ -1225,9 +1281,12 @@ fn assume(state: &mut State, before: &State, cond: &V, spent: &mut usize) {
     paths.conclude();
     for (key, segs) in state {
         let old = before.get(key);
-        for s in segs {
+        if old.is_some_and(|o| Rc::ptr_eq(o, segs)) {
+            continue;
+        }
+        for s in Rc::make_mut(segs) {
             let same = |o: &Piece| o.val.same(&s.val);
-            if !old.into_iter().flatten().any(same) {
+            if !old.into_iter().flat_map(|o| o.iter()).any(same) {
                 paths.steps = 0;
                 s.val = paths.prune(&s.val);
                 *spent += paths.steps;
@@ -1420,13 +1479,23 @@ fn merge(
     unset: &dyn Fn(&Key, u32, u32) -> V,
 ) -> State {
     let mut out = pre.clone();
-    let mut keys: Vec<Key> = a.keys().chain(b.keys()).cloned().collect();
+    let changed = |(key, now): &(&Key, &Rc<Vec<Piece>>)| {
+        let old = pre.get(*key);
+        !old.is_some_and(|old| Rc::ptr_eq(old, now))
+    };
+    let mut keys: Vec<Key> = a
+        .iter()
+        .chain(&b)
+        .filter(changed)
+        .map(|(k, _)| k.clone())
+        .collect();
     keys.sort();
     keys.dedup();
     for key in keys {
-        let old = pre.get(&key).map_or(&[][..], Vec::as_slice);
+        let old = held(pre, &key);
         let (sa, sb) = (a.remove(&key), b.remove(&key));
-        let (sa, sb) = (sa.as_deref().unwrap_or(old), sb.as_deref().unwrap_or(old));
+        let sa = sa.as_ref().map_or(old, |s| s.as_slice());
+        let sb = sb.as_ref().map_or(old, |s| s.as_slice());
         // The pieces at both ends that no branch changed stay as they are.
         let first = unchanged(old.iter(), sa.iter(), sb.iter());
         let rest = [old, sa, sb].map(|s| &s[first..]);
@@ -1486,7 +1555,7 @@ fn merge(
             });
         }
         segs.extend_from_slice(&old[old.len() - last..]);
-        out.insert(key, segs);
+        out.insert(key, Rc::new(segs));
     }
     out
 }
@@ -1528,9 +1597,9 @@ fn fresh(before: &State, after: &State) -> Vec<(Key, Piece)> {
     let mut out = Vec::new();
     for (key, segs) in after {
         let old = before.get(key);
-        for s in segs {
+        for s in segs.iter() {
             let same = |o: &Piece| o.lsb == s.lsb && o.width == s.width && o.val.same(&s.val);
-            if !old.into_iter().flatten().any(same) {
+            if !old.into_iter().flat_map(|o| o.iter()).any(same) {
                 out.push((key.clone(), s.clone()));
             }
         }
@@ -1967,10 +2036,10 @@ impl Exec<'_> {
 
     /// The bits of a variable that the process, or the function that runs,
     /// has assigned.
-    fn state(&self, key: &Key) -> Option<&Vec<Piece>> {
+    fn state(&self, key: &Key) -> &[Piece] {
         match key {
-            Key::Sig(_) => self.process.as_ref().unwrap_or(&self.blk).get(key),
-            Key::Local(_) => self.blk.get(key),
+            Key::Sig(_) => held(self.process.as_ref().unwrap_or(&self.blk), key),
+            Key::Local(_) => held(&self.blk, key),
         }
     }
 
@@ -2254,10 +2323,10 @@ impl Exec<'_> {
     /// assignment.
     fn pending(&self, key: &Key, lsb: u32, width: u32, blocking: bool) -> V {
         match blocking {
-            true => pieces(self.blk.get(key), lsb, width, &|lsb, width| {
+            true => pieces(held(&self.blk, key), lsb, width, &|lsb, width| {
                 self.left(key, lsb, width)
             }),
-            false => pieces(self.nba.get(key), lsb, width, &|_, _| val(Node::Hold)),
+            false => pieces(held(&self.nba, key), lsb, width, &|_, _| val(Node::Hold)),
         }
     }
 
@@ -2311,7 +2380,7 @@ impl Exec<'_> {
             (None, ExprKind::Dynamic { signal, .. }) => {
                 self.reads.insert(*signal);
                 let key = Key::Sig(*signal);
-                if !known && self.state(&key).is_none() {
+                if !known && self.state(&key).is_empty() {
                     let v = val(Node::Dynamic {
                         signal: *signal,
                         index: V::clone(&index),
@@ -2562,7 +2631,7 @@ impl Exec<'_> {
         write(&mut now, key.clone(), lsb, width, v);
         let bits = |now: &State, lsb, width| {
             let missing = |_, w| val(Node::Const(LogicVec::xs(w)));
-            pieces(now.get(&key), lsb, width, &missing)
+            pieces(held(now, &key), lsb, width, &missing)
         };
         let mut lost = false;
         for w in self.written.iter().filter(|w| w.sig == sig) {
@@ -2858,7 +2927,7 @@ impl Exec<'_> {
             let Some((key, lsb, width)) = self.extent(e) else {
                 continue;
             };
-            let segs = before.0.get(&key).into_iter().flatten();
+            let segs = held(&before.0, &key).iter();
             let old: Vec<&V> = segs.map(|s| &s.val).collect();
             write(&mut self.blk, key, lsb, width, val(unknown_over(&old)));
         }

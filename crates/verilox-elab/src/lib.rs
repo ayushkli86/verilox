@@ -626,7 +626,8 @@ pub mod internal {
     use verilox_const::LogicVec;
     use verilox_hir::Library;
 
-    use crate::{Design, InstanceId, Options};
+    use crate::ir::Connection;
+    use crate::{Design, Instance, InstanceId, Options, Port};
 
     pub use crate::cover::{covers_all, declared_full};
     pub use crate::equal::{interfaces_behind, same_contents};
@@ -639,6 +640,26 @@ pub mod internal {
     /// [`elaborate`](crate::elaborate) without copying equal instances.
     pub fn elaborate_each(lib: &Library, options: &Options) -> Design {
         crate::elab::run(lib, options, false)
+    }
+
+    /// The connections of an instance with their ports and the numbers of the
+    /// signals of the ports. Most are in the order of the ports, so what
+    /// follows the last one found is looked at first.
+    pub fn connected(
+        inst: &Instance,
+    ) -> impl Iterator<Item = (&Connection, Option<&Port>, Option<usize>)> {
+        fn find<T>(list: &[T], next: &mut usize, is: impl Fn(&T) -> bool) -> Option<usize> {
+            let near = list.get(*next).is_some_and(&is).then_some(*next);
+            let at = near.or_else(|| list.iter().position(is))?;
+            *next = at + 1;
+            Some(at)
+        }
+        let (mut port, mut signal) = (0, 0);
+        inst.connections.iter().map(move |c| {
+            let at = find(&inst.ports, &mut port, |p| *p.name == *c.port);
+            let wire = find(&inst.signals, &mut signal, |s| *s.name == *c.port);
+            (c, at.and_then(|k| inst.ports.get(k)), wire)
+        })
     }
 
     /// Typedef name of the element of a packed array, and the number of

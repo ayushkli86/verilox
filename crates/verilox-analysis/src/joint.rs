@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use verilox_elab::internal::connected;
 use verilox_elab::ir::Expr;
 use verilox_elab::{Design, Direction, InstanceId, InstanceKind, SignalId};
 use verilox_span::Span;
@@ -61,8 +62,8 @@ fn joints<'a>(design: &'a Design, order: &[InstanceId]) -> Vec<Joint<'a>> {
         if inst.kind == InstanceKind::Blackbox || !inst.ports.iter().any(|p| both(p.direction)) {
             continue;
         }
-        for c in &inst.connections {
-            if !inst.port(&c.port).is_some_and(|p| both(p.direction)) {
+        for (c, port, _) in connected(inst) {
+            if !port.is_some_and(|p| both(p.direction)) {
                 continue;
             }
             let index = inst.signals.iter().position(|s| *s.name == *c.port);

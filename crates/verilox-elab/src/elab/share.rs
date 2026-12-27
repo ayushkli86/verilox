@@ -121,12 +121,13 @@ impl Copied {
             Sym::Signal { id: Some(s), .. } => s.inst = self.id(s.inst),
             Sym::Instance(id) => *id = self.id(*id),
             Sym::InstArray(v) | Sym::IfaceArray { elements: v, .. } => {
-                v.iter_mut().for_each(|(_, id)| *id = self.id(*id));
+                let v = Rc::make_mut(v).iter_mut();
+                v.for_each(|(_, id)| *id = self.id(*id));
             }
             Sym::IfacePort { iface: Some(i), .. } => *i = self.id(*i),
             Sym::GenBlock(f) => *f = frames.get(f).copied().unwrap_or(*f),
             Sym::GenArray(v) => {
-                for (_, f, _) in v {
+                for (_, f, _) in Rc::make_mut(v) {
                     *f = frames.get(f).copied().unwrap_or(*f);
                 }
             }

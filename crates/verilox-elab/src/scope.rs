@@ -75,7 +75,7 @@ pub(crate) enum Sym {
         id: Option<SignalId>,
     },
     Instance(InstanceId),
-    InstArray(Vec<(Vec<i64>, InstanceId)>),
+    InstArray(Elements),
     /// Interface port bound to an interface instance and optional modport.
     IfacePort {
         iface: Option<InstanceId>,
@@ -83,16 +83,20 @@ pub(crate) enum Sym {
     },
     /// Array of interface ports.
     IfaceArray {
-        elements: Vec<(Vec<i64>, InstanceId)>,
+        elements: Elements,
         modport: Option<String>,
     },
     /// Named generate block and its frame.
     GenBlock(FrameId),
     /// Generate loop: one block per index.
-    GenArray(Vec<(i64, FrameId, String)>),
+    GenArray(Rc<Vec<(i64, FrameId, String)>>),
     /// Modport with the expressions of its `.name(expression)` ports.
     Modport(Rc<Vec<PortExpr>>),
 }
+
+/// The indexes of the elements of an array of instances, shared because
+/// each lookup of the array copies its symbol.
+pub(crate) type Elements = Rc<Vec<(Vec<i64>, InstanceId)>>;
 
 /// A modport port and the expression it stands for, if any (LRM 25.5.4).
 pub(crate) type PortExpr = (String, Option<SyntaxNode>);

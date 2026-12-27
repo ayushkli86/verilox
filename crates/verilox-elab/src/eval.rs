@@ -1829,11 +1829,12 @@ impl Elab<'_> {
     /// (LRM 10.9): positional items, `key: value` items keyed by member
     /// name or index, a `default:` item, or a replication `'{n{...}}`.
     pub(crate) fn eval_pattern(&mut self, env: &Env, e: &SyntaxNode, ty: &Ty) -> Value {
+        let items = self.pattern_items(env, e, ty);
         let PatternItems {
             positional,
             keyed,
             rest,
-        } = self.pattern_items(env, e, ty);
+        } = &items;
         if !ty.unpacked.is_empty() {
             let elem = select_elem(ty);
             let dim = ty.unpacked[0];
@@ -1845,7 +1846,7 @@ impl Elab<'_> {
             for (k, x) in positional.iter().enumerate().take(n) {
                 slots[k] = Some(self.eval_to(env, x, &elem));
             }
-            for (k, x) in &keyed {
+            for (k, x) in keyed {
                 let Some(i) = self.eval_self(env, k).as_i64() else {
                     continue;
                 };
@@ -1857,7 +1858,7 @@ impl Elab<'_> {
             if rest.is_empty() && slots.iter().any(Option::is_none) {
                 self.no_value(env, e);
             }
-            let fill = self.eval_rest(env, &rest, &elem);
+            let fill = self.eval_rest(env, rest, &elem);
             return Value::Array(
                 slots
                     .into_iter()
@@ -1868,16 +1869,16 @@ impl Elab<'_> {
         let width = ty.width().max(1);
         let mut out = LogicVec::xs(width);
         if is_structure(ty) {
+            let by_name = items.by_member(ty);
             for (k, m) in ty.members.iter().enumerate() {
-                let by_name = keyed.iter().find(|(key, _)| member_key(ty, key) == Some(k));
-                let value = match by_name.map(|(_, v)| v).or(positional.get(k)) {
+                let value = match by_name[k].or(positional.get(k)) {
                     Some(x) => self.eval_to(env, x, &m.ty),
                     None if ty.base == Base::Union => continue,
                     None => {
                         if rest.is_empty() {
                             self.no_value(env, e);
                         }
-                        self.eval_rest(env, &rest, &m.ty)
+                        self.eval_rest(env, rest, &m.ty)
                     }
                 };
                 if let Some(bits) = flatten(&value) {
@@ -1894,7 +1895,7 @@ impl Elab<'_> {
             let n = width / ew;
             let (msb, lsb) = ty.msb_lsb();
             let mut keys = Vec::new();
-            for (k, x) in &keyed {
+            for (k, x) in keyed {
                 if let Some(i) = self.eval_self(env, k).as_i64() {
                     keys.push((i, x.clone()));
                 }
@@ -1916,7 +1917,7 @@ impl Elab<'_> {
                         if rest.is_empty() {
                             self.no_value(env, e);
                         }
-                        self.eval_rest(env, &rest, &elem)
+                        self.eval_rest(env, rest, &elem)
                     }
                 };
                 if let Value::Logic(bits) = value {
@@ -3927,6 +3928,20 @@ pub(crate) fn is_aggregate(t: &Ty) -> bool {
 /// A structure or union, not an array of them.
 pub(crate) fn is_structure(t: &Ty) -> bool {
     t.unpacked.is_empty() && t.packed.is_empty() && !t.members.is_empty()
+}
+
+impl PatternItems {
+    /// What the keys give each member of the structure `ty`, the first key
+    /// of a member counts.
+    pub(crate) fn by_member(&self, ty: &Ty) -> Vec<Option<&SyntaxNode>> {
+        let mut values = vec![None; ty.members.len()];
+        for (key, value) in &self.keyed {
+            if let Some(slot) = member_key(ty, key).and_then(|k| values.get_mut(k)) {
+                slot.get_or_insert(value);
+            }
+        }
+        values
+    }
 }
 
 /// The member of the structure `ty` that a key in a pattern names.

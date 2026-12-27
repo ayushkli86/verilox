@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use verilox_elab::internal::Range;
+use verilox_elab::internal::{connected, Range};
 use verilox_elab::ir::{Expr, ExprKind, Stmt};
 use verilox_elab::{Design, Direction, Instance, InstanceId, SignalId};
 
@@ -54,9 +54,8 @@ pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<Signal
     }
     for &c in &inst.children {
         let child = &design[c];
-        for conn in &child.connections {
+        for (conn, port, _) in connected(child) {
             let Some(e) = &conn.expr else { continue };
-            let port = child.port(&conn.port);
             if port.is_some_and(|p| matches!(p.direction, Direction::Out | Direction::InOut)) {
                 driven(e, (0, e.width), &mut note);
             }
@@ -77,8 +76,7 @@ pub(super) fn drives(design: &Design, id: InstanceId, name: &str) -> bool {
         assigned(&p.body, inst, &mut note);
     }
     for &c in &inst.children {
-        for conn in &design[c].connections {
-            let port = design[c].port(&conn.port);
+        for (conn, port, _) in connected(&design[c]) {
             let out = port.is_some_and(|p| match p.direction {
                 Direction::Out => true,
                 Direction::InOut => drives(design, c, &conn.port),

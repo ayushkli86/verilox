@@ -2213,7 +2213,7 @@ impl<'a> Elab<'a> {
             }
             blocks.push((val, frame, block_env.scope_name()));
         }
-        self.define_block(env, base, named, Sym::GenArray(blocks));
+        self.define_block(env, base, named, Sym::GenArray(Rc::new(blocks)));
     }
 
     /// The values a loop generate runs with; `None` over the iteration limit.
@@ -2572,7 +2572,7 @@ impl<'a> Elab<'a> {
                     .into_iter()
                     .filter_map(|(i, id)| i.map(|i| (i, id)))
                     .collect();
-                self.define(env, name, Sym::InstArray(v));
+                self.define(env, name, Sym::InstArray(Rc::new(v)));
             }
         }
     }
@@ -2717,6 +2717,7 @@ impl<'a> Elab<'a> {
         def: &Definition,
     ) -> HashMap<String, Conn> {
         let ports = Self::port_names(def);
+        let known: HashSet<&String> = ports.iter().collect();
         let mut map = HashMap::new();
         let Some(list) = ast::child(hier, SyntaxKind::ArgList) else {
             return map;
@@ -2729,7 +2730,7 @@ impl<'a> Elab<'a> {
             match a.kind() {
                 SyntaxKind::NamedArg => {
                     let Some(p) = ast::name_of(&a) else { continue };
-                    if !ports.contains(&p) {
+                    if !known.contains(&p) {
                         self.diag(
                             Code::PortUnknown,
                             span,

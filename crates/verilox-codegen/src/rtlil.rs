@@ -18,8 +18,8 @@ use std::sync::Arc;
 use verilox_const::{Bit, LogicVec};
 use verilox_diag::{Code, Diagnostic};
 use verilox_elab::internal::{
-    cell_arrays, covers_all, declared_full, definition_span, interfaces_behind, path_below, quoted,
-    wired, Range,
+    cell_arrays, connected, covers_all, declared_full, definition_span, interfaces_behind,
+    path_below, quoted, wired, Range,
 };
 use verilox_elab::ir::{
     BinaryOp, CaseKind, Connection, Edge, Event, Expr, ExprKind, Function, Process, ProcessKind,
@@ -848,7 +848,7 @@ struct FunctionCall {
     name: String,
     args: Vec<Sig>,
     /// Values the process has given wires that the function reads by name.
-    seen: Vec<(u32, Sig)>,
+    seen: Vec<(u32, Rc<Sig>)>,
 }
 
 /// `sel ? then : els` with an arm that is all z: a `$tribuf` where it drives
@@ -1049,8 +1049,8 @@ struct Module<'a> {
     sources: Option<&'a SourceDb>,
     /// What the next cell is for.
     at: Span,
-    blk: HashMap<u32, Sig>,
-    nba: HashMap<u32, Sig>,
+    blk: HashMap<u32, Rc<Sig>>,
+    nba: HashMap<u32, Rc<Sig>>,
     span: Span,
     func: Option<Func>,
     inlining: Vec<String>,
@@ -1508,12 +1508,11 @@ impl<'a> Module<'a> {
     /// The ports of an interface instantiated here are its wires.
     fn interface_connections(&mut self, child: InstanceId) {
         let c = &self.design[child];
-        for conn in &c.connections {
-            let direction = c.port(&conn.port).map(|p| p.direction);
+        for (conn, port, k) in connected(c) {
+            let direction = port.map(|p| p.direction);
             let Some(e) = conn.expr.as_ref() else {
                 continue;
             };
-            let k = c.signals.iter().position(|s| *s.name == *conn.port);
             let wire = k.and_then(|k| self.foreign.get(&SignalId::new(child, k)).copied());
             match (wire, direction) {
                 (_, Some(Direction::Interface)) => {}
@@ -3158,7 +3157,7 @@ impl<'a> Module<'a> {
             .collect();
         // What the calling process has assigned so far to signals that the
         // function reads by name.
-        let mut seen: Vec<(u32, Sig)> = Vec::new();
+        let mut seen: Vec<(u32, Rc<Sig>)> = Vec::new();
         for &s in self.read_by(f).iter() {
             if s.instance() != self.id {
                 continue;
@@ -3195,15 +3194,15 @@ impl<'a> Module<'a> {
                     if recursive {
                         // The argument's own bits, so constant ones decide
                         // branches.
-                        self.blk.insert(w, v);
+                        self.blk.insert(w, Rc::new(v));
                     }
                 }
                 Direction::Out => {
-                    self.blk.insert(w, vec![X; a.width as usize]);
+                    self.blk.insert(w, Rc::new(vec![X; a.width as usize]));
                     outputs.push(w);
                 }
                 _ => {
-                    self.blk.insert(w, v);
+                    self.blk.insert(w, Rc::new(v));
                     outputs.push(w);
                 }
             }
@@ -3211,8 +3210,8 @@ impl<'a> Module<'a> {
         let result = self.add_wire(format!("$fn{n}\\{}", f.result), f.width, f.signed);
         let done = self.add_wire(format!("$fn{n}\\$done"), 1, false);
         self.locals.insert(f.result.clone(), result);
-        self.blk.insert(result, vec![X; f.width as usize]);
-        self.blk.insert(done, vec![ZERO]);
+        self.blk.insert(result, Rc::new(vec![X; f.width as usize]));
+        self.blk.insert(done, Rc::new(vec![ZERO]));
         self.func = Some(Func {
             result,
             done,
@@ -3330,7 +3329,9 @@ impl<'a> Module<'a> {
     }
 
     fn case_text(&self, c: &Case, depth: usize, out: &mut String) {
-        let pad = "  ".repeat(depth);
+        // Deeper lines would make the text of a long chain quadratic.
+        const MAX_INDENT: usize = 64;
+        let pad = "  ".repeat(depth.min(MAX_INDENT));
         for (dst, src) in &c.actions {
             let _ = writeln!(out, "{pad}assign {} {}", self.text(dst), self.text(src));
         }
@@ -3389,14 +3390,21 @@ impl<'a> Module<'a> {
 
     fn current(&self, wire: u32, nba: bool) -> Sig {
         let map = if nba { &self.nba } else { &self.blk };
-        let mut v = map.get(&wire).cloned().unwrap_or_default();
+        let mut v = map.get(&wire).map(|v| v.to_vec()).unwrap_or_default();
         let width = self.wires[wire as usize].width;
         v.extend((v.len() as u32..width).map(|i| B::W(wire, i)));
         v
     }
 
     fn put(&mut self, p: Place, value: Sig, blocking: bool) {
-        let mut cur = self.current(p.wire, !blocking);
+        let map = if blocking {
+            &mut self.blk
+        } else {
+            &mut self.nba
+        };
+        let cur = Rc::make_mut(map.entry(p.wire).or_default());
+        let width = self.wires[p.wire as usize].width;
+        cur.extend((cur.len() as u32..width).map(|i| B::W(p.wire, i)));
         let marks = self.assigned.entry(p.wire).or_default();
         for (k, b) in value.into_iter().enumerate() {
             let at = p.lsb as usize + k;
@@ -3408,12 +3416,6 @@ impl<'a> Module<'a> {
                 marks[at] = true;
             }
         }
-        let map = if blocking {
-            &mut self.blk
-        } else {
-            &mut self.nba
-        };
-        map.insert(p.wire, cur);
     }
 
     /// Gives x to all that `s` assigns.
@@ -3619,7 +3621,7 @@ impl<'a> Module<'a> {
                         };
                         self.put(place, v, true);
                     }
-                    self.blk.insert(f.done, vec![ONE]);
+                    self.blk.insert(f.done, Rc::new(vec![ONE]));
                 }
             }
             Stmt::Call(name, _) if name.starts_with("$readmem") => {
@@ -3886,6 +3888,14 @@ impl<'a> Module<'a> {
                 Body::Undefined => {}
             }
             for (i, (wire, nba, _)) in temps.iter().enumerate() {
+                let (now, before) = match nba {
+                    true => (self.nba.get(wire), pre_nba.get(wire)),
+                    false => (self.blk.get(wire), pre_blk.get(wire)),
+                };
+                let same = now.is_none_or(|v| before.is_some_and(|b| Rc::ptr_eq(v, b)));
+                if same && !undefined {
+                    continue;
+                }
                 let end = self.current(*wire, *nba);
                 let mask = &mut changed[i];
                 let mut dst = Vec::new();
@@ -3925,7 +3935,7 @@ impl<'a> Module<'a> {
                 value[k] = B::W(*tmp, (k - first) as u32);
             }
             let map = if *nba { &mut self.nba } else { &mut self.blk };
-            map.insert(*wire, value);
+            map.insert(*wire, Rc::new(value));
             starts.push(first);
         }
         for (c, i, dst, src) in writes {
@@ -3985,18 +3995,17 @@ impl<'a> Module<'a> {
                 let _ = writeln!(text, "    parameter {kind}{name} {value}");
             }
         }
-        for conn in &c.connections {
+        for (conn, port, signal) in connected(c) {
             let Some(e) = &conn.expr else { continue };
             // Yosys names the ports of an unknown module by position from 1.
             let pin = match conn.port.parse::<usize>() {
                 Ok(k) if c.kind == InstanceKind::Blackbox => format!("${}", k + 1),
                 _ => ident(&conn.port),
             };
-            let port = c.ports.iter().find(|p| *p.name == *conn.port);
             if port.is_some_and(|p| p.direction == Direction::Interface) {
                 continue;
             }
-            let signal = c.signals.iter().find(|s| *s.name == *conn.port);
+            let signal = signal.and_then(|k| c.signals.get(k));
             let width = signal.map_or(e.width, total_width);
             let output =
                 port.is_some_and(|p| matches!(p.direction, Direction::Out | Direction::InOut));

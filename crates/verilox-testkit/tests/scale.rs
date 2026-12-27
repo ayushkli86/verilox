@@ -1117,3 +1117,63 @@ fn lets_that_multiply_are_one_error() {
     let design = elaborate_text(text, Default::default());
     assert_eq!(codes(&design), ["E-ELAB-LIMIT"]);
 }
+
+/// How much longer the text gets when `n` doubles.
+fn growth(text: impl Fn(usize) -> String, n: usize) -> f64 {
+    text(2 * n).len() as f64 / text(n).len() as f64
+}
+
+#[test]
+fn register_for_each_arm_of_a_case_is_enabled_by_its_arm() {
+    let text = |n: usize| {
+        let names: Vec<String> = (0..n).map(|i| format!("r{i}")).collect();
+        let arms: String = (0..n).map(|i| format!("{i}: r{i} <= d;\n")).collect();
+        let (design, df) = dataflow_of(&format!(
+            "module top (input logic clk, input logic [15:0] a, input logic [7:0] d,
+  output logic [7:0] {});
+  always_ff @(posedge clk) case (a) {arms} endcase
+endmodule",
+            names.join(", ")
+        ));
+        verilox_analysis::to_text(&design, &df, &|_| String::new())
+    };
+    assert!(growth(text, 200) < 2.5);
+}
+
+#[test]
+fn rtlil_of_a_long_else_if_chain_grows_with_its_length() {
+    let text = |n: usize| {
+        let chain: String = (0..n)
+            .map(|i| format!("if (a == {i}) y = {i}; else "))
+            .collect();
+        let text = format!(
+            "module top (input logic [15:0] a, output logic [15:0] y);
+  always_comb {chain} y = 1;
+endmodule"
+        );
+        verilox_codegen::emit_rtlil(&elaborate_text(text, Default::default())).text
+    };
+    assert!(growth(text, 300) < 2.5);
+}
+
+#[test]
+fn names_in_a_long_generate_loop_and_a_large_structure_are_found_at_once() {
+    let n = 5000;
+    let members: String = (0..n).map(|i| format!("logic f{i};")).collect();
+    let values: Vec<String> = (0..n).map(|i| format!("f{i}: a[{i}]")).collect();
+    let text = format!(
+        "module top (input logic [{0}:0] a, output logic [{0}:0] q, x);
+  for (genvar i = 0; i < {n}; i++) begin : g
+    logic t;
+    assign t = ~a[i];
+  end
+  for (genvar i = 0; i < {n}; i++) assign q[i] = g[i].t;
+  struct packed {{ {members} }} s;
+  assign s = '{{ {1} }}, x = s;
+endmodule",
+        n - 1,
+        values.join(", ")
+    );
+    let design = elaborate_text(text, Default::default());
+    assert!(design.diagnostics.is_empty(), "{:?}", design.diagnostics);
+}

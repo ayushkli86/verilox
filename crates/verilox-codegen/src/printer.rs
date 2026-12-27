@@ -491,6 +491,8 @@ fn operator_char(c: char) -> bool {
 pub(crate) fn layout(toks: &[Tok]) -> String {
     use SyntaxKind::*;
     let mut out = String::new();
+    // Deeper lines would make the text of a long chain quadratic.
+    const MAX_INDENT: usize = 64;
     let mut indent: usize = 0;
     let mut at_start = true;
     let mut parens: i32 = 0;
@@ -515,7 +517,7 @@ pub(crate) fn layout(toks: &[Tok]) -> String {
             indent = indent.saturating_sub(1);
         }
         if at_start {
-            out.push_str(&"  ".repeat(indent));
+            out.push_str(&"  ".repeat(indent.min(MAX_INDENT)));
             at_start = false;
         } else if let Some(p) = prev {
             let merge = p.text.chars().last().is_some_and(operator_char)

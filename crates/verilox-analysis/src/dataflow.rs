@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use verilox_diag::{Code, Diagnostic};
-use verilox_elab::internal::{cell_arrays, interface_ports, is_deep, wired, Tree};
+use verilox_elab::internal::{cell_arrays, connected, interface_ports, is_deep, wired, Tree};
 use verilox_elab::ir::{Connection, Edge, ExprKind, ProcessKind};
 use verilox_elab::{Design, Direction, InstanceId, InstanceKind, SignalId};
 use verilox_span::internal::on_large_stack;
@@ -862,11 +862,8 @@ fn index_processes(
 
 fn port_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
     let inst = &design[id];
-    for c in &inst.connections {
-        let Some(port) = inst.port(&c.port) else {
-            continue;
-        };
-        let Some(index) = inst.signals.iter().position(|s| *s.name == *c.port) else {
+    for (c, port, index) in connected(inst) {
+        let Some((port, index)) = port.zip(index) else {
             continue;
         };
         let child_sig = SignalId::new(id, index);

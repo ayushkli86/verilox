@@ -10,8 +10,8 @@ use verilox_syntax::{SyntaxKind, SyntaxNode};
 use crate::check::{min_bits, Res};
 use crate::elab::{truth, Conn, Elab};
 use crate::eval::{
-    fills_context, initial, is_aggregate, is_assign_op, is_prefix, is_structure, member_key,
-    select_elem, slice_ty, stream_parts, CastTo, Rest, Shape,
+    fills_context, initial, is_aggregate, is_assign_op, is_prefix, is_structure, select_elem,
+    slice_ty, stream_parts, CastTo, Rest, Shape,
 };
 use crate::inline::{body_items, is_automatic, Actual, Callee, Inlining};
 use crate::ir::{
@@ -2306,12 +2306,11 @@ impl Elab<'_> {
             if ty.base == Base::Union {
                 return None;
             }
+            let by_name = items.by_member(ty);
             let mut members: Vec<_> = ty.members.iter().enumerate().collect();
             members.sort_by_key(|(_, m)| std::cmp::Reverse(m.offset));
             for (k, m) in members {
-                let mut named = items.keyed.iter();
-                let by_name = named.find(|(key, _)| member_key(ty, key) == Some(k));
-                let x = by_name.map(|(_, v)| v).or(items.positional.get(k));
+                let x = by_name[k].or(items.positional.get(k));
                 parts.push(match x {
                     Some(x) => self.lower_to(env, x, &m.ty, dflt),
                     None => self.lower_rest(env, rest, &m.ty, dflt),

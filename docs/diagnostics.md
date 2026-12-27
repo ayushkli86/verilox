@@ -1988,48 +1988,39 @@ W-COMB-LOOP 9:10 combinational loop through 'top.loop_p', 'top.loop_q'
 
 Case item that is never chosen, as an earlier one covers it, warning.
 
-Example, `tests/fixtures/dataflow/case_item_covered.sv`:
+Example, `tests/fixtures/dataflow/case_exclusive_arms.sv`:
 
 ```systemverilog
-module top (input logic [1:0] s, input logic a, b, c, output logic w, x, y, z);
-  localparam logic [1:0] LAST = 2'd2;
-  always_comb
+module top (
+  input logic clk, input logic [2:0] s, input logic [3:0] a, b, output logic [3:0] p, q, r, w
+);
+  always_ff @(posedge clk)
     case (s)
-      2'b00: w = a;
-      2'b01, 2'b00: w = b;
-      LAST: w = c;
-      2'b10: w = 1'b1;
-      default: w = 1'b0;
+      0: p <= a;
+      1, 2: q <= a;
+      2, 3: q <= b;
+      0, 4: p <= b;
+      5: r <= a;
+      default: r <= b;
     endcase
-  always_comb
+  always_comb begin
+    w = a;
     casez (s)
-      2'b1?: x = a;
-      2'b10: x = b;
-      2'b?1: x = c;
-      default: x = 1'b0;
+      3'b1??: w = a;
+      3'b11?: w = b;
+      3'b001: w = ~b;
+      default: ;
     endcase
-  always_comb
-    casex (s)
-      2'bx0: y = a;
-      2'b1z: y = b;
-      default: y = c;
-    endcase
-  always_comb
-    case (s) inside
-      2'b?1: z = a;
-      2'b11: z = b;
-      default: z = c;
-    endcase
+  end
 endmodule
 ```
 
 Reports:
 
 ```text
-W-CASE-COVERED 12:14 an earlier case item covers '2'b0'
-W-CASE-COVERED 14:7 an earlier case item covers '2'b10'
-W-CASE-COVERED 20:7 an earlier case item covers '2'b10'
-W-CASE-COVERED 33:7 an earlier case item covers '2'b11'
+W-CASE-COVERED 14:7 an earlier case item covers '2'
+W-CASE-COVERED 15:7 an earlier case item covers '0'
+W-CASE-COVERED 23:7 an earlier case item covers '3'b11z'
 ```
 
 ## `W-SENSITIVITY`

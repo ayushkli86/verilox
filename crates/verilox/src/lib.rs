@@ -212,6 +212,10 @@ fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Compiled>, C
         files.push((file, true));
     }
     let index = hir::internal::Index::new(&inputs(&files, &pps, &trees));
+    // This drops the tokens, which take a quarter of the memory of a netlist.
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    diagnostics.extend(pps.into_iter().flat_map(|p| p.diagnostics));
+    diagnostics.extend(trees.into_iter().flat_map(|t| t.diagnostics));
     let mut elab_options = elab::Options::default();
     elab_options.tops.clone_from(&sources.tops);
     elab_options.blackbox_unknown = sources.blackbox_unknown;
@@ -222,9 +226,6 @@ fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Compiled>, C
         }
     }
     let design = elab::elaborate(&index.library(), &elab_options);
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    diagnostics.extend(pps.into_iter().flat_map(|p| p.diagnostics));
-    diagnostics.extend(trees.into_iter().flat_map(|t| t.diagnostics));
     diagnostics.extend(design.diagnostics.iter().cloned());
     Ok(Some(Compiled {
         db,
