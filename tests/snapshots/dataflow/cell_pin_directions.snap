@@ -1,0 +1,58 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: S of a mux is an input and S of an adder an output; nets of a cell without a known output are not undriven
+input_file: tests/fixtures/dataflow/cell_pin_directions.v
+---
+== diagnostics ==
+N-BLACKBOX 10:10 undefined module 'INV_X1' is treated as a black box
+N-BLACKBOX 11:11 undefined module 'MUX2_X1' is treated as a black box
+N-BLACKBOX 12:27 undefined module 'sky130_fd_sc_hd__mux4_1' is treated as a black box
+N-BLACKBOX 13:9 undefined module 'FA_X1' is treated as a black box
+N-BLACKBOX 16:8 undefined module 'sram' is treated as a black box
+== output ==
+-- signals --
+top.clk
+  comb input
+top.a
+  comb input
+  read by top.y, top.m, top.carry, top.t
+top.b
+  comb input
+  read by top.y, top.m, top.carry, top.t
+top.s
+  comb input
+  read by top.m, top.carry, top.n, top.t
+top.addr
+  comb input
+  read by top.row
+top.y
+  comb cell top.u1.Z @11:36 <- MUX2_X1(top.a, top.b, top.n)
+top.m
+  comb cell top.u2.X @12:79 <- sky130_fd_sc_hd__mux4_1(top.a, top.b, top.a, top.b, top.s, top.n)
+top.sum
+  comb assign @14:10 <- top.t
+top.carry
+  comb cell top.u3.CO @13:35 <- FA_X1(top.a, top.b, top.s)
+top.q
+  comb assign @17:10 <- top.w
+top.n
+  comb cell top.u0.ZN @10:21 <- INV_X1(top.s)
+  read by top.y, top.m
+top.t
+  comb cell top.u3.S @13:47 <- FA_X1(top.a, top.b, top.s)
+  read by top.sum
+top.row
+  comb assign @15:10 <- ~top.addr
+top.w
+  read by top.q
+-- cones --
+fan-out of top.clk: (none)
+fan-out of top.a: top.y, top.m, top.sum, top.carry
+fan-out of top.b: top.y, top.m, top.sum, top.carry
+fan-out of top.s: top.y, top.m, top.sum, top.carry
+fan-out of top.addr: (none)
+fan-in of top.y: top.a, top.b, top.s via top.u0, top.u1
+fan-in of top.m: top.a, top.b, top.s via top.u0, top.u2
+fan-in of top.sum: top.a, top.b, top.s via top.u3
+fan-in of top.carry: top.a, top.b, top.s via top.u3
+fan-in of top.q: top.w

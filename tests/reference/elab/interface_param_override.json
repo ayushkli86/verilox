@@ -1,0 +1,193 @@
+{
+  "fixture": "elab/interface_param_override",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q0"
+        },
+        {
+          "direction": "output",
+          "name": "q1"
+        },
+        {
+          "direction": "output",
+          "name": "q2"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q0",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "q1",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "q2",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "CONF": "16'd773",
+        "W": "11"
+      },
+      "path": "top.i",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "data",
+          "signed": false,
+          "type": "logic[10:0]",
+          "width": 11
+        }
+      ]
+    },
+    {
+      "definition": "mid",
+      "kind": "module",
+      "params": {},
+      "path": "top.m",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "q0"
+        },
+        {
+          "direction": "output",
+          "name": "q1"
+        },
+        {
+          "direction": "output",
+          "name": "q2"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q0",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "q1",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "q2",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "N": "11"
+      },
+      "path": "top.m.u0",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "N": "22"
+      },
+      "path": "top.m.u1",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "N": "5"
+      },
+      "path": "top.m.u2",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

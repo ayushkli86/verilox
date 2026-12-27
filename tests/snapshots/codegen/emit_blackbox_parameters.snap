@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output keeps the parameters of black boxes by name and by position, with those a defparam sets"
+input_file: tests/fixtures/codegen/emit_blackbox_parameters.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:37 undefined module 'lut' is treated as a black box
+N-BLACKBOX 10:23 undefined module 'buffer' is treated as a black box
+N-BLACKBOX 11:9 undefined module 'plain' is treated as a black box
+W-DEFPARAM 12:12 defparam of 'u.INIT' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 12:31 defparam of 'p.MODE' is deprecated; override the parameter in the instantiation
+== output ==
+module top (input logic a, output logic y, output logic z, output logic w);
+  localparam int W = 4;
+  lut #(.W(8), .INIT(16'd27030)) u (.a, .y(y));
+  buffer #("FAST", 3) v (a, z);
+  plain #(.MODE(2'b1)) p (.i(a), .o(w));
+endmodule

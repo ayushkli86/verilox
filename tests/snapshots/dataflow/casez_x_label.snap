@@ -4,7 +4,7 @@ description: "an x in a label of a casez only matches an x, so the item is never
 input_file: tests/fixtures/dataflow/casez_x_label.sv
 ---
 == diagnostics ==
-(none)
+W-CASE-NEVER 10:7 case item '2'b1x' is never chosen, as only 'casex' lets its x or z bits match any value
 == output ==
 -- signals --
 top.s
@@ -17,9 +17,9 @@ top.b
   comb input
   read by top.y, top.z
 top.y
-  comb always_comb @6:3 <- top.b
+  comb always_comb @8:3 <- top.b
 top.z
-  comb always_comb @11:3 <- ((top.s ==? 2'b1x) ? top.a : top.b)
+  comb always_comb @13:3 <- ((top.s ==? 2'b1x) ? top.a : top.b)
 -- cones --
 fan-out of top.s: top.z
 fan-out of top.a: top.z

@@ -4,10 +4,11 @@ description: "rtlil extends an output port that is narrower than its net with it
 input_file: tests/fixtures/codegen/rtlil_port_widths.sv
 ---
 == diagnostics ==
-W-PORT-WIDTH 14:24 port 's' of 'u_out' is 4 bits wide but is connected to 8 bits
-W-PORT-WIDTH 14:31 port 'u' of 'u_out' is 4 bits wide but is connected to 8 bits
-W-PORT-WIDTH 15:32 port 'u' of 'u_split' is 4 bits wide but is connected to 6 bits
-W-PORT-WIDTH 16:14 port 'a' of 'u_in' is 8 bits wide but is connected to 4 bits
+W-PORT-WIDTH 15:24 port 's' of 'u_out' is 4 bits wide but is connected to 8 bits
+W-PORT-WIDTH 15:31 port 'u' of 'u_out' is 4 bits wide but is connected to 8 bits
+W-PORT-WIDTH 16:32 port 'u' of 'u_split' is 4 bits wide but is connected to 6 bits
+W-PORT-WIDTH 17:14 port 'a' of 'u_in' is 8 bits wide but is connected to 4 bits
+W-SIGN-LOST 17:17 'b' loses its sign in an unsigned expression
 == output ==
 autoidx 1
 attribute \top 1

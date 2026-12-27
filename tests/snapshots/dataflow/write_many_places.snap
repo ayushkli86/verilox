@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a combinational write that can reach over 64 places leaves an unknown value over all it depends on, W-UNFOLLOWED"
+input_file: tests/fixtures/dataflow/write_many_places.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 10:5 assignment can reach over 64 places in 'y', its value is unknown
+== output ==
+-- signals --
+top.at
+  comb input
+  read by top.y
+top.a
+  comb input
+  read by top.y
+top.d
+  comb input
+  read by top.y
+top.y
+  comb always_comb @8:3 <- unknown(top.a, top.at, top.d)
+-- cones --
+fan-out of top.at: top.y
+fan-out of top.a: top.y
+fan-out of top.d: top.y
+fan-in of top.y: top.at, top.a, top.d

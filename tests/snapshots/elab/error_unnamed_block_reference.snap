@@ -1,0 +1,28 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a signal of an unnamed generate block is not reached by the name the block has in tools; of a named block it is
+input_file: tests/fixtures/elab/error_unnamed_block_reference.sv
+---
+== diagnostics ==
+E-UNDECLARED 20:14 undeclared identifier 'genblk1'
+E-UNDECLARED 21:14 undeclared identifier 'genblk2'
+== output ==
+top (module top)
+  port input i: logic
+  port output a: logic
+  port output b: logic
+  port output c: logic
+  scope genblk1
+  scope genblk2[0]
+  scope genblk2[1]
+  scope named
+  net i: logic width 1
+  var a: logic width 1
+  var b: logic width 1
+  var c: logic width 1
+  var genblk1.t: logic width 1
+  var genblk2[0].t: logic width 1
+  var genblk2[1].t: logic width 1
+  var named.t: logic width 1
+-- specializations --
+top: 1

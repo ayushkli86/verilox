@@ -1,0 +1,73 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an output port that is connected and also read by name has one connection
+input_file: tests/fixtures/codegen/rtlil_output_read_twice.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 2 output 3 \z
+  wire width 2 output 4 \w
+  wire width 2 output 5 \v
+  wire width 2 \u[1].o
+  wire width 2 \m.u.o
+  wire width 2 \m.o
+  wire width 2 $xor$1_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A \m.u.o
+    connect \B \m.o
+    connect \Y $xor$1_Y
+  end
+  cell \leaf \u[1]
+    connect \i \a [3:2]
+    connect \o \y [3:2]
+  end
+  cell \leaf \u[0]
+    connect \i \a [1:0]
+    connect \o \y [1:0]
+  end
+  cell \middle \m
+    connect \i \a [1:0]
+    connect \o \w
+    connect \u.o \m.u.o
+  end
+  connect \z \u[1].o
+  connect \v $xor$1_Y
+  connect \u[1].o \y [3:2]
+  connect \m.o \w
+end
+module \middle
+  wire width 2 input 1 \i
+  wire width 2 output 2 \o
+  wire width 2 output 3 \z
+  wire width 2 output 4 \u.o
+  cell \leaf \u
+    connect \i \i
+    connect \o \o
+  end
+  connect \z \u.o
+  connect \u.o \o
+end
+module \leaf
+  wire width 2 input 1 \i
+  wire width 2 output 2 \o
+  wire width 2 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A \i
+    connect \Y $not$1_Y
+  end
+  connect \o $not$1_Y
+end

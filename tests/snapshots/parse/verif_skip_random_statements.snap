@@ -4,7 +4,7 @@ description: "randcase, with a case in an arm, and randsequence are skipped as s
 input_file: tests/fixtures/parse/verif_skip_random_statements.sv
 ---
 == diagnostics ==
-N-NONSYNTH 8:3 initial block is kept but ignored by analysis
+N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
 W-VERIF-SKIP 9:5 skipped randcase
 W-VERIF-SKIP 16:5 skipped randsequence
 == output ==

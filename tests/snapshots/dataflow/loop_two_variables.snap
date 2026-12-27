@@ -1,0 +1,28 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a for header that declares two variables, one with the name of a signal, reverses a bus; the signal keeps its own driver"
+input_file: tests/fixtures/dataflow/loop_two_variables.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.j, top.n
+top.y
+  [0] comb always_comb @6:3 <- top.a[5]
+  [1] comb always_comb @6:3 <- top.a[4]
+  [2] comb always_comb @6:3 <- top.a[3]
+  [3] comb always_comb @6:3 <- top.a[2]
+  [4] comb always_comb @6:3 <- top.a[1]
+  [5] comb always_comb @6:3 <- top.a[0]
+top.j
+  comb assign @12:10 <- top.a[2:0]
+top.n
+  comb always_comb @8:3 <- ((3'b0 + (3'sb100 & {3{top.a[0]}})) + (3'sb11 & {3{top.a[1]}}))
+-- cones --
+fan-out of top.a: top.y, top.j, top.n
+fan-in of top.y: top.a
+fan-in of top.j: top.a
+fan-in of top.n: top.a

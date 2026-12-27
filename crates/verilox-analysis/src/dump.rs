@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::fmt::Write;
 
-use verilox_elab::ir::Edge;
 use verilox_elab::{Design, Direction, SignalId};
 use verilox_span::Span;
 
-use crate::clock::Clock;
+use crate::clock::{edge_name, Clock};
 use crate::dataflow::{Dataflow, Driver, DriverKind, Origin, Reset};
 use crate::fsm::{fsm_text, state_machines_of};
-use crate::node::{total_width, write_node, write_signal, Node, NodeRef};
+use crate::node::{signal_name, total_width, write_node, write_signal, Node, NodeRef};
 use crate::select::write_select;
 use crate::stored::{net_names, Stored};
-
-fn edge_name(e: Edge) -> &'static str {
-    match e {
-        Edge::Pos => "posedge",
-        Edge::Neg => "negedge",
-        Edge::Both => "edge",
-        Edge::Any => "change of",
-    }
-}
 
 /// How much text to gather before handing it on.
 const CHUNK: usize = 1 << 16;
@@ -32,6 +22,17 @@ struct Dump<'a> {
 }
 
 impl Dump<'_> {
+    /// The bits of a memory port when they are not the word at the address.
+    fn element(&mut self, memory: SignalId, address: &NodeRef, element: &NodeRef) {
+        let name = |s, lsb, width| signal_name(self.design, s, lsb, width);
+        let word = format!("{}[{}]", name(memory, 0, u32::MAX), address.text(&name));
+        let text = element.text(&name);
+        if text != word {
+            self.text(", element ");
+            self.text(&text);
+        }
+    }
+
     fn text(&mut self, s: &str) {
         self.out.push_str(s);
     }
@@ -238,6 +239,7 @@ impl Dump<'_> {
                 }
                 self.text("address ");
                 self.node(&w.address);
+                self.element(m.signal, &w.address, &w.element);
                 self.text(", data ");
                 self.node(&w.data);
                 self.end_line();
@@ -245,6 +247,7 @@ impl Dump<'_> {
             for r in &m.reads {
                 self.text("  read: address ");
                 self.node(&r.address);
+                self.element(m.signal, &r.address, &r.element);
                 self.text(" to ");
                 self.sig(r.target);
                 self.text(if r.synchronous {

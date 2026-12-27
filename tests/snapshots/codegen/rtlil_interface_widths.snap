@@ -1,0 +1,54 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a module used with interfaces of two widths, or through two modports, becomes one rtlil module for each"
+input_file: tests/fixtures/codegen/rtlil_interface_widths.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 16 input 1 \x
+  wire width 16 output 2 \q0
+  wire width 16 output 3 \q1
+  wire width 16 output 4 \q2
+  wire width 16 output 5 \q3
+  wire width 16 \i.d
+  wire width 8 \j.d
+  wire width 8 \k.d
+  cell \widen__b_bus_W_16 \u0
+    connect \q \q0
+    connect \b.d \i.d
+  end
+  cell \widen__b_bus_W_8 \u1
+    connect \q \q1
+    connect \b.d \j.d
+  end
+  cell \widen__b_bus_W_8 \u2
+    connect \q \q2
+    connect \b.d \k.d
+  end
+  cell \widen__b_bus_slave_W_8 \u3
+    connect \q \q3
+    connect \b.d \k.d
+  end
+  connect \i.d \x
+  connect \j.d \x [7:0]
+  connect \k.d \x [15:8]
+end
+module \widen__b_bus_W_16
+  wire width 16 output 2 \q
+  wire width 16 input 3 \b.d
+  connect \q \b.d
+end
+module \widen__b_bus_W_8
+  wire width 16 output 2 \q
+  wire width 8 input 3 \b.d
+  connect \q { \b.d 8'11111111 }
+end
+module \widen__b_bus_slave_W_8
+  wire width 16 output 2 \q
+  wire width 8 input 3 \b.d
+  connect \q { \b.d 8'11111111 }
+end

@@ -1,0 +1,88 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a parameter override is evaluated at the type of the parameter
+input_file: tests/fixtures/elab/param_override_typed.sv
+---
+== diagnostics ==
+W-DEFPARAM 33:12 defparam of 'older.P' is deprecated; override the parameter in the instantiation
+== output ==
+top (module top)
+  scope g[0]
+  scope g[1]
+  scope g[2]
+  scope g[3]
+top.by_default (module leaf)
+  param C = 9'd3
+  param A = [5,6]
+  localparam S = 11
+  var q: logic[0:0] width 1
+top.by_name (module leaf)
+  param C = 9'd8
+  param A = [1,2]
+  localparam S = 3
+  var q: logic[3:0] width 4
+top.by_position (module leaf)
+  param C = 9'd17
+  param A = [9,9]
+  localparam S = 18
+  var q: logic[7:0] width 8
+top.fill (module num)
+  param P = 8'd255
+  param W = 32'd15
+  param D = 15'd0
+  param B = 32'd0
+top.g[0].same (module num)
+  param P = 8'd1
+  param W = 4
+  param D = 4'b0
+  param B = 32'd0
+top.g[1].same (module num)
+  param P = 8'd1
+  param W = 4
+  param D = 4'b0
+  param B = 32'd0
+top.g[2].same (module num)
+  param P = 8'd2
+  param W = 4
+  param D = 4'b0
+  param B = 32'd0
+top.g[3].same (module num)
+  param P = 8'd2
+  param W = 4
+  param D = 4'b0
+  param B = 32'd0
+top.older (module num)
+  param P = 8'd255
+  param W = 4
+  param D = 4'b0
+  param B = 32'd0
+top.packed_array (module num)
+  param P = 8'd255
+  param W = 4
+  param D = 4'b1111
+  param B = 32'd16909060
+top.passed (module mid)
+  param A = [3,4]
+top.passed.u (module leaf)
+  param C = 9'd17
+  param A = [3,4]
+  localparam S = 7
+  var q: logic[7:0] width 8
+top.wide (module num)
+  param P = 8'd16
+  param W = 6
+  param D = 6'b111110
+  param B = 32'd0
+-- specializations --
+top: 1
+leaf C=9'd3 A=[5,6]: 1
+leaf C=9'd8 A=[1,2]: 1
+leaf C=9'd17 A=[9,9]: 1
+num P=8'd255 W=32'd15 D=15'd0 B=32'd0: 1
+num P=8'd1 W=4 D=4'b0 B=32'd0: 2
+num P=8'd2 W=4 D=4'b0 B=32'd0: 2
+num P=8'd255 W=4 D=4'b0 B=32'd0: 1
+num P=8'd255 W=4 D=4'b1111 B=32'd16909060: 1
+mid A=[3,4]: 1
+leaf C=9'd17 A=[3,4]: 1
+num P=8'd16 W=6 D=6'b111110 B=32'd0: 1

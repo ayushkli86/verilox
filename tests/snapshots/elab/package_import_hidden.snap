@@ -1,0 +1,13 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a name that a package only imports does not come with its wildcard import, so another package can offer it"
+input_file: tests/fixtures/elab/package_import_hidden.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam P = 33
+  localparam Q = 12
+-- specializations --
+top: 1

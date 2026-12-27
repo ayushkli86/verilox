@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: assignment patterns with parts that do not fit the type
+input_file: tests/fixtures/elab/error_pattern_parts.sv
+---
+== diagnostics ==
+E-PATTERN-COUNT 12:24 assignment pattern has 3 values for 2 elements
+E-UNDECLARED 13:25 structure has no member 'w'
+E-PATTERN-COUNT 14:10 assignment pattern has 1 value for 2 members
+E-PATTERN-COUNT 15:26 assignment pattern has a value for element 2 outside [0:1]
+E-PATTERN-COUNT 16:10 assignment pattern has 1 value for 2 elements
+E-PATTERN-COUNT 17:10 assignment pattern has 2 values for 3 elements
+E-PATTERN-COUNT 18:28 assignment pattern has 2 values for 4 elements
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var nested: top.s_t width 12
+  var name: top.s_t width 12
+  var missing: top.s_t width 12
+  var ok1: top.s_t width 12
+  var ok2: top.s_t width 12
+  var deep: top.s_t$[0:1] width 12 unpacked [2]
+  var index: logic[3:0]$[0:1] width 4 unpacked [2]
+  var few: logic[3:0]$[0:1] width 4 unpacked [2]
+  var copies: logic[3:0]$[0:2] width 4 unpacked [3]
+  var ok3: logic[3:0]$[0:3] width 4 unpacked [4]
+-- specializations --
+top: 1

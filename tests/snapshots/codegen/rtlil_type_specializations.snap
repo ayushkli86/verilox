@@ -1,0 +1,69 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil has a module for each type that a type parameter gets, also when their names are alike"
+input_file: tests/fixtures/codegen/rtlil_type_specializations.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 8 input 1 \i
+  wire width 8 output 2 \w
+  wire width 8 output 3 \x
+  wire width 8 output 4 \y
+  wire width 8 output 5 \z
+  cell \leaf__T_logic_signed_1_0__3_0__2 \whole
+    connect \i \i
+    connect \y \w
+  end
+  cell \leaf__T_logic_signed_1_0__3_0_ \elements
+    connect \i \i
+    connect \y \x
+  end
+  cell \sub__W_1 \one
+    connect \y \y
+  end
+  cell \sub__W_2 \two
+    connect \y \z
+  end
+end
+module \leaf__T_logic_signed_1_0__3_0_
+  wire width 8 input 1 \i
+  wire width 8 output 2 \y
+  wire width 8 \x
+  connect \x \i
+  connect \y { \x [7] \x [7] \x [7] \x [7] \x [7:4] }
+end
+module \sub__W_1
+  wire width 8 output 1 \y
+  cell \start__T_sub_t \u
+    connect \y \y
+  end
+end
+module \start__T_sub_t
+  wire width 8 output 1 \y
+  wire width 8 \x
+  connect \y \x
+  connect \x 8'00000001
+end
+module \sub__W_2
+  wire width 8 output 1 \y
+  cell \start__T_sub_t_2 \u
+    connect \y \y
+  end
+end
+module \start__T_sub_t_2
+  wire width 8 output 1 \y
+  wire width 8 \x
+  connect \y \x
+  connect \x 8'00000010
+end
+module \leaf__T_logic_signed_1_0__3_0__2
+  wire width 8 input 1 \i
+  wire width 8 output 2 \y
+  wire width 8 signed \x
+  connect \x \i
+  connect \y { 4'0000 \x [7:4] }
+end

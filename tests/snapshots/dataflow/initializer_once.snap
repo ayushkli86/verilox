@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the initializer of a variable that nothing else drives is reported when it reads a signal, as it runs only once; nets, constants and variables that are not read are not"
+input_file: tests/fixtures/dataflow/initializer_once.sv
+---
+== diagnostics ==
+W-INIT-ONCE 9:9 initializer of variable 'top.t' runs only once, it does not follow 'top.a', 'top.b'
+N-UNUSED 11:9 'top.unused' is driven but never read
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.t, top.u, top.unused, top.r
+top.b
+  comb input
+  read by top.t, top.u
+top.x
+  comb assign @14:10 <- top.t
+top.y
+  comb assign @15:10 <- top.u
+top.z
+  comb assign @17:10 <- top.r
+top.t
+  initial initial @9:9 <- (top.a & top.b)
+  read by top.x
+top.u
+  comb assign @10:8 <- (top.a & top.b)
+  read by top.y
+top.unused
+  initial initial @11:9 <- top.a
+top.n
+  initial initial @12:7 <- 3
+  read by top.m
+top.m
+  initial initial @12:14 <- (top.n + 1)
+  read by top.r
+top.r
+  initial initial @13:9 <- top.a
+  register always_ff @16:3 <- (top.m > 2)
+  read by top.z
+-- registers --
+top.r: clock posedge top.clk, next (top.m > 2)
+-- cones --
+fan-out of top.clk: top.r
+fan-out of top.a: top.x, top.y, top.z
+fan-out of top.b: top.x, top.y
+fan-in of top.x: top.t
+fan-in of top.y: top.a, top.b
+fan-in of top.z: top.r

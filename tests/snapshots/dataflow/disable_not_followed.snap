@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a disable of a block in another process is reported
+input_file: tests/fixtures/dataflow/disable_not_followed.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 11:3 disable is not followed, the values ignore it
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x
+top.b
+  comb input
+  read by top.y
+top.x
+  comb always_comb @8:3 <- top.a
+top.y
+  comb always_comb @11:3 <- top.b
+-- cones --
+fan-out of top.a: top.x
+fan-out of top.b: top.y
+fan-in of top.x: top.a
+fan-in of top.y: top.b

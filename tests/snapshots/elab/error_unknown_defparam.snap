@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "defparam of a parameter that does not exist, of a localparam and of an instance that does not exist, and one that leads out of a generate block; one of an array element counts"
+input_file: tests/fixtures/elab/error_unknown_defparam.sv
+---
+== diagnostics ==
+E-PARAM-UNKNOWN 17:12 'leaf' has no parameter 'NONE'
+W-DEFPARAM 17:12 defparam of 'v.NONE' is deprecated; override the parameter in the instantiation
+E-PARAM-LOCAL 18:12 cannot override localparam 'L' of 'leaf'
+W-DEFPARAM 18:12 defparam of 'v.L' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 19:12 defparam of 'u[1].W' is deprecated; override the parameter in the instantiation
+E-PARAM-UNKNOWN 20:12 'top' has no parameter 'u[2].W'
+W-DEFPARAM 20:12 defparam of 'u[2].W' is deprecated; override the parameter in the instantiation
+E-PARAM-UNKNOWN 21:12 'top' has no parameter 'absent.W'
+W-DEFPARAM 21:12 defparam of 'absent.W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 22:12 defparam of 'v.W' is deprecated; override the parameter in the instantiation
+E-PARAM-LOCAL 24:12 cannot override localparam 'K' of 'top'
+W-DEFPARAM 24:12 defparam of 'K' is deprecated; override the parameter in the instantiation
+E-PARAM-UNKNOWN 25:12 'top' has no parameter 'top.NONE'
+W-DEFPARAM 25:12 defparam of 'top.NONE' is deprecated; override the parameter in the instantiation
+E-PARAM-UNKNOWN 27:14 the generate block has no parameter 'v.W'
+W-DEFPARAM 27:14 defparam of 'v.W' is deprecated; override the parameter in the instantiation
+== output ==
+top (module top)
+  localparam K = 1
+  scope g
+top.u[0] (module leaf)
+  param W = 1
+  localparam L = 1
+top.u[1] (module leaf)
+  param W = 3
+  localparam L = 1
+top.v (module leaf)
+  param W = 2
+  localparam L = 1
+-- specializations --
+top: 1
+leaf W=1: 1
+leaf W=3: 1
+leaf W=2: 1

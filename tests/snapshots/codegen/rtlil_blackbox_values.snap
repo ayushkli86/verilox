@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a black-box cell gets the values of defparams, signed and real parameters, and the characters that string escapes stand for"
+input_file: tests/fixtures/codegen/rtlil_blackbox_values.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:74 undefined module 'VENDOR_CELL' is treated as a black box
+W-DEFPARAM 11:12 defparam of 'v.DEPTH' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 11:25 defparam of 'v.NAME' is deprecated; override the parameter in the instantiation
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  cell \VENDOR_CELL \u
+    parameter \NAME "a\"b\n\001"
+    parameter real \RATE "1.5"
+    parameter signed \DEPTH 32'00000000000000000000000000000100
+    parameter \MASK 4'1001
+    connect \i \a
+    connect \o \y
+  end
+  cell \VENDOR_CELL \v
+    parameter signed \DEPTH 32'00000000000000000000000000001000
+    parameter \NAME "v"
+    connect \i \a
+    connect \o \z
+  end
+end

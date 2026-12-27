@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: what an inner loop with a run-time number of rounds does may not happen in every round of the outer loop
+input_file: tests/fixtures/dataflow/loop_inner_runtime_rounds.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.m
+  comb input
+  read by top.n, top.y
+top.n
+  comb always_comb @13:3 <- ((0 < top.m) ? (4'b1 + 1) : 32'd0)
+top.y
+  comb always_comb @13:3 <- ((0 < top.m) ? 4'b0 : 4'b10)
+-- cones --
+fan-out of top.m: top.n, top.y
+fan-in of top.n: top.m
+fan-in of top.y: top.m

@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a module reads a signal and an instance of the generate block that it is instantiated in, by the name of the block and by that of the instance"
+input_file: tests/fixtures/dataflow/block_above.sv
+---
+== diagnostics ==
+N-UNUSED 16:11 'top.g[1].s' is driven but never read
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.g[0].s, top.g[1].s, top.g[0].u.a, top.g[0].p.a, top.g[1].u.a, top.g[1].p.a
+top.y
+  [0] comb connection @18:23 <- top.g[0].u.y
+  [1] comb connection @18:23 <- top.g[1].u.y
+top.g[0].s
+  comb assign @17:12 <- top.a[0]
+  read by top.g[0].u.y, top.g[1].u.y
+top.g[1].s
+  comb assign @17:12 <- top.a[1]
+top.g[0].p.a
+  comb connection @19:13 <- top.a[1]
+  read by top.g[0].p.v
+top.g[0].p.v
+  comb assign @7:10 <- ~top.g[0].p.a
+  read by top.g[0].u.y
+top.g[0].u.a
+  comb connection @18:13 <- top.a[0]
+  read by top.g[0].u.y
+top.g[0].u.y
+  comb assign @11:10 <- (((top.g[0].u.a ^ top.g[0].s) ^ top.g[0].p.v) ^ top.g[1].p.v)
+  read by top.y
+top.g[1].p.a
+  comb connection @19:13 <- top.a[0]
+  read by top.g[1].p.v
+top.g[1].p.v
+  comb assign @7:10 <- ~top.g[1].p.a
+  read by top.g[0].u.y, top.g[1].u.y
+top.g[1].u.a
+  comb connection @18:13 <- top.a[1]
+  read by top.g[1].u.y
+top.g[1].u.y
+  comb assign @11:10 <- (((top.g[1].u.a ^ top.g[0].s) ^ top.g[1].p.v) ^ top.g[1].p.v)
+  read by top.y
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a

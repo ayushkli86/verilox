@@ -1,0 +1,331 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil of a module that reads a signal of the instance above it, or of one beside it, in modules that are used several times"
+input_file: tests/fixtures/codegen/rtlil_signals_above.sv
+---
+== diagnostics ==
+W-DEFPARAM 34:12 defparam of 'm0.v.P' is deprecated; override the parameter in the instantiation
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 output 2 \w
+  wire width 4 output 3 \x
+  wire width 4 output 4 \y
+  wire width 4 output 5 \z
+  wire width 4 \beside.v
+  wire width 4 $add$1_Y
+  cell \mid \m0
+    connect \a \a
+    connect \y \w
+    connect \top.beside.v \beside.v
+  end
+  cell \mid_2 \m1
+    connect \a \a
+    connect \y \x
+    connect \top.beside.v \beside.v
+  end
+  cell \near \n0
+    connect \a \a
+    connect \y \y
+  end
+  cell \near \n1
+    connect \a \a
+    connect \y \z
+  end
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B 4'0010
+    connect \Y $add$1_Y
+  end
+  cell \peer \beside
+    connect \a $add$1_Y
+    connect \v \beside.v
+  end
+end
+module \peer
+  wire width 4 input 1 \a
+  wire width 4 output 2 \v
+  wire width 4 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  connect \v $not$1_Y
+end
+module \mid
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 \s
+  wire width 4 \r
+  wire width 4 input 3 \top.beside.v
+  wire width 4 $add$1_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B 4'0001
+    connect \Y $add$1_Y
+  end
+  cell \leaf__P_1 \u
+    connect \a \a
+    connect \y \r
+    connect \top.m0.s \s
+    connect \top.beside.v \top.beside.v
+  end
+  cell \leaf__P_7 \v
+    connect \a \r
+    connect \y \y
+    connect \top.m0.s \s
+    connect \top.beside.v \top.beside.v
+  end
+  connect \s $add$1_Y
+end
+module \leaf__P_1
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 input 3 \top.m0.s
+  wire width 4 input 4 \top.beside.v
+  wire width 4 $xor$1_Y
+  wire width 4 $xor$2_Y
+  wire width 4 $xor$3_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.m0.s
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$1_Y
+    connect \B \top.beside.v
+    connect \Y $xor$2_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$2_Y
+    connect \B 4'0001
+    connect \Y $xor$3_Y
+  end
+  connect \y $xor$3_Y
+end
+module \leaf__P_7
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 input 3 \top.m0.s
+  wire width 4 input 4 \top.beside.v
+  wire width 4 $xor$1_Y
+  wire width 4 $xor$2_Y
+  wire width 4 $xor$3_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.m0.s
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$1_Y
+    connect \B \top.beside.v
+    connect \Y $xor$2_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$2_Y
+    connect \B 4'0111
+    connect \Y $xor$3_Y
+  end
+  connect \y $xor$3_Y
+end
+module \mid_2
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 \s
+  wire width 4 \r
+  wire width 4 input 3 \top.beside.v
+  wire width 4 $add$1_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B 4'0001
+    connect \Y $add$1_Y
+  end
+  cell \leaf__P_1_2 \u
+    connect \a \a
+    connect \y \r
+    connect \top.m1.s \s
+    connect \top.beside.v \top.beside.v
+  end
+  cell \leaf__P_1_2 \v
+    connect \a \r
+    connect \y \y
+    connect \top.m1.s \s
+    connect \top.beside.v \top.beside.v
+  end
+  connect \s $add$1_Y
+end
+module \leaf__P_1_2
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 input 3 \top.m1.s
+  wire width 4 input 4 \top.beside.v
+  wire width 4 $xor$1_Y
+  wire width 4 $xor$2_Y
+  wire width 4 $xor$3_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.m1.s
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$1_Y
+    connect \B \top.beside.v
+    connect \Y $xor$2_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$2_Y
+    connect \B 4'0001
+    connect \Y $xor$3_Y
+  end
+  connect \y $xor$3_Y
+end
+module \near
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 \beside.v
+  cell \mid_3 \m
+    connect \a \a
+    connect \y \y
+    connect \top.n0.beside.v \beside.v
+  end
+  cell \peer \beside
+    connect \a \a
+    connect \v \beside.v
+  end
+end
+module \mid_3
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 \s
+  wire width 4 \r
+  wire width 4 input 3 \top.n0.beside.v
+  wire width 4 $add$1_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B 4'0001
+    connect \Y $add$1_Y
+  end
+  cell \leaf__P_1_3 \u
+    connect \a \a
+    connect \y \r
+    connect \top.n0.m.s \s
+    connect \top.n0.beside.v \top.n0.beside.v
+  end
+  cell \leaf__P_1_3 \v
+    connect \a \r
+    connect \y \y
+    connect \top.n0.m.s \s
+    connect \top.n0.beside.v \top.n0.beside.v
+  end
+  connect \s $add$1_Y
+end
+module \leaf__P_1_3
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 input 3 \top.n0.m.s
+  wire width 4 input 4 \top.n0.beside.v
+  wire width 4 $xor$1_Y
+  wire width 4 $xor$2_Y
+  wire width 4 $xor$3_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.n0.m.s
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$1_Y
+    connect \B \top.n0.beside.v
+    connect \Y $xor$2_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $xor$2_Y
+    connect \B 4'0001
+    connect \Y $xor$3_Y
+  end
+  connect \y $xor$3_Y
+end

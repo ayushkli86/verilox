@@ -1,0 +1,89 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a register that also loads on the edge of its block's asynchronous reset is reported, whether it is assigned outside the reset or the edge and the test disagree, and then has no asynchronous reset; so is one with two edges that it does not test, and one that needs two edges for its reset, which it keeps; a reset tested in the else branch is the reset"
+input_file: tests/fixtures/dataflow/reset_style.sv
+---
+== diagnostics ==
+W-RESET-STYLE 11:3 negedge 'rst_n' loads 'outside' like the clock
+W-RESET-STYLE 17:3 negedge 'rst' loads 'opposite', which only its other level resets
+W-RESET-STYLE 20:3 each of posedge 'clk', posedge 'rst' loads 'unclear' like a clock
+W-RESET-STYLE 28:3 posedge 'load' loads 'both' like the clock
+W-RESET-STYLE 28:3 posedge 'rst' loads 'both' like the clock
+W-RESET-STYLE 31:3 each of posedge 'clk', negedge 'rst_n' loads 'beside' like a clock
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst_n
+  comb input
+  read by top.q, top.last, top.mixed, top.step, top.done, event control
+top.rst
+  comb input
+  read by top.opposite, top.both, event control
+top.load
+  comb input
+  read by top.loaded, top.both, event control
+top.d
+  comb input
+  read by top.q, top.opposite, top.unclear, top.loaded, top.last, top.both, top.mixed
+top.e
+  comb input
+  read by top.outside, top.loaded, top.mixed, top.beside
+top.q
+  register always_ff @11:3 <- (!top.rst_n ? 1'b0 : top.d)
+top.outside
+  register always_ff @11:3 <- top.e
+top.opposite
+  register always_ff @17:3 <- (top.rst ? 1'b0 : top.d)
+top.unclear
+  register always_ff @20:3 <- top.d
+top.loaded
+  register always_ff @21:3 <- (top.load ? top.e : top.d)
+top.last
+  register always_ff @24:3 <- ((top.rst_n == 1'b0) ? 1'b0 : top.d)
+top.fixed
+  register always_ff @11:3 <- 1'b1
+top.both
+  register always_ff @28:3 <- ((top.rst & top.load) ? 1'b0 : top.d)
+top.mixed
+  register always_ff @31:3 <- ((!top.rst_n || top.e) ? 1'b0 : top.d)
+top.beside
+  register always_ff @31:3 <- top.e
+top.step
+  register always_ff @36:3 <- (top.rst_n ? 1'b1 : 1'b0)
+  read by top.done
+top.done
+  register always_ff @36:3 <- (top.rst_n ? top.step : 1'b0)
+-- registers --
+top.q: clock posedge top.clk, async reset when !top.rst_n to 1'b0, next top.d
+top.outside: clock posedge top.clk, next top.e
+top.fixed: clock posedge top.clk, next 1'b1
+top.opposite: clock posedge top.clk, sync reset when top.rst to 1'b0, next top.d
+top.unclear: next top.d
+top.loaded: clock posedge top.clk, next (top.load ? top.e : top.d)
+top.last: clock posedge top.clk, async reset when (top.rst_n == 1'b0) to 1'b0, next top.d
+top.both: clock posedge top.clk, async reset when (top.rst & top.load) to 1'b0, next top.d
+top.mixed: next ((!top.rst_n || top.e) ? 1'b0 : top.d)
+top.beside: next top.e
+top.step: clock posedge top.clk, async reset when !top.rst_n to 1'b0, next 1'b1
+top.done: clock posedge top.clk, async reset when !top.rst_n to 1'b0, next top.step
+-- cones --
+fan-out of top.clk: top.q, top.outside, top.opposite, top.unclear, top.loaded, top.last, top.fixed, top.both, top.mixed, top.beside, top.step, top.done
+fan-out of top.rst_n: top.q, top.outside, top.last, top.fixed, top.mixed, top.beside, top.step, top.done
+fan-out of top.rst: top.opposite, top.unclear, top.both
+fan-out of top.load: top.loaded, top.both
+fan-out of top.d: top.q, top.opposite, top.unclear, top.loaded, top.last, top.both, top.mixed
+fan-out of top.e: top.outside, top.loaded, top.mixed, top.beside
+fan-in of top.q: top.rst_n, top.d
+fan-in of top.outside: top.e
+fan-in of top.opposite: top.rst, top.d
+fan-in of top.unclear: top.d
+fan-in of top.loaded: top.load, top.d, top.e
+fan-in of top.last: top.rst_n, top.d
+fan-in of top.fixed: (none)
+fan-in of top.both: top.rst, top.load, top.d
+fan-in of top.mixed: top.rst_n, top.d, top.e
+fan-in of top.beside: top.e
+fan-in of top.step: top.rst_n
+fan-in of top.done: top.rst_n, top.step

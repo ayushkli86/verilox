@@ -1,0 +1,113 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an inout port and its net are one: what a pad drives reaches the net and the other pads"
+input_file: tests/fixtures/dataflow/port_inout.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.oe1
+  comb input
+  read by top.a.oe, top.c.oe
+top.oe2
+  comb input
+  read by top.b.oe
+top.d1
+  comb input
+  read by top.a.d, top.c.d
+top.d2
+  comb input
+  read by top.b.d
+top.d
+  comb input
+  read by top.k.d
+top.e
+  comb input
+  read by top.own
+top.q1
+  comb connection @21:37 <- top.a.q
+top.q2
+  comb connection @22:37 <- top.b.q
+top.z
+  comb assign @25:10 <- top.own
+top.io
+  comb input
+  [1] comb connection @26:10 <- top.c.p[0]
+  [0] comb connection @26:10 <- top.c.p[1]
+  read by top.c.p
+top.bus
+  comb connection @21:10 <- top.a.p
+  comb connection @22:10 <- top.b.p
+  read by top.a.p, top.b.p
+top.own
+  [1] comb assign @24:10 <- top.e
+  [0] comb connection @23:11 <- top.k.p[0]
+  read by top.z, top.k.p
+top.a.p
+  comb assign @6:10 <- (top.a.oe ? top.a.d : 2'bzz)
+  comb connection @21:10 <- top.bus
+  read by top.bus, top.a.q
+top.a.oe
+  comb connection @21:19 <- top.oe1
+  read by top.a.p
+top.a.d
+  comb connection @21:29 <- top.d1
+  read by top.a.p
+top.a.q
+  comb assign @7:10 <- top.a.p
+  read by top.q1
+top.b.p
+  comb assign @6:10 <- (top.b.oe ? top.b.d : 2'bzz)
+  comb connection @22:10 <- top.bus
+  read by top.bus, top.b.q
+top.b.oe
+  comb connection @22:19 <- top.oe2
+  read by top.b.p
+top.b.d
+  comb connection @22:29 <- top.d2
+  read by top.b.p
+top.b.q
+  comb assign @7:10 <- top.b.p
+  read by top.q2
+top.c.p
+  comb assign @6:10 <- (top.c.oe ? top.c.d : 2'bzz)
+  comb connection @26:10 <- {top.io[0], top.io[1]}
+  read by top.io, top.c.q
+top.c.oe
+  comb connection @26:30 <- top.oe1
+  read by top.c.p
+top.c.d
+  comb connection @26:40 <- top.d1
+  read by top.c.p
+top.c.q
+  comb assign @7:10 <- top.c.p
+top.k.p
+  [0] comb connection @15:10 <- top.k.l.p[0]
+  [1] comb connection @23:11 <- top.own[1]
+  read by top.own, top.k.l.p
+top.k.d
+  comb connection @23:20 <- top.d
+  read by top.k.l.d
+top.k.l.p
+  [0] comb assign @11:10 <- top.k.l.d
+  [1] comb connection @15:10 <- top.k.p[1]
+  read by top.k.p
+top.k.l.d
+  comb connection @15:14 <- top.k.d
+  read by top.k.l.p
+-- tristate --
+top.a.p <- (top.a.oe ? top.a.d : 2'bzz)
+top.b.p <- (top.b.oe ? top.b.d : 2'bzz)
+top.c.p <- (top.c.oe ? top.c.d : 2'bzz)
+-- cones --
+fan-out of top.oe1: top.q1, top.q2, top.io
+fan-out of top.oe2: top.q1, top.q2
+fan-out of top.d1: top.q1, top.q2, top.io
+fan-out of top.d2: top.q1, top.q2
+fan-out of top.d: top.z
+fan-out of top.e: top.z
+fan-in of top.q1: top.oe1, top.oe2, top.d1, top.d2
+fan-in of top.q2: top.oe1, top.oe2, top.d1, top.d2
+fan-in of top.z: top.d, top.e
+fan-in of top.io: top.oe1, top.d1, top.io

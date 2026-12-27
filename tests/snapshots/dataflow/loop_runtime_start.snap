@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a loop that starts at a signal goes through all values it can have, up or down, and leaves its variable where it ends"
+input_file: tests/fixtures/dataflow/loop_runtime_start.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.first
+  comb input
+  read by top.mask, top.grant, top.last, top.n
+top.req
+  comb input
+  read by top.grant, top.last, top.n
+top.mask
+  [0] comb always_comb @7:3 <- ((top.first <= 2'b0) ? 1'b1 : 1'b0)
+  [1] comb always_comb @7:3 <- ((top.first <= 2'b1) ? 1'b1 : 1'b0)
+  [2] comb always_comb @7:3 <- ((top.first <= 2'b10) ? 1'b1 : 1'b0)
+  [3] comb always_comb @7:3 <- 1'b1
+top.grant
+  [0] comb always_comb @11:3 <- (!(((((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) ? ((0 < top.first) ? (top.req[0] ? 1'b1 : 1'b0) : 1'b0) : ((top.first <= 2'b0) ? (top.req[0] ? 1'b1 : 1'b0) : 1'b0))
+  [1] comb always_comb @11:3 <- (((top.first <= 2'b0) && top.req[0]) ? 1'b0 : (((((top.first <= 2'b1) && top.req[1]) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) ? ((top.first <= 2'b1) ? (top.req[1] ? 1'b1 : 1'b0) : 1'b0) : ((0 < top.first) ? ((((((top.first <= 2'b1) && top.req[1]) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) || top.req[0]) ? 1'b0 : ((1 < top.first) ? (top.req[1] ? 1'b1 : 1'b0) : 1'b0)) : 1'b0)))
+  [2] comb always_comb @11:3 <- (!(((((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) ? ((0 < top.first) ? (!((((((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) || top.req[0]) ? ((1 < top.first) ? (!(((((((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) || ((top.first <= 2'b10) && top.req[2])) || top.req[3]) || top.req[0]) || top.req[1]) ? ((2 < top.first) ? (top.req[2] ? 1'b1 : 1'b0) : 1'b0) : 1'b0) : 1'b0) : 1'b0) : 1'b0) : (!(((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) ? ((top.first <= 2'b10) ? (top.req[2] ? 1'b1 : 1'b0) : 1'b0) : 1'b0))
+  [3] comb always_comb @11:3 <- (!((((top.first <= 2'b0) && top.req[0]) || ((top.first <= 2'b1) && top.req[1])) || ((top.first <= 2'b10) && top.req[2])) ? (top.req[3] ? 1'b1 : 1'b0) : 1'b0)
+top.last
+  comb always_comb @17:3 <- (((top.first >= 2'b11) && !(!top.req[3])) ? $signed({30'd0, top.first}) : (((top.first >= 2'b10) && !(!top.req[2])) ? ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first})) : (((top.first >= 2'b1) && !(!top.req[1])) ? ((top.first >= 2'b10) ? 1 : ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first}))) : ((top.first >= 2'b1) ? 0 : ((top.first >= 2'b10) ? 1 : ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first})))))))
+top.n
+  comb always_comb @17:3 <- (((top.first >= 2'b11) && !(!top.req[3])) ? $signed({30'd0, top.first}) : (((top.first >= 2'b10) && !(!top.req[2])) ? ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first})) : (((top.first >= 2'b1) && !(!top.req[1])) ? ((top.first >= 2'b10) ? 1 : ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first}))) : ((top.first >= 2'b1) ? 0 : ((top.first >= 2'b10) ? 1 : ((top.first >= 2'b11) ? 2 : $signed({30'd0, top.first})))))))
+-- constants --
+top.mask[3] = 1'b1
+-- cones --
+fan-out of top.first: top.mask, top.grant, top.last
+fan-out of top.req: top.grant, top.last
+fan-in of top.mask: top.first
+fan-in of top.grant: top.first, top.req
+fan-in of top.last: top.first, top.req

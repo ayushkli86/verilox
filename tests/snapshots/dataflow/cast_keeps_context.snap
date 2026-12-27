@@ -4,23 +4,25 @@ description: a cast to fewer bits keeps the sign the operands get from the whole
 input_file: tests/fixtures/dataflow/cast_keeps_context.sv
 ---
 == diagnostics ==
-(none)
+W-SIGN-LOST 15:29 's' loses its sign in an unsigned expression
+W-SIGN-LOST 16:31 's' loses its sign in an unsigned expression
+W-SIGN-LOST 17:24 'three' loses its sign in an unsigned expression
 == output ==
 -- signals --
 top.mixed
-  comb always_comb @9:3 <- 4'b1100
+  comb always_comb @11:3 <- 4'b1100
 top.product
-  comb always_comb @9:3 <- 4'b1110
+  comb always_comb @11:3 <- 4'b1110
 top.shifted
-  comb always_comb @9:3 <- 4'b101
+  comb always_comb @11:3 <- 4'b101
 top.all_signed
-  comb always_comb @9:3 <- 4'sb1110
+  comb always_comb @11:3 <- 4'sb1110
 top.u
-  comb always_comb @9:3 <- 8'd5
+  comb always_comb @11:3 <- 8'd5
 top.three
-  comb always_comb @9:3 <- 8'd3
+  comb always_comb @11:3 <- 8'd3
 top.s
-  comb always_comb @9:3 <- 2'b11
+  comb always_comb @11:3 <- 2'b11
 -- constants --
 top.mixed = 4'b1100
 top.product = 4'b1110

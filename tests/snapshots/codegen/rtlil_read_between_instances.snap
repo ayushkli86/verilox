@@ -1,0 +1,70 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signal inside one instance that a later instance reads, by name and in a connection, is connected at both"
+input_file: tests/fixtures/codegen/rtlil_read_between_instances.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire output 2 \x
+  wire output 3 \y
+  wire output 4 \z
+  wire \s.k
+  wire \s.m
+  cell \source \s
+    connect \a \a
+    connect \y \x
+    connect \k \s.k
+    connect \m \s.m
+  end
+  cell \sink \t
+    connect \d \s.k
+    connect \y \y
+  end
+  cell \reader \r
+    connect \y \z
+    connect \top.s.m \s.m
+  end
+end
+module \reader
+  wire output 1 \y
+  wire input 2 \top.s.m
+  connect \y \top.s.m
+end
+module \source
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \k
+  wire output 4 \m
+  wire $not$1_Y
+  wire $xor$2_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \k
+    connect \B \y
+    connect \Y $xor$2_Y
+  end
+  connect \k $not$1_Y
+  connect \m $xor$2_Y
+  connect \y \a
+end
+module \sink
+  wire input 1 \d
+  wire output 2 \y
+  connect \y \d
+end

@@ -1,0 +1,50 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: equal numbers of another width or sign are different values of an untyped parameter
+input_file: tests/fixtures/elab/param_equal_numbers.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output w0: logic[31:0]
+  port output w1: logic[31:0]
+  port output w2: logic[31:0]
+  port output n0: logic
+  port output n1: logic
+  port output n2: logic
+  var w0: logic[31:0] width 32
+  var w1: logic[31:0] width 32
+  var w2: logic[31:0] width 32
+  var n0: logic width 1
+  var n1: logic width 1
+  var n2: logic width 1
+top.u0 (module leaf)
+  param P = 8'd5
+  localparam W = 8
+  localparam NEG = 1'b0
+  port output w: logic[31:0]
+  port output neg: logic
+  var w: logic[31:0] width 32
+  var neg: logic width 1
+top.u1 (module leaf)
+  param P = 5
+  localparam W = 32
+  localparam NEG = 1'b1
+  port output w: logic[31:0]
+  port output neg: logic
+  var w: logic[31:0] width 32
+  var neg: logic width 1
+top.u2 (module leaf)
+  param P = 4'sb101
+  localparam W = 4
+  localparam NEG = 1'b1
+  port output w: logic[31:0]
+  port output neg: logic
+  var w: logic[31:0] width 32
+  var neg: logic width 1
+-- specializations --
+top: 1
+leaf P=8'd5: 1
+leaf P=5: 1
+leaf P=4'sb101: 1

@@ -1,0 +1,27 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a case item that a loop variable covers in some rounds only is not reported, one that is covered in all is"
+input_file: tests/fixtures/dataflow/loop_case_covered.sv
+---
+== diagnostics ==
+W-CASE-COVERED 14:9 an earlier case item covers '2'b11'
+== output ==
+-- signals --
+top.s
+  comb input
+  read by top.y
+top.a
+  comb input
+  read by top.y
+top.b
+  comb input
+  read by top.y
+top.y
+  [0] comb always_comb @8:3 <- ((top.s == 0) ? top.a : ((top.s == 2'b10) ? top.b : ((top.s == 2'b11) ? 1'b1 : ((top.s == 2'b11) ? top.a : 1'b0))))
+  [1] comb always_comb @8:3 <- ((top.s == 1) ? top.a : ((top.s == 2'b10) ? top.b : ((top.s == 2'b11) ? 1'b1 : ((top.s == 2'b11) ? top.a : 1'b0))))
+  [2] comb always_comb @8:3 <- ((top.s == 2) ? top.a : ((top.s == 2'b10) ? top.b : ((top.s == 2'b11) ? 1'b1 : ((top.s == 2'b11) ? top.a : 1'b0))))
+-- cones --
+fan-out of top.s: top.y
+fan-out of top.a: top.y
+fan-out of top.b: top.y
+fan-in of top.y: top.s, top.a, top.b

@@ -1,0 +1,34 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: array concatenations and other array values in parameters
+input_file: tests/fixtures/elab/array_concat_params.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam T = [1,2,3,4]
+  localparam BYTES = [8'd15,8'd255,8'd255]
+  localparam NAMES = ["ab","c"]
+  localparam JOINED = [2,3,7,8,9]
+  localparam NESTED = [[5,6],[1,2]]
+  localparam MEMBER = [5,6]
+  localparam SLICE = [3,4]
+  localparam CHOICE = [3,4]
+  localparam ONE = 5
+  port output s: int
+  port output t: int
+  var s: int width 32 signed
+  var t: int width 32 signed
+top.a (module sub)
+  param A = [1,2]
+  port output s: int
+  var s: int width 32 signed
+top.b (module sub)
+  param A = [3,4]
+  port output s: int
+  var s: int width 32 signed
+-- specializations --
+top: 1
+sub A=[1,2]: 1
+sub A=[3,4]: 1

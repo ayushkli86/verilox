@@ -1,0 +1,197 @@
+{
+  "fixture": "elab/param_equal_numbers",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "n0"
+        },
+        {
+          "direction": "output",
+          "name": "n1"
+        },
+        {
+          "direction": "output",
+          "name": "n2"
+        },
+        {
+          "direction": "output",
+          "name": "w0"
+        },
+        {
+          "direction": "output",
+          "name": "w1"
+        },
+        {
+          "direction": "output",
+          "name": "w2"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "n0",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "n1",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "n2",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "w0",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "w1",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "w2",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "NEG": "1'b0",
+        "P": "8'd5",
+        "W": "8"
+      },
+      "path": "top.u0",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "neg"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "neg",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "NEG": "1'b1",
+        "P": "5",
+        "W": "32"
+      },
+      "path": "top.u1",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "neg"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "neg",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "NEG": "1'b1",
+        "P": "4'sd5",
+        "W": "4"
+      },
+      "path": "top.u2",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "neg"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "neg",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

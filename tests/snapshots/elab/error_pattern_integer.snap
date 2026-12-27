@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an assignment pattern for an integer type has one value for each bit
+input_file: tests/fixtures/elab/error_pattern_integer.sv
+---
+== diagnostics ==
+E-PATTERN-COUNT 8:10 assignment pattern has 2 values for 32 elements
+== output ==
+top (module top)
+  port output y: int
+  port output z: byte
+  var y: int width 32 signed
+  var z: byte width 8 signed
+-- specializations --
+top: 1

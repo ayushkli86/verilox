@@ -1,0 +1,71 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a function or task that a module does not declare is found around its instance and above, another one for each place"
+input_file: tests/fixtures/elab/function_from_module_above.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port output y0: logic[3:0]
+  port output z0: logic[3:0]
+  port output y1: logic[3:0]
+  port output z1: logic[3:0]
+  port output y2: logic[3:0]
+  port output z2: logic[3:0]
+  net a: logic[3:0] width 4
+  var y0: logic[3:0] width 4
+  var z0: logic[3:0] width 4
+  var y1: logic[3:0] width 4
+  var z1: logic[3:0] width 4
+  var y2: logic[3:0] width 4
+  var z2: logic[3:0] width 4
+  var k: logic[3:0] width 4
+top.l (module leaf)
+  localparam W = 2
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+  var w: logic[1:0] width 2
+top.m (module mid)
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  scope g
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+top.m.g.u (module leaf)
+  localparam W = 2
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+  var w: logic[1:0] width 2
+top.s (module side)
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+top.s.u (module leaf)
+  localparam W = 7
+  port input a: logic[3:0]
+  port output y: logic[3:0]
+  port output z: logic[3:0]
+  net a: logic[3:0] width 4
+  var y: logic[3:0] width 4
+  var z: logic[3:0] width 4
+  var w: logic[6:0] width 7
+-- specializations --
+top: 1
+leaf: 3
+mid: 1
+side: 1

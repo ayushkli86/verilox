@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: conditions that end a loop are evaluated at the width of the wider operand
+input_file: tests/fixtures/dataflow/loop_condition_width.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y
+top.b
+  comb input
+  read by top.x, top.y
+top.c
+  comb input
+  read by top.z
+top.x
+  comb always_comb @6:3 <- ((0 < (top.a + top.b)) ? ((1 < (top.a + top.b)) ? ((2 < (top.a + top.b)) ? ((3 < (top.a + top.b)) ? ((4 < (top.a + top.b)) ? ((5 < (top.a + top.b)) ? 4'b101 : 4'b100) : 4'b11) : 4'b10) : 4'b1) : 4'b0) : 4'b0)
+top.y
+  comb always_comb @6:3 <- (((top.a + top.b) == 5) ? 4'b1 : 4'b0)
+top.z
+  comb always_comb @6:3 <- ((top.c < 5'b1111) ? 4'b0 : ((top.c < 5'b10000) ? 4'b1110 : 4'b1111))
+-- cones --
+fan-out of top.a: top.x, top.y
+fan-out of top.b: top.x, top.y
+fan-out of top.c: top.z
+fan-in of top.x: top.a, top.b
+fan-in of top.y: top.a, top.b
+fan-in of top.z: top.c

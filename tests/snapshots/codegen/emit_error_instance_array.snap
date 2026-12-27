@@ -1,0 +1,28 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output reports an instance array of which a defparam changes one element
+input_file: tests/fixtures/codegen/emit_error_instance_array.sv
+---
+== diagnostics ==
+E-EMIT-UNSUPPORTED 14:8 elements of instance array 'v' differ in parameters
+W-DEFPARAM 15:12 defparam of 'v[1].V' is deprecated; override the parameter in the instantiation
+== output ==
+module top (output logic [15:0] same, output logic [15:0] differ);
+  leaf__V_8_d3 u [1:0] (.y(same));
+  leaf__V_8_d9 v [1:0] (.y(differ));
+endmodule
+
+module leaf__V_8_d3 (output logic [7:0] y);
+  localparam logic [7:0] V = 8'd3;
+  assign y = V;
+endmodule
+
+module leaf__V_8_d1 (output logic [7:0] y);
+  localparam logic [7:0] V = 8'd1;
+  assign y = V;
+endmodule
+
+module leaf__V_8_d9 (output logic [7:0] y);
+  localparam logic [7:0] V = 8'd9;
+  assign y = V;
+endmodule

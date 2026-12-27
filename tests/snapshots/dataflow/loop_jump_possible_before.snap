@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a jump inside a loop ends it also when the same jump was possible before the loop
+input_file: tests/fixtures/dataflow/loop_jump_possible_before.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.en
+  comb input
+  read by top.c, top.r
+top.m
+  comb input
+  read by top.c, top.r
+top.c
+  comb always_comb @12:3 <- (!(!top.en) ? (top.m[0] ? 2'b0 : (top.m[1] ? 32'd1 : (2'b1 + 1))) : 2'b0)
+top.r
+  comb always_comb @17:3 <- (!(!top.en) ? (top.m[0] ? 2'b0 : (top.m[1] ? 2'b1 : 2'b10)) : 2'b0)
+-- cones --
+fan-out of top.en: top.c, top.r
+fan-out of top.m: top.c, top.r
+fan-in of top.c: top.en, top.m
+fan-in of top.r: top.en, top.m

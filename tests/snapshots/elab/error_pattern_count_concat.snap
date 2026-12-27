@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an array concatenation with the wrong number of elements
+input_file: tests/fixtures/elab/error_pattern_count_concat.sv
+---
+== diagnostics ==
+E-PATTERN-COUNT 11:26 array concatenation has 3 values for 2 elements
+E-PATTERN-COUNT 12:26 assignment pattern has 3 values for 2 elements
+E-PATTERN-COUNT 14:30 assignment pattern has 2 values for 4 elements
+E-PATTERN-COUNT 16:10 array concatenation has 2 values for 3 elements
+E-PATTERN-COUNT 19:10 array concatenation has 3 values for 2 elements
+== output ==
+top (module top)
+  localparam A = [1,2]
+  localparam B = [1,2]
+  localparam C = 6'b100111
+  localparam D = 4'b10xx
+  port input i: logic[7:0]
+  net i: logic[7:0] width 8
+  var few: logic[7:0]$[0:2] width 8 unpacked [3]
+  var good: logic[7:0]$[0:2] width 8 unpacked [3]
+  var two: logic[7:0]$[0:1] width 8 unpacked [2]
+top.u (module sub)
+  port input p: logic[7:0]$[0:1]
+  net p: logic[7:0]$[0:1] width 8 unpacked [2]
+top.v (module sub)
+  port input p: logic[7:0]$[0:1]
+  net p: logic[7:0]$[0:1] width 8 unpacked [2]
+-- specializations --
+top: 1
+sub: 2

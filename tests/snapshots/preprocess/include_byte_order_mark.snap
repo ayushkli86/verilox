@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a byte order mark at the start of a file is white space
+input_file: tests/fixtures/preprocess/include_byte_order_mark.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module m;
+  localparam int A = 3;
+endmodule
+-- expansions --
+7:22 `MARKED defined preprocess/inc/byte_order_mark.svh:1:9: 3
+-- directives --
+5:1 include preprocess/inc/byte_order_mark.svh; applies from 'module' at 6:1

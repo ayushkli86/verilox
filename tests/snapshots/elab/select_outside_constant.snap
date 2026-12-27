@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a select outside a constant is reported; its bits are x, or 0 when the constant has a 2-state type"
+input_file: tests/fixtures/elab/select_outside_constant.sv
+---
+== diagnostics ==
+W-SELECT-RANGE 11:35 'B[9:6]' is partly outside [7:0]
+W-SELECT-RANGE 12:35 'L[9:6]' is partly outside [7:0]
+W-SELECT-RANGE 13:28 'B[8]' is outside [7:0]
+W-SELECT-RANGE 14:28 'L[8]' is outside [7:0]
+W-SELECT-RANGE 15:36 'T[2]' is outside [0:1]
+== output ==
+top (module top)
+  localparam B = 8'd255
+  localparam L = 8'd255
+  localparam T = [4'b1001,4'b1000]
+  localparam B_PART = 4'b11
+  localparam L_PART = 4'bxx11
+  localparam B_BIT = 1'b0
+  localparam L_BIT = 1'bx
+  localparam ELEMENT = 4'b0
+  localparam INSIDE = 4'b1000
+  localparam N = 2
+  localparam DEAD = 4'b101
+-- specializations --
+top: 1

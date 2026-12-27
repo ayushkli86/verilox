@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "of several defparams of one parameter the last in the source counts, also when another module writes it"
+input_file: tests/fixtures/dataflow/defparam_repeated.sv
+---
+== diagnostics ==
+W-DEFPARAM 13:12 defparam of 'u.V' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 19:12 defparam of 'u.V' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 20:12 defparam of 'u.V' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 21:12 defparam of 'm.u.V' is deprecated; override the parameter in the instantiation
+== output ==
+-- signals --
+top.a
+  comb connection @17:11 <- top.u.y
+top.b
+  comb connection @18:10 <- top.m.y
+top.m.y
+  comb connection @12:11 <- top.m.u.y
+  read by top.b
+top.m.u.y
+  comb assign @8:10 <- 4'b101
+  read by top.m.y
+top.u.y
+  comb assign @8:10 <- 4'b100
+  read by top.a
+-- constants --
+top.m.u.y = 4'b101
+top.u.y = 4'b100
+-- cones --
+fan-in of top.a: (none)
+fan-in of top.b: (none)

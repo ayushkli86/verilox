@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constant functions give inner blocks their own variables and enum constants, and skip the parts of a target outside its variable"
+input_file: tests/fixtures/elab/const_function_locals.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam MISSING = 5
+  localparam LEAVE = 3
+  localparam OWN = 5713
+  localparam BOTH = 33
+  localparam KNOWN = 0
+  localparam OUTSIDE = 4'b1111
+-- specializations --
+top: 1

@@ -1,0 +1,56 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "instances with equal parameters are written as one module only when a defparam, a name above and the interface behind a port do not make them differ"
+input_file: tests/fixtures/codegen/emit_equal_parameters.sv
+---
+== diagnostics ==
+W-DEFPARAM 28:12 defparam of 'm1.u.V' is deprecated; override the parameter in the instantiation
+== output ==
+module top (output logic [7:0] y0, output logic [7:0] y1, output logic [7:0] y2, output logic [7:0] d0, output logic [7:0] d1, output logic [15:0] d2);
+  mid m0 (.y(y0));
+  mid_2 m1 (.y(y1));
+  mid m2 (.y(y2));
+  bus__W_8 b0 ();
+  bus__W_8 b1 ();
+  bus__W_16 b2 ();
+  fill__b_bus_W_8 f0 (.b(b0));
+  fill__b_bus_W_8 f1 (.b(b1));
+  fill__b_bus_W_16 f2 (.b(b2));
+  assign d0 = b0.d, d1 = b1.d, d2 = b2.d;
+endmodule
+
+interface bus__W_8 ();
+  localparam int W = 8;
+  logic [7:0] d;
+endinterface
+
+interface bus__W_16 ();
+  localparam int W = 16;
+  logic [15:0] d;
+endinterface
+
+module fill__b_bus_W_8 (bus__W_8 b);
+  assign b.d = '0;
+endmodule
+
+module fill__b_bus_W_16 (bus__W_16 b);
+  assign b.d = '1;
+endmodule
+
+module mid (output logic [7:0] y);
+  leaf__V_1 u (.y);
+endmodule
+
+module leaf__V_1 (output logic [7:0] y);
+  localparam int V = 1;
+  assign y = V;
+endmodule
+
+module mid_2 (output logic [7:0] y);
+  leaf__V_5 u (.y);
+endmodule
+
+module leaf__V_5 (output logic [7:0] y);
+  localparam int V = 5;
+  assign y = V;
+endmodule

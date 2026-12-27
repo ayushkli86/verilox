@@ -1,0 +1,55 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a bit named in same is a clock, so what it is gated with is an enable even when nothing uses the clock itself"
+input_file: tests/fixtures/dataflow/crossing_same_names_clock.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by top.gated
+top.clk2
+  comb input
+  read by event control
+top.other
+  comb input
+  read by top.also
+top.en
+  comb input
+  read by top.gated, top.also
+top.d
+  comb input
+  read by top.f
+top.f
+  register always_ff @10:3 <- top.d
+  read by top.g
+top.g
+  register always_ff @11:3 <- top.f
+  read by top.h
+top.h
+  register always_ff @12:3 <- top.g
+top.gated
+  comb assign @8:8 <- (top.clk & top.en)
+  read by event control
+top.also
+  comb assign @9:8 <- (top.other & top.en)
+  read by event control
+-- registers --
+top.f: clock posedge top.gated, next top.d
+top.g: clock posedge top.clk2, next top.f
+top.h: clock posedge top.also, next top.g
+-- cones --
+fan-out of top.clk: top.f
+fan-out of top.clk2: top.g
+fan-out of top.other: top.h
+fan-out of top.en: top.f, top.h
+fan-out of top.d: top.f
+fan-in of top.f: top.d
+fan-in of top.g: top.f
+fan-in of top.h: top.g
+-- crossings --
+data (top.clk, top.clk2) -> (top.other), protection none
+  from top.g
+  to top.h

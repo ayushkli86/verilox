@@ -1,0 +1,46 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "undeclared names in an expression that is connected to a port or a gate are implicit nets, but not the base of a select"
+input_file: tests/fixtures/elab/implicit_net_expression.sv
+---
+== diagnostics ==
+N-IMPLICIT-NET 13:26 implicit net 'p' declared
+N-IMPLICIT-NET 13:29 implicit net 'q' declared
+N-IMPLICIT-NET 14:13 implicit net 'r' declared
+N-IMPLICIT-NET 15:18 implicit net 't' declared
+N-IMPLICIT-NET 15:29 implicit net 'e' declared
+E-UNDECLARED 17:13 undeclared identifier 's'
+== output ==
+top (module top)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  net y: logic width 1
+  net p: logic width 1 implicit
+  net q: logic width 1 implicit
+  net r: logic width 1 implicit
+  net t: logic width 1 implicit
+  net e: logic width 1 implicit
+top.u (module sub)
+  port input a: logic[1:0]
+  port output y: logic[1:0]
+  net a: logic[1:0] width 2
+  net y: logic[1:0] width 2
+top.v (module sub)
+  port input a: logic[1:0]
+  port output y: logic[1:0]
+  net a: logic[1:0] width 2
+  net y: logic[1:0] width 2
+top.w (module sub)
+  port input a: logic[1:0]
+  port output y: logic[1:0]
+  net a: logic[1:0] width 2
+  net y: logic[1:0] width 2
+top.x (module sub)
+  port input a: logic[1:0]
+  port output y: logic[1:0]
+  net a: logic[1:0] width 2
+  net y: logic[1:0] width 2
+-- specializations --
+top: 1
+sub: 4

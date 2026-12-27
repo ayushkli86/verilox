@@ -1,0 +1,71 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a module that drives some bits of a modport member, by itself or below, has an output for them and an input for the others"
+input_file: tests/fixtures/codegen/rtlil_modport_partial.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire width 4 output 2 \y
+  wire output 3 \r
+  wire output 4 \parity
+  wire width 4 \b.q
+  wire \b.r
+  wire $not$1_Y
+  wire width 4 $unconnected$2
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \middle \m
+    connect \a \a
+    connect \parity \parity
+    connect \p.q { $unconnected$2 [3] \b.q [2:0] }
+    connect \p.q.in { \b.q [3] 3'xxx }
+    connect \p.r \b.r
+  end
+  connect \b.q [3] $not$1_Y
+  connect \b.r \a
+  connect \y \b.q
+  connect \r \b.r
+end
+module \middle
+  wire input 2 \a
+  wire output 3 \parity
+  wire width 4 output 4 \p.q
+  wire width 4 input 5 \p.q.in
+  wire input 6 \p.r
+  wire width 4 $unconnected$1
+  cell \low \u
+    connect \parity \parity
+    connect \p.q { $unconnected$1 [3:2] \p.q [1:0] }
+    connect \p.q.in { \p.q [3:2] 2'xx }
+    connect \p.r \p.r
+  end
+  connect \p.q [3] \p.q.in [3]
+  connect \p.q [2] \a
+end
+module \low
+  wire output 2 \parity
+  wire width 4 output 3 \p.q
+  wire width 4 input 4 \p.q.in
+  wire input 5 \p.r
+  wire $reduce_xor$1_Y
+  cell $reduce_xor $reduce_xor$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \p.q
+    connect \Y $reduce_xor$1_Y
+  end
+  connect \p.q [3:2] \p.q.in [3:2]
+  connect \p.q [1:0] 2'01
+  connect \parity $reduce_xor$1_Y
+end

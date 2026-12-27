@@ -1,0 +1,67 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signed operand that an unsigned one makes unsigned is reported where it is extended, ordered, divided or shifted right, also with +=; not where the bits stay the same or are cut off, it is never negative, counts a loop or everything is signed"
+input_file: tests/fixtures/elab/sign_lost.sv
+---
+== diagnostics ==
+W-SIGN-LOST 14:16 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 15:17 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 16:22 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 17:18 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 18:18 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 19:17 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 19:29 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 19:32 'a' loses its sign in an unsigned expression
+W-SIGN-LOST 29:14 'a' loses its sign in an unsigned expression
+W-UNFOLLOWED 34:17 'real'(a)' is not followed, its value is unknown
+W-UNFOLLOWED 34:28 'real'(w)' is not followed, its value is unknown
+== output ==
+top (module top)
+  port input a: logic signed[3:0]
+  port input b: logic signed[3:0]
+  port input u: logic[3:0]
+  port input w: logic[7:0]
+  port input ci: logic
+  port input n: logic[31:0]
+  port output sum: logic signed[7:0]
+  port output inc: logic signed[7:0]
+  port output pick: logic signed[7:0]
+  port output half: logic signed[7:0]
+  port output third: logic signed[7:0]
+  port output cmp: logic[2:0]
+  port output all: logic signed[7:0]
+  port output bits: logic signed[7:0]
+  port output carry: logic signed[7:0]
+  port output cast: logic signed[7:0]
+  port output mask: logic signed[7:0]
+  port output low: logic[3:0]
+  port output same: logic[1:0]
+  port output added: logic[7:0]
+  port output ones: logic[7:0]
+  port output top: logic
+  port output less: logic
+  net a: logic signed[3:0] width 4 signed
+  net b: logic signed[3:0] width 4 signed
+  net u: logic[3:0] width 4
+  net w: logic[7:0] width 8
+  net ci: logic width 1
+  net n: logic[31:0] width 32
+  var sum: logic signed[7:0] width 8 signed
+  var inc: logic signed[7:0] width 8 signed
+  var pick: logic signed[7:0] width 8 signed
+  var half: logic signed[7:0] width 8 signed
+  var third: logic signed[7:0] width 8 signed
+  var cmp: logic[2:0] width 3
+  var all: logic signed[7:0] width 8 signed
+  var bits: logic signed[7:0] width 8 signed
+  var carry: logic signed[7:0] width 8 signed
+  var cast: logic signed[7:0] width 8 signed
+  var mask: logic signed[7:0] width 8 signed
+  var low: logic[3:0] width 4
+  var same: logic[1:0] width 2
+  var added: logic[7:0] width 8
+  var ones: logic[7:0] width 8
+  var top: logic width 1
+  var less: logic width 1
+-- specializations --
+top: 1

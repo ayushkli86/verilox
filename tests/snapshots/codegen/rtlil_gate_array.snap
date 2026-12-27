@@ -1,0 +1,258 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: each gate of an array takes its bit of a vector and shares a terminal of one bit
+input_file: tests/fixtures/codegen/rtlil_gate_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 input 2 \b
+  wire input 3 \en
+  wire width 4 output 4 \y
+  wire width 4 output 5 \z
+  wire width 4 output 6 \t
+  wire width 4 output 7 \n
+  wire output 8 \p
+  wire output 9 \q
+  wire $and$1_Y
+  wire $and$2_Y
+  wire $and$3_Y
+  wire $and$4_Y
+  wire $and$5_Y
+  wire $and$6_Y
+  wire $and$7_Y
+  wire $and$8_Y
+  wire $and$9_Y
+  wire $not$10_Y
+  wire $and$11_Y
+  wire $not$12_Y
+  wire $and$13_Y
+  wire $not$14_Y
+  wire $and$15_Y
+  wire $not$16_Y
+  wire $mux$17_Y
+  wire $mux$19_Y
+  wire $mux$21_Y
+  wire $mux$23_Y
+  wire width 4 $not$25_Y
+  wire $or$26_Y
+  wire $or$27_Y
+  cell $and $and$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [3]
+    connect \B \b [3]
+    connect \Y $and$1_Y
+  end
+  cell $and $and$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$1_Y
+    connect \B \en
+    connect \Y $and$2_Y
+  end
+  cell $and $and$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [2]
+    connect \B \b [2]
+    connect \Y $and$3_Y
+  end
+  cell $and $and$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$3_Y
+    connect \B \en
+    connect \Y $and$4_Y
+  end
+  cell $and $and$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [1]
+    connect \B \b [1]
+    connect \Y $and$5_Y
+  end
+  cell $and $and$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$5_Y
+    connect \B \en
+    connect \Y $and$6_Y
+  end
+  cell $and $and$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B \b [0]
+    connect \Y $and$7_Y
+  end
+  cell $and $and$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$7_Y
+    connect \B \en
+    connect \Y $and$8_Y
+  end
+  cell $and $and$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [3]
+    connect \B \en
+    connect \Y $and$9_Y
+  end
+  cell $not $not$10
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$9_Y
+    connect \Y $not$10_Y
+  end
+  cell $and $and$11
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [2]
+    connect \B \en
+    connect \Y $and$11_Y
+  end
+  cell $not $not$12
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$11_Y
+    connect \Y $not$12_Y
+  end
+  cell $and $and$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [1]
+    connect \B \en
+    connect \Y $and$13_Y
+  end
+  cell $not $not$14
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$13_Y
+    connect \Y $not$14_Y
+  end
+  cell $and $and$15
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B \en
+    connect \Y $and$15_Y
+  end
+  cell $not $not$16
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$15_Y
+    connect \Y $not$16_Y
+  end
+  cell $tribuf $tribuf$18
+    parameter \WIDTH 1
+    connect \A \a [3]
+    connect \EN \b [3]
+    connect \Y \t [3]
+  end
+  cell $tribuf $tribuf$20
+    parameter \WIDTH 1
+    connect \A \a [2]
+    connect \EN \b [2]
+    connect \Y \t [2]
+  end
+  cell $tribuf $tribuf$22
+    parameter \WIDTH 1
+    connect \A \a [1]
+    connect \EN \b [1]
+    connect \Y \t [1]
+  end
+  cell $tribuf $tribuf$24
+    parameter \WIDTH 1
+    connect \A \a [0]
+    connect \EN \b [0]
+    connect \Y \t [0]
+  end
+  cell $not $not$25
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$25_Y
+  end
+  cell $or $or$26
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [1]
+    connect \B \en
+    connect \Y $or$26_Y
+  end
+  cell $or $or$27
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B \en
+    connect \Y $or$27_Y
+  end
+  connect \y [3] $and$2_Y
+  connect \y [2] $and$4_Y
+  connect \y [1] $and$6_Y
+  connect \y [0] $and$8_Y
+  connect \z [3] $not$10_Y
+  connect \z [2] $not$12_Y
+  connect \z [1] $not$14_Y
+  connect \z [0] $not$16_Y
+  connect $mux$17_Y \t [3]
+  connect $mux$19_Y \t [2]
+  connect $mux$21_Y \t [1]
+  connect $mux$23_Y \t [0]
+  connect \n $not$25_Y
+  connect \p $or$26_Y
+  connect \q $or$27_Y
+end

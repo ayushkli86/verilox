@@ -106,6 +106,10 @@ impl LogicVec {
             }
             base = words::mul(&base, &base);
             words::mask_top(&mut base, width);
+            // The remaining factors are all 1.
+            if base == one.aval() {
+                break;
+            }
             // The top exponent bit is still ahead, so a zero power makes the product zero.
             if words::is_zero(&base) {
                 result = Vec::new();

@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "== and != with a constant that has x or z bits never have one of the results; ==?, === and inside take or compare such bits"
+input_file: tests/fixtures/elab/comparison_unknown.sv
+---
+== diagnostics ==
+W-CONST-COMPARE 9:19 comparison is never true, as '4'b1x00' has x or z bits
+W-CONST-COMPARE 10:19 comparison is never false, as 'ANY' has x or z bits
+W-CONST-COMPARE 11:25 comparison is never true, as ''z' has x or z bits
+== output ==
+top (module top)
+  localparam ANY = 4'b1zz0
+  port input a: logic[3:0]
+  port input en: logic
+  port output bad: logic[2:0]
+  port output good: logic[3:0]
+  net a: logic[3:0] width 4
+  net en: logic width 1
+  var bad: logic[2:0] width 3
+  var good: logic[3:0] width 4
+-- specializations --
+top: 1

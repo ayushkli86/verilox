@@ -4,8 +4,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use verilox_elab::SignalId;
 
 use crate::cone::{is_state, Front};
-use crate::dataflow::{Dataflow, DriverKind};
+use crate::dataflow::{Dataflow, DriverKind, Register};
 use crate::follow::{bit_of, End, Term};
+use crate::gating::one_bit;
 use crate::node::{Node, NodeRef};
 use crate::select::SignalBits;
 
@@ -13,13 +14,14 @@ use crate::select::SignalBits;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum TestIssueKind {
-    /// The clock passes through logic or a latch.
+    /// The clock passes through logic, a latch or a black box.
     GatedClock,
     /// A register makes the clock.
     DerivedClock,
     /// The clock never changes, or nothing drives it.
     ConstantClock,
-    /// The asynchronous reset depends on registers, latches or memories.
+    /// The asynchronous reset depends on registers, latches or memories, or
+    /// only on black boxes.
     DerivedReset,
     /// The asynchronous reset always holds.
     ActiveReset,
@@ -69,11 +71,6 @@ pub struct ScanChain {
 type Reason = (TestIssueKind, NodeRef);
 /// Most of it, for looking up equal ones.
 type Key = (TestIssueKind, Option<(SignalId, u32)>);
-
-fn one_bit(signal: SignalId, lsb: u32) -> NodeRef {
-    let width = 1;
-    Node::Signal { signal, lsb, width }.into()
-}
 
 impl Dataflow {
     /// Clocks and asynchronous resets that top-level inputs do not control
@@ -139,9 +136,10 @@ impl Dataflow {
             End::Input => return None,
             End::State(_) => TestIssueKind::DerivedClock,
             End::Logic | End::Latch(_) => TestIssueKind::GatedClock,
+            End::Open if self.is_on_unknown_pin(root.signal, root.bit) => TestIssueKind::GatedClock,
             End::Const(_) | End::Open => TestIssueKind::ConstantClock,
         };
-        Some((kind, one_bit(root.signal, root.bit)))
+        Some((kind, one_bit((root.signal, root.bit))))
     }
 
     fn reset_issue(&self, when: &NodeRef) -> Option<Reason> {
@@ -160,19 +158,21 @@ impl Dataflow {
                         return Some((TestIssueKind::ActiveReset, when.clone()));
                     }
                     End::Const(_) | End::Input => return None,
-                    _ => one_bit(root.signal, root.bit),
+                    _ => one_bit((root.signal, root.bit)),
                 }
             }
         };
         let mut front = Front::default();
         self.read_by(when, (0, 1), &mut front);
-        self.ends(&mut front, &BTreeSet::new());
-        let held = front.seen.iter().any(|(s, bits)| {
-            bits.iter().any(|(low, end)| {
-                let mut drivers = self.drivers_in(*s, low, end);
-                drivers.any(|(_, d, ..)| is_state(d) || d.kind == DriverKind::Latch)
-            })
-        });
+        let (ends, cells) = self.ends(&mut front, &BTreeSet::new());
+        let cell = ends.is_empty() && !cells.is_empty();
+        let held = cell
+            || front.seen.iter().any(|(s, bits)| {
+                bits.iter().any(|(low, end)| {
+                    let mut drivers = self.drivers_in(*s, low, end);
+                    drivers.any(|(_, d, ..)| is_state(d) || d.kind == DriverKind::Latch)
+                })
+            });
         held.then_some((TestIssueKind::DerivedReset, source))
     }
 
@@ -184,12 +184,8 @@ impl Dataflow {
     }
 
     fn chain(&self, output: SignalBits) -> ScanChain {
-        let register: HashMap<usize, &NodeRef> = self
-            .registers
-            .iter()
-            .filter(|r| r.enables.is_empty() && r.sync_reset.is_none())
-            .map(|r| (r.driver, &r.next))
-            .collect();
+        let register: HashMap<usize, &Register> =
+            self.registers.iter().map(|r| (r.driver, r)).collect();
         let mut bits = Vec::new();
         let mut seen = HashSet::new();
         let (mut signal, mut bit) = (output.signal, output.lsb);
@@ -199,8 +195,8 @@ impl Dataflow {
             let (driver, next) = match root.end {
                 End::Input => break true,
                 End::State(i) => match register.get(&i) {
-                    Some(next) => (i, *next),
-                    None => break false,
+                    Some(r) if self.controls(r).next().is_none() => (i, &r.next),
+                    _ => break false,
                 },
                 End::Latch(i) => match &*self.drivers[i].value {
                     Node::Mux {

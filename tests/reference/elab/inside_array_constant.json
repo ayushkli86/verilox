@@ -1,0 +1,32 @@
+{
+  "fixture": "elab/inside_array_constant",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "A": "[1,2,3]",
+        "ALSO": "1'b1",
+        "HAS2": "1'b1",
+        "HAS5": "1'b0",
+        "K10": "0",
+        "K3": "1",
+        "K4": "2",
+        "M": "[[4'b1,4'b10],[4'b11,4'b1x00]]",
+        "N": "[-9'sd1,9'sd5]",
+        "PART": "1'b0",
+        "ROW": "1'b0",
+        "SIGN": "1'b1",
+        "WILD": "1'b1"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,0 +1,215 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a function or task that a module does not declare is found around its instance and above, another one for each place"
+input_file: tests/fixtures/codegen/rtlil_function_above.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y0
+  wire width 4 output 3 \z0
+  wire width 4 output 4 \y1
+  wire width 4 output 5 \z1
+  wire width 4 output 6 \y2
+  wire width 4 output 7 \z2
+  wire width 4 \k
+  wire width 4 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \mid \m
+    connect \a \a
+    connect \y \y0
+    connect \z \z0
+    connect \top.k \k
+  end
+  cell \side \s
+    connect \a \a
+    connect \y \y1
+    connect \z \z1
+    connect \top.k \k
+  end
+  cell \leaf \l
+    connect \a \a
+    connect \y \y2
+    connect \z \z2
+    connect \top.k \k
+  end
+  connect \k $not$1_Y
+end
+module \leaf
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 2 \w
+  wire width 4 input 4 \top.k
+  wire width 4 $fn1\x
+  wire width 4 $fn1\mix
+  wire $fn1\$done
+  wire width 4 $xor$2_Y
+  wire width 4 $0$fn1\mix
+  wire width 4 $local\split.x
+  wire width 4 $local\split.o
+  wire width 4 $and$4_Y
+  wire width 4 $0\z
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $fn1\x
+    connect \B \top.k
+    connect \Y $xor$2_Y
+  end
+  cell $and $and$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.k
+    connect \Y $and$4_Y
+  end
+  process $proc$3
+    assign $0$fn1\mix $xor$2_Y
+    sync always
+      update $fn1\mix $0$fn1\mix
+  end
+  process $proc$5
+    assign $0\z $and$4_Y
+    sync always
+      update \z $0\z
+  end
+  connect $fn1\x \a
+  connect \y $fn1\mix
+end
+module \mid
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 4 input 4 \top.k
+  cell \leaf_2 \g.u
+    connect \a \a
+    connect \y \y
+    connect \z \z
+    connect \top.k \top.k
+  end
+end
+module \leaf_2
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 2 \w
+  wire width 4 input 4 \top.k
+  wire width 4 $fn1\x
+  wire width 4 $fn1\mix
+  wire $fn1\$done
+  wire width 4 $add$2_Y
+  wire width 4 $0$fn1\mix
+  wire width 4 $local\split.x
+  wire width 4 $local\split.o
+  wire width 4 $and$4_Y
+  wire width 4 $0\z
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $fn1\x
+    connect \B 4'0001
+    connect \Y $add$2_Y
+  end
+  cell $and $and$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.k
+    connect \Y $and$4_Y
+  end
+  process $proc$3
+    assign $0$fn1\mix $add$2_Y
+    sync always
+      update $fn1\mix $0$fn1\mix
+  end
+  process $proc$5
+    assign $0\z $and$4_Y
+    sync always
+      update \z $0\z
+  end
+  connect $fn1\x \a
+  connect \y $fn1\mix
+end
+module \side
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 4 input 4 \top.k
+  cell \leaf_3 \u
+    connect \a \a
+    connect \y \y
+    connect \z \z
+    connect \top.k \top.k
+  end
+end
+module \leaf_3
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 7 \w
+  wire width 4 input 4 \top.k
+  wire width 4 $fn1\x
+  wire width 4 $fn1\mix
+  wire $fn1\$done
+  wire width 4 $xor$2_Y
+  wire width 4 $0$fn1\mix
+  wire width 4 $local\split.x
+  wire width 4 $local\split.o
+  wire width 4 $and$4_Y
+  wire width 4 $0\z
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $fn1\x
+    connect \B \top.k
+    connect \Y $xor$2_Y
+  end
+  cell $and $and$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \B \top.k
+    connect \Y $and$4_Y
+  end
+  process $proc$3
+    assign $0$fn1\mix $xor$2_Y
+    sync always
+      update $fn1\mix $0$fn1\mix
+  end
+  process $proc$5
+    assign $0\z $and$4_Y
+    sync always
+      update \z $0\z
+  end
+  connect $fn1\x \a
+  connect \y $fn1\mix
+end

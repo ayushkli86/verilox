@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "calls and increments behind '&&', '||' and '?:' change something only when they are evaluated, and those in a condition before the branch runs"
+input_file: tests/fixtures/dataflow/optional_call.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.copy, top.z, top.side, top.either, top.count, top.seen
+top.b
+  comb input
+  read by top.y, top.copy, top.z, top.side, top.either
+top.d
+  comb input
+  read by top.z
+top.n
+  comb input
+  read by top.count, top.seen
+top.y
+  comb always_comb @15:3 <- (top.a && ~top.b)
+top.copy
+  comb always_comb @15:3 <- (top.a ? top.b : 1'b0)
+top.z
+  comb always_comb @19:3 <- (top.a ? (top.a ? ~top.b : 1'bx) : top.d)
+top.side
+  comb always_comb @19:3 <- (top.a ? top.b : 1'b0)
+top.either
+  comb always_comb @23:3 <- (top.a || ~top.b)
+top.count
+  comb always_comb @24:3 <- (top.a ? (top.n + 4'b1) : top.n)
+top.seen
+  comb always_comb @24:3 <- ((top.a && (top.n == 4'b11)) ? (top.a ? (top.n + 4'b1) : top.n) : 4'b0)
+-- cones --
+fan-out of top.a: top.y, top.copy, top.z, top.side, top.either, top.count, top.seen
+fan-out of top.b: top.y, top.copy, top.z, top.side, top.either
+fan-out of top.d: top.z
+fan-out of top.n: top.count, top.seen
+fan-in of top.y: top.a, top.b
+fan-in of top.copy: top.a, top.b
+fan-in of top.z: top.a, top.b, top.d
+fan-in of top.side: top.a, top.b
+fan-in of top.either: top.a, top.b
+fan-in of top.count: top.a, top.n
+fan-in of top.seen: top.a, top.n

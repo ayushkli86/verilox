@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output keeps apart the blocks and labels that a generate loop repeats, also under if and case, with their end labels and disable"
+input_file: tests/fixtures/codegen/emit_block_labels_in_branches.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic clk, input logic rst, input logic [1:0] a, input logic [1:0] b, output logic [1:0] y, output logic [1:0] z);
+  always @(posedge clk) if (rst) begin : \g[0].clr
+    y[0] <= 0;
+  end : \g[0].clr else case (a[0])
+    1'b1: begin : \g[0].run
+      if (b[0]) disable \g[0].run ;
+      y[0] <= b[1 - 0];
+    end
+    default: y[0] <= b[0];
+  endcase
+  always_comb begin
+    z[0] = 0;
+    \g[0].find : for (int k = 0; k < 2; k++) if (a[k]) disable \g[0].find ;
+    else z[0] = b[k];
+  end
+  always @(posedge clk) if (rst) begin : \g[1].clr
+    y[1] <= 0;
+  end : \g[1].clr else case (a[1])
+    1'b1: begin : \g[1].run
+      if (b[1]) disable \g[1].run ;
+      y[1] <= b[1 - 1];
+    end
+    default: y[1] <= b[1];
+  endcase
+  always_comb begin
+    z[1] = 0;
+    \g[1].find : for (int k = 0; k < 2; k++) if (a[k]) disable \g[1].find ;
+    else z[1] = b[k];
+  end
+endmodule

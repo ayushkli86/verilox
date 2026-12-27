@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: white space and comments between the marks of @(*)
+input_file: tests/fixtures/parse/event_star_trivia.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  ModuleDecl
+    Name `top`
+    PortList `(input a, output reg v, w, x, y)`
+      AnsiPort `input a`
+        Name `a`
+      AnsiPort `output reg v`
+        DataType `reg`
+        Name `v`
+      AnsiPort `w`
+        Name `w`
+      AnsiPort `x`
+        Name `x`
+      AnsiPort `y`
+        Name `y`
+    AlwaysConstruct `always @( *) v = a;`
+      TimingStmt `@( *) v = a;`
+        EventControl `@( *)`
+        AssignStmt `v = a;`
+          NameExpr `v`
+          NameExpr `a`
+    AlwaysConstruct `always @(* ) w = a;`
+      TimingStmt `@(* ) w = a;`
+        EventControl `@(* )`
+        AssignStmt `w = a;`
+          NameExpr `w`
+          NameExpr `a`
+    AlwaysConstruct `always @(* ) x = a;`
+      TimingStmt `@(* ) x = a;`
+        EventControl `@(* )`
+        AssignStmt `x = a;`
+          NameExpr `x`
+          NameExpr `a`
+    AlwaysConstruct `always @( *) y = a;`
+      TimingStmt `@( *) y = a;`
+        EventControl `@( *)`
+        AssignStmt `y = a;`
+          NameExpr `y`
+          NameExpr `a`
+    Attribute `(* keep *)`
+      AttrSpec `keep`
+    NetDecl `wire k;`
+      Declarator `k`
+        Name `k`

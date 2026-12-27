@@ -90,3 +90,24 @@ fn parallel_matches_serial_all_stages() {
         }
     }
 }
+
+#[test]
+fn unknown_values_have_a_diagnostic() {
+    let says_why =
+        |c: &String| c.starts_with("E-") || matches!(c.as_str(), "W-UNFOLLOWED" | "W-LOOP-UNROLL");
+    let mut silent = Vec::new();
+    for stage in [Stage::Elab, Stage::Dataflow, Stage::Codegen] {
+        silent.extend(for_each_active(stage, |fx| {
+            if fx.directives.top.is_none() {
+                return Ok(());
+            }
+            let run = dataflow_fixture(fx);
+            let text = run.rendered.replace("$isunknown(", "");
+            match text.contains("unknown(") && !run.codes.iter().any(says_why) {
+                true => Err(format!("{}: unknown value", fx.path.display())),
+                false => Ok(()),
+            }
+        }));
+    }
+    assert!(silent.is_empty(), "\n{}", silent.join("\n"));
+}

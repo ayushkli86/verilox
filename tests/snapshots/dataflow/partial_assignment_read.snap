@@ -1,0 +1,49 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a variable that a path does not assign is read with the value it had before, by blocking assignments after it, in latches and registers"
+input_file: tests/fixtures/dataflow/partial_assignment_read.sv
+---
+== diagnostics ==
+W-LATCH-INFERRED 9:3 latch inferred for 'top.kept'
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.kept, top.inverted, top.count, top.next
+top.b
+  comb input
+  read by top.mixed
+top.d
+  comb input
+  read by top.kept, top.inverted, top.count, top.next, top.mixed
+top.kept
+  latch always_comb @9:3 <- (top.a ? top.d : hold)
+  read by top.inverted
+top.inverted
+  comb always_comb @9:3 <- ~(top.a ? top.d : top.kept)
+top.count
+  register always_ff @13:3 <- (top.a ? (top.count + top.d) : hold)
+  read by top.count, top.next
+top.next
+  register always_ff @13:3 <- ~(top.a ? (top.count + top.d) : top.count)
+top.mixed
+  register always_ff @17:3 <- (top.b ? top.d : 4'b0)
+-- registers --
+top.count: clock posedge top.clk, enable top.a, next (top.count + top.d)
+top.next: clock posedge top.clk, next ~(top.a ? (top.count + top.d) : top.count)
+top.mixed: clock posedge top.clk, next (top.b ? top.d : 4'b0)
+-- latches --
+top.kept: (top.a ? top.d : hold), not intended
+-- cones --
+fan-out of top.clk: top.count, top.next, top.mixed
+fan-out of top.a: top.kept, top.inverted, top.count, top.next
+fan-out of top.b: top.mixed
+fan-out of top.d: top.kept, top.inverted, top.count, top.next, top.mixed
+fan-in of top.kept: top.a, top.d
+fan-in of top.inverted: top.a, top.d
+fan-in of top.count: top.a, top.d, top.count
+fan-in of top.next: top.a, top.d, top.count
+fan-in of top.mixed: top.b, top.d

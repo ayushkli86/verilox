@@ -8,7 +8,33 @@ use verilox::value::LogicVec;
 
 use crate::{path, text, Design};
 
-/// A value as a tree of operators over signals and constants.
+/// A value as a tree; `str()` gives its text.
+///
+/// | `kind` | `operands` | Other attributes |
+/// |---|---|---|
+/// | `constant` | | `value`, `None` when it has x or z |
+/// | `signal` | | `signal`, `path`, `lsb` |
+/// | `element` of the signal `path` | the position | `signal`, `path` |
+/// | `select` | the value, the position | |
+/// | `slice` | the value | `lsb` |
+/// | `operator` | one or two values | `operator` |
+/// | `call` | the arguments | `operator`, the name of the function |
+/// | `concat` | the parts, highest first | |
+/// | `replicate` | the value | `operator`, such as `{4{}}` |
+/// | `conditional` | condition, value if true, value if false | |
+/// | `hold`, the previous value | | |
+/// | `unknown`, not modeled | what it depends on | |
+///
+/// `width` is `None` when the value alone does not say it. An operator
+/// extends operands with fewer bits, with their sign when it is `signed` and
+/// with zeros otherwise. A comparison extends the narrower side. Everywhere
+/// else, missing bits are zeros. An `element` or a `select` is `signed` when
+/// its position is a signed number of the position's width.
+///
+/// A value can use one of its parts many times, such as the value of a loop
+/// that uses the one of the step before. Code that follows the operands
+/// should keep what it found for each `Expr` in a dictionary: equal values
+/// of a design are equal keys.
 #[pyclass(module = "verilox", frozen)]
 pub struct Expr {
     design: Py<Design>,
@@ -113,10 +139,16 @@ impl Expr {
         self.node.width()
     }
 
-    /// Whether an operator works on signed numbers.
+    /// Whether an operator works on signed numbers, or the position of an
+    /// element or select is one.
     #[getter]
     fn signed(&self) -> bool {
-        matches!(*self.node, Node::Op { signed: true, .. })
+        matches!(
+            *self.node,
+            Node::Op { signed: true, .. }
+                | Node::Dynamic { signed: true, .. }
+                | Node::Select { signed: true, .. }
+        )
     }
 
     /// The number a constant without x and z is.

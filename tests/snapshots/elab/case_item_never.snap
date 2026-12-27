@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "case items that no value of the selector matches are reported: labels out of its range, and x or z bits where they are no wildcards; labels with a name out of the range, labels of x only and unused code are not"
+input_file: tests/fixtures/elab/case_item_never.sv
+---
+== diagnostics ==
+W-CASE-NEVER 16:7 case item '10' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 19:24 case item '4'b1?0?' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 19:43 case item 'LOAD' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 20:44 case item '4'b0x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+W-CASE-NEVER 21:38 case item '2' is never chosen, as the selector is from -2 to 1
+W-CASE-NEVER 22:26 case item '-1' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 24:24 case item '4'b1x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+== output ==
+top (module top)
+  param BIG = 1'b0
+  localparam FAR = 4'b1001
+  localparam LOAD = 4'b1zz0
+  port input sel: logic[1:0]
+  port input s: logic signed[1:0]
+  port input v: logic[3:0]
+  port input a: logic
+  port output y: logic[7:0]
+  net sel: logic[1:0] width 2
+  net s: logic signed[1:0] width 2 signed
+  net v: logic[3:0] width 4
+  net a: logic width 1
+  var y: logic[7:0] width 8
+-- specializations --
+top BIG=1'b0: 1

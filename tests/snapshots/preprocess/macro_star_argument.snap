@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a star first or last in an argument list, and attributes in arguments"
+input_file: tests/fixtures/preprocess/macro_star_argument.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top(input [3:0] a, output [3:0] y, z);
+  assign y = ((a) * (4'd3));
+  assign z = ((a) * (4'd3));
+  (* keep *) wire w;
+  always @( *) begin end
+endmodule
+-- expansions --
+8:14 `OP defined 4:9: ( ( a ) * ( 4 'd 3 ) )
+9:14 `APPLY defined 5:9: ( ( a ) * ( 4 'd 3 ) )
+10:3 `ITEM defined 6:9: (* keep *) wire w ;
+11:3 `ITEM defined 6:9: always @ ( * ) begin end

@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a terminal of a gate or a primitive has one bit; an unsized constant that fits is one
+input_file: tests/fixtures/elab/port_width_terminals.sv
+---
+== diagnostics ==
+W-PORT-WIDTH 19:13 a terminal of a gate is connected to 4 bits
+W-PORT-WIDTH 20:14 a terminal of a gate is connected to 4 bits
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port input b: logic[3:0]
+  port output w: logic[3:0]
+  port output x: logic
+  port output y: logic
+  port output z: logic
+  net a: logic[3:0] width 4
+  net b: logic[3:0] width 4
+  net w: logic[3:0] width 4
+  net x: logic width 1
+  net y: logic width 1
+  net z: logic width 1
+-- specializations --
+top: 1

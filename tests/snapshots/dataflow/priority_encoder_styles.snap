@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a loop that breaks or returns at the first set bit reads as the chain of conditions that a descending loop gives
+input_file: tests/fixtures/dataflow/priority_encoder_styles.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst_n
+  comb input
+  read by top.q, event control
+top.v
+  comb input
+  read by top.w, top.x, top.y, top.z, top.q
+top.w
+  comb always_comb @11:3 <- (top.v[0] ? 3'b0 : (top.v[1] ? 3'b1 : (top.v[2] ? 3'b10 : (top.v[3] ? 3'b11 : 3'b100))))
+top.x
+  comb assign @10:10 <- (top.v[0] ? 3'sb0 : (top.v[1] ? 3'sb1 : (top.v[2] ? 3'sb10 : (top.v[3] ? 3'sb11 : 3'b100))))
+top.y
+  comb always_comb @15:3 <- (top.v[0] ? 3'b0 : (top.v[1] ? 3'b1 : (top.v[2] ? 3'b10 : (top.v[3] ? 3'b11 : 3'b100))))
+top.z
+  comb always_comb @19:3 <- (top.v[0] ? 0 : (top.v[1] ? 1 : (top.v[2] ? 2 : (top.v[3] ? 3 : 4))))[2:0]
+top.q
+  register always_ff @24:3 <- (!top.rst_n ? 3'b0 : (top.v[0] ? 3'b100 : (top.v[1] ? 3'b101 : (top.v[2] ? 3'b110 : (top.v[3] ? 3'b111 : hold)))))
+-- registers --
+top.q: clock posedge top.clk, async reset when !top.rst_n to 3'b0, sync reset when top.v[0] to 3'b100, next (top.v[1] ? 3'b101 : (top.v[2] ? 3'b110 : (top.v[3] ? 3'b111 : hold)))
+-- cones --
+fan-out of top.clk: top.q
+fan-out of top.rst_n: top.q
+fan-out of top.v: top.w, top.x, top.y, top.z, top.q
+fan-in of top.w: top.v
+fan-in of top.x: top.v
+fan-in of top.y: top.v
+fan-in of top.z: top.v
+fan-in of top.q: top.rst_n, top.v

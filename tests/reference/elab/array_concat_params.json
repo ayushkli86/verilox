@@ -1,0 +1,100 @@
+{
+  "fixture": "elab/array_concat_params",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BYTES": "[8'd15,8'd255,8'd255]",
+        "CHOICE": "[3,4]",
+        "JOINED": "[2,3,7,8,9]",
+        "MEMBER": "[5,6]",
+        "NAMES": "[\"ab\",\"c\"]",
+        "NESTED": "[[5,6],[1,2]]",
+        "ONE": "5",
+        "SLICE": "[3,4]",
+        "T": "[1,2,3,4]"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "s"
+        },
+        {
+          "direction": "output",
+          "name": "t"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "s",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "A": "[1,2]"
+      },
+      "path": "top.a",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "s"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "s",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "A": "[3,4]"
+      },
+      "path": "top.b",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "s"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "s",
+          "signed": true,
+          "type": "int",
+          "width": 32
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -8,6 +8,9 @@ on:
     - cron: "17 2 * * *" # nightly corpus, proofs and fuzz jobs
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
@@ -103,10 +106,33 @@ jobs:
           exit $status
       - name: SPDX line in every source file
         run: python3 scripts/check_spdx.py
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The wheel names the licenses of the crates in it
+        run: python3 scripts/third_party_licenses.py --check
       - name: Dependency licenses
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses
+      - name: Dependency licenses of the Python package, a workspace of its own
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+          manifest-path: bindings/python/Cargo.toml
+
+  package:
+    # The API documentation and the crates as `cargo publish` packs them. The
+    # command line has the name of the library, so its pages would replace them.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: The API documentation builds without warnings
+        run: cargo doc --workspace --locked --no-deps --exclude verilox-cli --exclude verilox-testkit
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Every crate builds from its package
+        run: cargo package --workspace --locked --exclude verilox-cli --exclude verilox-testkit
 
   msrv:
     # The workspace builds with the rust-version it declares.
@@ -256,6 +282,12 @@ jobs:
         with:
           version: "2026-12-22"
       - run: cargo build --release -p verilox-cli
+      - name: Random designs of the day
+        run: |
+          export VERILOX_SEED=$(($(date +%s) / 86400 * 1000))
+          VERILOX_CASES=10000 VERILOX_YOSYS=yosys \
+            cargo test --release -p verilox-testkit --test values -- --include-ignored
+          cargo test --release -p verilox-testkit --test known --test cones
       - name: SERV
         run: |
           python3 scripts/equiv_hier.py --top serv_rf_top --work "$RUNNER_TEMP/serv" \

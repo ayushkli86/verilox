@@ -37,6 +37,8 @@ SourceFile
     NettypeDecl `nettype real rsum with p::sum;`
       DataType `real`
       Name `rsum`
+      NameExpr `p::sum`
+        ScopedName `p::sum`
     NettypeDecl `nettype p::rnet rnet2;`
       DataType `p::rnet`
         TypeName `p::rnet`

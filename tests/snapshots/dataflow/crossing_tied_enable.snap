@@ -1,0 +1,130 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "flip-flops with an enable that is tied high and stages with a reset from two sources synchronize, one whose reset is from the other domain or that loads two others does not"
+input_file: tests/fixtures/dataflow/crossing_tied_enable.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by top.u_a.c, event control
+top.cb
+  comb input
+  read by top.u_1.c, top.u_2.c, event control
+top.r1
+  comb input
+  read by top.q, top.n, top.k, top.stop
+top.r2
+  comb input
+  read by top.q, top.n
+top.d
+  comb input
+  read by top.u_a.d
+top.o
+  comb connection @13:26 <- top.u_2.q
+top.q
+  register always_ff @15:3 <- ((top.r1 | top.r2) ? 1'b0 : top.n)
+top.t
+  register always_ff @17:3 <- top.k
+top.u
+  register always_ff @18:3 <- top.w
+top.v
+  register always_ff @18:3 <- top.w
+top.a
+  comb connection @11:26 <- top.u_a.q
+  read by top.n, top.k, top.w, top.u_1.d
+top.m
+  comb connection @12:26 <- top.u_1.q
+  read by top.u_2.d
+top.n
+  register always_ff @15:3 <- ((top.r1 | top.r2) ? 1'b0 : top.a)
+  read by top.q
+top.k
+  register always_ff @16:3 <- ((top.r1 | top.stop) ? 1'b0 : top.a)
+  read by top.t
+top.w
+  register always_ff @18:3 <- top.a
+  read by top.u, top.v
+top.stop
+  register always_ff @14:3 <- top.r1
+  read by top.k
+top.u_1.c
+  comb connection @12:13 <- top.cb
+  read by event control
+top.u_1.e
+  comb connection @12:17 <- 1'b1
+  read by top.u_1.q
+top.u_1.d
+  comb connection @12:23 <- top.a
+  read by top.u_1.q
+top.u_1.q
+  register always_ff @7:3 <- (top.u_1.e ? top.u_1.d : hold)
+  read by top.m
+top.u_2.c
+  comb connection @13:13 <- top.cb
+  read by event control
+top.u_2.e
+  comb connection @13:17 <- 1'b1
+  read by top.u_2.q
+top.u_2.d
+  comb connection @13:23 <- top.m
+  read by top.u_2.q
+top.u_2.q
+  register always_ff @7:3 <- (top.u_2.e ? top.u_2.d : hold)
+  read by top.o
+top.u_a.c
+  comb connection @11:13 <- top.ca
+  read by event control
+top.u_a.e
+  comb connection @11:17 <- 1'b1
+  read by top.u_a.q
+top.u_a.d
+  comb connection @11:23 <- top.d
+  read by top.u_a.q
+top.u_a.q
+  register always_ff @7:3 <- (top.u_a.e ? top.u_a.d : hold)
+  read by top.a
+-- registers --
+top.stop: clock posedge top.ca, next top.r1
+top.q: clock posedge top.cb, next ((top.r1 | top.r2) ? 1'b0 : top.n)
+top.n: clock posedge top.cb, next ((top.r1 | top.r2) ? 1'b0 : top.a)
+top.k: clock posedge top.cb, next ((top.r1 | top.stop) ? 1'b0 : top.a)
+top.t: clock posedge top.cb, next top.k
+top.u: clock posedge top.cb, next top.w
+top.v: clock posedge top.cb, next top.w
+top.w: clock posedge top.cb, next top.a
+top.u_1.q as top.m: clock posedge top.u_1.c, enable top.u_1.e, next top.u_1.d
+top.u_2.q as top.o: clock posedge top.u_2.c, enable top.u_2.e, next top.u_2.d
+top.u_a.q as top.a: clock posedge top.u_a.c, enable top.u_a.e, next top.u_a.d
+-- constants --
+top.u_1.e = 1'b1
+top.u_2.e = 1'b1
+top.u_a.e = 1'b1
+-- cones --
+fan-out of top.ca: top.stop, top.u_a.q
+fan-out of top.cb: top.q, top.t, top.u, top.v, top.n, top.k, top.w, top.u_1.q, top.u_2.q
+fan-out of top.r1: top.q, top.n, top.k, top.stop
+fan-out of top.r2: top.q, top.n
+fan-out of top.d: top.u_a.q
+fan-in of top.o: top.u_2.q
+fan-in of top.q: top.r1, top.r2, top.n
+fan-in of top.t: top.k
+fan-in of top.u: top.w
+fan-in of top.v: top.w
+-- crossings --
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.u_a.q
+  to top.n
+data (top.ca) -> (top.cb), protection none
+  from top.stop, top.u_a.q
+  to top.k
+data (top.ca) -> (top.cb), protection none
+  from top.u_a.q
+  to top.w
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.u_a.q
+  to top.u_1.q
+-- scan --
+chain from top.d (input): top.u_a.q, top.u_1.q, top.u_2.q

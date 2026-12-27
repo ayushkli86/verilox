@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "with an unknown condition, the elements in which two constant arrays differ get the default of their type"
+input_file: tests/fixtures/elab/conditional_array_unknown.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam X = 1'bx
+  localparam A = [1,2,3]
+  localparam B = [1,5,3]
+  localparam NAMES = [1,0,3]
+  localparam PATTERNS = [1,0,3]
+-- specializations --
+top: 1

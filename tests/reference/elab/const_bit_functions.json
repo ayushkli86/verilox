@@ -1,0 +1,33 @@
+{
+  "fixture": "elab/const_bit_functions",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ALL": "5",
+        "BIT": "0",
+        "DIMS": "2",
+        "HAS_X": "1'b1",
+        "HOT": "1'b0",
+        "KNOWN": "6",
+        "ONES": "3",
+        "P": "8'd15",
+        "PACKED": "2",
+        "T": "[8'd1,8'd2,8'd3,8'd4]",
+        "UNKNOWN": "2",
+        "UNPACKED": "1",
+        "WORD": "1",
+        "ZEROS": "3"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

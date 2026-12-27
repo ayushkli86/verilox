@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a ?: with a constant condition needs the bits of the branch it takes, and a constant of another instance those of its value"
+input_file: tests/fixtures/elab/width_unused_branch.sv
+---
+== diagnostics ==
+W-WIDTH-TRUNC 15:10 assignment truncates 3-bit value to 1 bits
+W-WIDTH-TRUNC 17:10 assignment truncates 9-bit constant 300 to 8 bits
+== output ==
+top (module top)
+  localparam N = 1
+  port input a: logic[7:0]
+  port input b: logic[2:0]
+  port output c: logic
+  port output d: logic
+  port output e: logic[7:0]
+  port output f: logic[7:0]
+  port output g: logic[7:0]
+  net a: logic[7:0] width 8
+  net b: logic[2:0] width 3
+  var c: logic width 1
+  var d: logic width 1
+  var e: logic[7:0] width 8
+  var f: logic[7:0] width 8
+  var g: logic[7:0] width 8
+top.u (module table3)
+  localparam T = [1,300,3]
+-- specializations --
+top: 1
+table3: 1

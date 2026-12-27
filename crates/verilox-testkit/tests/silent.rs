@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use verilox_analysis::signal_name;
-use verilox_elab::SignalId;
+use verilox_elab::{ParamValue, SignalId};
 use verilox_hir::internal::{library, Input};
 use verilox_span::SourceDb;
 use verilox_syntax::{parse, preprocess, Options, ParseOptions, SyntaxKind, SyntaxNode};
@@ -224,13 +224,22 @@ const FORMS: &[(&str, Outcome)] = &[
     ("tran (q, a);", Says("W-UNFOLLOWED")),
     ("tranif1 (q, a, b);", Says("W-UNFOLLOWED")),
     ("rtran (q, a);", Says("W-UNFOLLOWED")),
-    ("nmos (q, a, b);", Drives("unknown(top.a, top.b)")),
+    ("nmos (q, a, b);", Drives("top.b ? top.a : 1'bz")),
+    ("rpmos (q, a, b);", Drives("top.b ? 1'bz : top.a")),
     (
         "cmos (q, a, b, clk);",
-        Drives("unknown(top.a, top.b, top.clk)"),
+        Drives("(top.b || !top.clk) ? top.a : 1'bz"),
     ),
     ("notif0 (q, a, b);", Drives("~top.a")),
     ("prim p (q, a, b);", Drives("top.a & top.b")),
+    (
+        "wire [2:0] x; and g[2:0] (x, {a, b}, a);",
+        Says("W-PORT-WIDTH"),
+    ),
+    (
+        "wire [2:0] x; prim p[2:0] (x, {a, b}, a);",
+        Says("W-PORT-WIDTH"),
+    ),
     ("odd p (q, a, b);", Says("W-UNFOLLOWED")),
     ("tri1 x; assign q = x;", Drives("top.x")),
     (
@@ -242,7 +251,7 @@ const FORMS: &[(&str, Outcome)] = &[
         Says("W-UNFOLLOWED"),
     ),
     (
-        "wand x; assign x = a; assign x = b; assign q = x;",
+        "wire x; assign x = a; assign x = b; assign q = x;",
         Says("W-MULTI-DRIVER"),
     ),
     ("supply1 x; assign q = x;", Drives("top.x")),
@@ -253,8 +262,108 @@ const FORMS: &[(&str, Outcome)] = &[
     ("always_comb if (a) q = b;", Says("W-LATCH-INFERRED")),
 ];
 
+enum Constant {
+    Is(i64),
+    /// This diagnostic is given.
+    Reports(&'static str),
+}
+
+/// Kinds of expressions as the value of a `localparam int`.
+const CONSTANTS: &[(SyntaxKind, &str, Constant)] = &[
+    (LiteralExpr, "5", Constant::Is(5)),
+    (LiteralExpr, "10ns", Constant::Reports("W-CONST-UNKNOWN")),
+    (NameExpr, "pk::K", Constant::Is(1)),
+    (NameExpr, "a", Constant::Reports("E-NOT-CONST")),
+    (NameExpr, "nowhere", Constant::Reports("E-UNDECLARED")),
+    (NameExpr, "pk::nowhere", Constant::Reports("E-UNDECLARED")),
+    (NameExpr, "nowhere::K", Constant::Reports("E-UNDECLARED")),
+    (MemberExpr, "pk::S.lo", Constant::Is(3)),
+    (MemberExpr, "c.P", Constant::Reports("W-CONST-UNKNOWN")),
+    (SelectExpr, "pk::T[1]", Constant::Is(8)),
+    (SelectExpr, "pk::K[0:0]", Constant::Is(1)),
+    (SelectExpr, "a[0]", Constant::Reports("E-NOT-CONST")),
+    (CallExpr, "pk::twice(4)", Constant::Is(8)),
+    (
+        CallExpr,
+        "pk::noise(4)",
+        Constant::Reports("W-CONST-UNKNOWN"),
+    ),
+    (CallExpr, "nowhere(4)", Constant::Reports("E-UNDECLARED")),
+    (CallExpr, "pk::T.sum()", Constant::Is(15)),
+    (
+        CallExpr,
+        "pk::T.size()",
+        Constant::Reports("W-CONST-UNKNOWN"),
+    ),
+    (CallExpr, "pk::NAME.len()", Constant::Is(4)),
+    (SystemCallExpr, "$clog2(9)", Constant::Is(4)),
+    (SystemCallExpr, "$ceil(7 / 2.0)", Constant::Is(4)),
+    (
+        SystemCallExpr,
+        "$urandom",
+        Constant::Reports("W-CONST-UNKNOWN"),
+    ),
+    (SystemCallExpr, "$bits(a)", Constant::Is(1)),
+    (
+        SystemCallExpr,
+        "$bits(nowhere)",
+        Constant::Reports("E-UNDECLARED"),
+    ),
+    (ParenExpr, "(5)", Constant::Is(5)),
+    (MinTypMaxExpr, "(1:2:3)", Constant::Is(2)),
+    (UnaryExpr, "-5", Constant::Is(-5)),
+    (UnaryExpr, "!0.5", Constant::Is(0)),
+    (BinaryExpr, "2 + 3", Constant::Is(5)),
+    (BinaryExpr, "0.5 < 2", Constant::Is(1)),
+    (BinaryExpr, "5.5 % 2", Constant::Reports("W-CONST-UNKNOWN")),
+    (ConditionalExpr, "1 ? 2 : 3", Constant::Is(2)),
+    (ConditionalExpr, "1 ? 2 : a", Constant::Is(2)),
+    (InsideExpr, "2 inside {pk::T, [1:3]}", Constant::Is(1)),
+    (RangeExpr, "2.5 inside {[1:3]}", Constant::Is(1)),
+    (ConcatExpr, "{2'd1, 2'd2}", Constant::Is(6)),
+    (ReplicationExpr, "{2{2'd1}}", Constant::Is(5)),
+    (
+        ReplicationExpr,
+        "{a{1'b1}}",
+        Constant::Reports("E-NOT-CONST"),
+    ),
+    (
+        ReplicationExpr,
+        "{0{1'b1}}",
+        Constant::Reports("E-REPLICATION-COUNT"),
+    ),
+    (
+        StreamingExpr,
+        "{<<8{32'h01020304}}",
+        Constant::Is(0x0403_0201),
+    ),
+    (
+        StreamingExpr,
+        "{<<a{32'd1}}",
+        Constant::Reports("E-NOT-CONST"),
+    ),
+    (CastExpr, "4'(18)", Constant::Is(2)),
+    (CastExpr, "real'(5) / 2", Constant::Is(3)),
+    (CastExpr, "a'(18)", Constant::Reports("E-NOT-CONST")),
+    (TypeRefExpr, "type(pk::K) == type(bit)", Constant::Is(1)),
+    (
+        TaggedExpr,
+        "tagged Yes 1",
+        Constant::Reports("W-CONST-UNKNOWN"),
+    ),
+    (IncDecExpr, "a++", Constant::Reports("E-NOT-CONST")),
+    (AssignExpr, "(a = 1)", Constant::Reports("E-NOT-CONST")),
+    (NewExpr, "new", Constant::Reports("W-CONST-UNKNOWN")),
+];
+
 const AROUND: &str = "
-package pk; localparam bit K = 1; export *::*; endpackage
+package pk; localparam bit K = 1; export *::*;
+  localparam struct packed {logic hi; logic [2:0] lo;} S = 3;
+  localparam int T [2] = '{7, 8};
+  localparam string NAME = \"name\";
+  function int twice(int x); return 2 * x; endfunction
+  function int noise(int x); return x + $random; endfunction
+endpackage
 interface ifc; logic s; modport m (input s); endinterface
 module child #(parameter P = 1) (output logic o, input logic i); assign o = i; endmodule
 primitive prim (y, a, b); output y; input a, b;
@@ -270,6 +379,8 @@ struct Result {
     tree: SyntaxNode,
     drivers: Vec<String>,
     codes: Vec<String>,
+    /// The value of the parameter `X`.
+    x: Option<i64>,
 }
 
 fn run(body: &str) -> Result {
@@ -305,10 +416,16 @@ fn run(body: &str) -> Result {
         .flatten()
         .map(|d| d.code.as_str().to_string())
         .collect();
+    let x = design[top].params.iter().find(|p| p.name == "X");
+    let x = x.and_then(|p| match &p.value {
+        ParamValue::Value(v, _) => v.as_i64(),
+        _ => None,
+    });
     Result {
         tree: tree.syntax(),
         drivers,
         codes,
+        x,
     }
 }
 
@@ -337,6 +454,33 @@ fn every_kind_has_an_effect_or_a_diagnostic() {
         failures.extend(wrong(body, outcome, &run(body)));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn every_constant_has_a_value_or_a_diagnostic() {
+    let mut failures = Vec::new();
+    for (kind, text, outcome) in CONSTANTS {
+        let r = run(&format!(
+            "localparam int X = {text}; child c (.o(q), .i(a));"
+        ));
+        let value = r.tree.descendants().find(|n| {
+            n.kind() == ParamAssign && n.children().any(|c| c.kind() == *kind || is_in(&c, *kind))
+        });
+        assert!(value.is_some(), "no {kind:?} in: {text}");
+        let codes: Vec<&String> = r.codes.iter().filter(|c| !c.starts_with("N-")).collect();
+        let ok = match outcome {
+            Constant::Is(v) => r.x == Some(*v) && codes.is_empty(),
+            Constant::Reports(code) => codes == [code],
+        };
+        if !ok {
+            failures.push(format!("{text}: {:?}, codes {codes:?}", r.x));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn is_in(n: &SyntaxNode, kind: SyntaxKind) -> bool {
+    n.descendants().any(|d| d.kind() == kind)
 }
 
 fn holds_items(k: SyntaxKind) -> bool {

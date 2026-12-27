@@ -1,0 +1,162 @@
+{
+  "fixture": "elab/generate_case_string",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "buffer",
+      "kind": "module",
+      "params": {
+        "KIND": "24'd5456978",
+        "MODE": "\"slow\"",
+        "T": "type byte",
+        "WORD": "32'd5456978"
+      },
+      "path": "top.a",
+      "ports": [],
+      "scopes": [
+        "octet",
+        "sdr",
+        "slow",
+        "word_sdr"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "octet.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "sdr.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "slow.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "word_sdr.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "buffer",
+      "kind": "module",
+      "params": {
+        "KIND": "24'd4473938",
+        "MODE": "\"fast\"",
+        "T": "type int",
+        "WORD": "32'd4473938"
+      },
+      "path": "top.b",
+      "ports": [],
+      "scopes": [
+        "ddr",
+        "fast",
+        "word",
+        "word_other"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "ddr.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "fast.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "word.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "word_other.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "buffer",
+      "kind": "module",
+      "params": {
+        "KIND": "24'd5325906",
+        "MODE": "\"off\"",
+        "T": "type real",
+        "WORD": "32'd5325906"
+      },
+      "path": "top.c",
+      "ports": [],
+      "scopes": [
+        "none",
+        "other",
+        "unknown",
+        "word_other"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "none.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "other.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "unknown.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "word_other.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

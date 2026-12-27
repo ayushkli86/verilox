@@ -1,6 +1,5 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-assertion_line: 566
 description: "references up and across the hierarchy become ports named by the signal's path"
 input_file: tests/fixtures/codegen/rtlil_upward_reference.sv
 ---
@@ -66,7 +65,7 @@ end
 module \holder
   wire width 4 input 1 \a
   wire width 4 output 2 \v
-  wire output 3 \d
+  wire input 3 \d
   wire width 4 $add$1_Y
   cell $add $add$1
     parameter \A_SIGNED 0

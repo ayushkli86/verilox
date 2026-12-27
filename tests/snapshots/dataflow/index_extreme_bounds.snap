@@ -1,0 +1,32 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "bounds and indices at the ends of 64-bit numbers select nothing, or an unknown element that keeps what it depends on"
+input_file: tests/fixtures/dataflow/index_extreme_bounds.sv
+---
+== diagnostics ==
+N-UNUSED 9:15 'top.m' is driven but never read
+W-UNFOLLOWED 12:14 'm[a]' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y
+top.b
+  comb input
+  read by top.m
+top.x
+  comb assign @11:10 <- 16'd1286[top.a[0] * -8 + 8 +: 8]
+top.y
+  comb assign @12:10 <- unknown(top.a)
+top.z
+  comb assign @13:10 <- 8'dx
+top.m
+  comb assign @10:10 <- {4{top.b}}
+-- constants --
+top.z = 8'dx
+-- cones --
+fan-out of top.a: top.x, top.y
+fan-out of top.b: (none)
+fan-in of top.x: top.a
+fan-in of top.y: top.a
+fan-in of top.z: (none)

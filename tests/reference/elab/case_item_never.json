@@ -1,0 +1,79 @@
+{
+  "fixture": "elab/case_item_never",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BIG": "1'b0",
+        "FAR": "4'b1001",
+        "LOAD": "4'b1zz0"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "s"
+        },
+        {
+          "direction": "input",
+          "name": "sel"
+        },
+        {
+          "direction": "input",
+          "name": "v"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "net",
+          "name": "s",
+          "signed": true,
+          "type": "logic signed[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "net",
+          "name": "sel",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "net",
+          "name": "v",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

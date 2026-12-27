@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output keeps typedefs of the types of a bound interface
+input_file: tests/fixtures/codegen/emit_interface_types.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (output logic busy, output logic [3:0] data, output logic [17:0] y);
+  chan__W_4 c ();
+  chan__W_9 w [2] ();
+  user u (.c(c), .busy(busy), .data(data));
+  pair v (.p(w), .y(y));
+endmodule
+
+interface chan__W_4 ();
+  localparam int W = 4;
+  typedef struct packed { logic valid; logic [W - 1:0] data; } req_t;
+  typedef enum logic [1:0] {IDLE, BUSY} state_t;
+  req_t req;
+  state_t state;
+  modport sink (input req, state);
+endinterface
+
+module user (chan__W_4.sink c, output logic busy, output logic [3:0] data);
+  typedef c.req_t req_t;
+  typedef c.state_t state_t;
+  req_t req;
+  state_t state;
+  assign req = c.req, state = c.state;
+  assign busy = req.valid && state == c.BUSY, data = req.data;
+endmodule
+
+module pair (chan__W_9 p [0:1], output logic [17:0] y);
+  typedef p[0].req_t \g[0].req_t ;
+  typedef p[1].req_t \g[1].req_t ;
+  \g[0].req_t \g[0].req ;
+  \g[1].req_t \g[1].req ;
+  assign \g[0].req = p[0].req;
+  assign y[0 * 9+:9] = \g[0].req .data;
+  assign \g[1].req = p[1].req;
+  assign y[1 * 9+:9] = \g[1].req .data;
+endmodule
+
+interface chan__W_9 ();
+  localparam int W = 9;
+  typedef struct packed { logic valid; logic [W - 1:0] data; } req_t;
+  typedef enum logic [1:0] {IDLE, BUSY} state_t;
+  req_t req;
+  state_t state;
+  modport sink (input req, state);
+endinterface

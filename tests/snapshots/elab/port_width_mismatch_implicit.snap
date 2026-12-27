@@ -1,0 +1,51 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: ports connected by name alone or by .* to signals of another width; an instance array takes a signal as wide as all its ports or one element each
+input_file: tests/fixtures/elab/port_width_mismatch_implicit.sv
+---
+== diagnostics ==
+W-PORT-WIDTH 13:11 port 'a' of 'u' is 8 bits wide but is connected to 4 bits
+W-PORT-WIDTH 14:8 port 'en' of 'v' is 1 bits wide but is connected to 2 bits
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port input en: logic[1:0]
+  port output y: logic[7:0]
+  port output z: logic[15:0]
+  port output q: logic[7:0]$[0:1]
+  net a: logic[3:0] width 4
+  net en: logic[1:0] width 2
+  var y: logic[7:0] width 8
+  var z: logic[15:0] width 16
+  var q: logic[7:0]$[0:1] width 8 unpacked [2]
+top.u (module leaf)
+  port input a: logic[7:0]
+  port input en: logic
+  port output y: logic[7:0]
+  net a: logic[7:0] width 8
+  net en: logic width 1
+  var y: logic[7:0] width 8
+top.v (module leaf)
+  port input a: logic[7:0]
+  port input en: logic
+  port output y: logic[7:0]
+  net a: logic[7:0] width 8
+  net en: logic width 1
+  var y: logic[7:0] width 8
+top.w[0] (module leaf)
+  port input a: logic[7:0]
+  port input en: logic
+  port output y: logic[7:0]
+  net a: logic[7:0] width 8
+  net en: logic width 1
+  var y: logic[7:0] width 8
+top.w[1] (module leaf)
+  port input a: logic[7:0]
+  port input en: logic
+  port output y: logic[7:0]
+  net a: logic[7:0] width 8
+  net en: logic width 1
+  var y: logic[7:0] width 8
+-- specializations --
+top: 1
+leaf: 4

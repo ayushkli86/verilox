@@ -1,0 +1,56 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a constant function is known in the parameter and port lists of its module and before its declaration in a module or package
+input_file: tests/fixtures/elab/function_before_declaration.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic[4:0]
+  port output q: logic[4:0]
+  port output r: logic[4:0]
+  port output s: logic[3:0]
+  port output t: logic[3:0]
+  port output y: logic
+  port output k: logic[6:0]
+  net a: logic[4:0] width 5
+  var q: logic[4:0] width 5
+  var r: logic[4:0] width 5
+  var s: logic[3:0] width 4
+  var t: logic[3:0] width 4
+  var y: logic width 1
+  var k: logic[6:0] width 7
+top.c0 (module counter)
+  param N = 20
+  param W = 5
+  localparam TWICE = 10
+  port output q: logic[4:0]
+  port output r: logic[4:0]
+  scope g
+  var q: logic[4:0] width 5
+  var r: logic[4:0] width 5
+  var t: logic[9:0] width 10
+  var g.s: logic[5:0] width 6
+top.c1 (module counter)
+  param N = 9
+  param W = 4
+  localparam TWICE = 8
+  port output q: logic[3:0]
+  port output r: logic[3:0]
+  scope g
+  var q: logic[3:0] width 4
+  var r: logic[3:0] width 4
+  var t: logic[7:0] width 8
+  var g.s: logic[5:0] width 6
+top.o (module old)
+  param DEPTH = 20
+  port input a: logic[4:0]
+  port output y: logic
+  net a: logic[4:0] width 5
+  net y: logic width 1
+-- specializations --
+top: 1
+counter N=20 W=5: 1
+counter N=9 W=4: 1
+old DEPTH=20: 1

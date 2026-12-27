@@ -1,0 +1,62 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a black box without inputs that change makes a clock of its own; one whose outputs are not known can drive what is connected to it, and uses the first stage of a synchronizer"
+input_file: tests/fixtures/dataflow/crossing_black_box.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:10 undefined module 'rc_osc' is treated as a black box
+N-BLACKBOX 15:7 undefined module 'pad' is treated as a black box
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.d
+  comb input
+  read by top.a
+top.good
+  register always_ff @12:3 <- top.n
+top.o
+  register always_ff @11:3 <- top.m
+top.p
+  comb cell top.u_pad.dout @15:23 <- pad(top.m)
+top.q
+  register always_ff @14:3 <- top.a
+top.a
+  register always_ff @10:3 <- top.d
+  read by top.q, top.m, top.n
+top.m
+  register always_ff @11:3 <- top.a
+  read by top.o, top.p
+top.n
+  register always_ff @12:3 <- top.a
+  read by top.good
+top.cb
+  comb cell top.u_osc.Y @9:28 <- rc_osc(1'b1)
+  read by event control
+top.cc
+  read by event control
+-- registers --
+top.a: clock posedge top.ca, next top.d
+top.o: clock posedge top.cb, next top.m
+top.m: clock posedge top.cb, next top.a
+top.good: clock posedge top.cb, next top.n
+top.n: clock posedge top.cb, next top.a
+top.q: clock posedge top.cc, next top.a
+-- cones --
+fan-out of top.ca: top.a
+fan-out of top.d: top.a
+fan-in of top.good: top.n
+fan-in of top.o: top.m
+fan-in of top.p: top.m via top.u_pad
+fan-in of top.q: top.a
+-- crossings --
+data (top.ca) -> (top.cb), protection none
+  from top.a
+  to top.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.a
+  to top.n
+data (top.ca) -> (top.cc), protection none
+  from top.a
+  to top.q

@@ -6,6 +6,8 @@ license = "Apache-2.0"
 repository = "https://github.com/ranaumarnadeem/verilox"
 description = "Python bindings for verilox"
 publish = false
+# The tests read files from all over the repository.
+exclude = ["tests"]
 
 [lib]
 name = "verilox_py"
@@ -17,3 +19,9 @@ verilox = { path = "../../crates/verilox" }
 
 [workspace]
 members = ["."]
+
+# The profiles of the repository's workspace do not reach this one.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

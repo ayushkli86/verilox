@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a name that starts with an instance is that of the closest scope which declares one, also when it comes after the module that reads it and one with that name further out comes before"
+input_file: tests/fixtures/dataflow/nearest_instance_above.sv
+---
+== diagnostics ==
+N-UNUSED 6:15 'top.beside.v' is driven but never read
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.beside.a, top.m.a
+top.x
+  comb connection @22:24 <- top.m.x
+top.y
+  comb connection @22:17 <- top.m.y
+top.beside.a
+  comb connection @21:21 <- top.a
+  read by top.beside.v
+top.beside.v
+  comb assign @7:10 <- (top.beside.a - 3)
+top.m.a
+  comb connection @22:10 <- top.a
+  read by top.m.u.a, top.m.beside.a
+top.m.x
+  comb connection @15:18 <- top.m.u.y
+  read by top.x
+top.m.y
+  comb connection @16:25 <- top.m.v.y
+  read by top.y
+top.m.beside.a
+  comb connection @17:21 <- top.m.a
+  read by top.m.beside.v
+top.m.beside.v
+  comb assign @7:10 <- (top.m.beside.a - 2)
+  read by top.m.u.y, top.m.v.a, top.m.v.y
+top.m.u.a
+  comb connection @15:11 <- top.m.a
+  read by top.m.u.y
+top.m.u.y
+  comb assign @11:10 <- (top.m.u.a ^ top.m.beside.v)
+  read by top.m.x
+top.m.v.a
+  comb connection @16:11 <- top.m.beside.v
+  read by top.m.v.y
+top.m.v.y
+  comb assign @11:10 <- (top.m.v.a ^ top.m.beside.v)
+  read by top.m.y
+-- cones --
+fan-out of top.a: top.x, top.y
+fan-in of top.x: top.a
+fan-in of top.y: top.a

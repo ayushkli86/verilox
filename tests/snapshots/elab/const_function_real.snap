@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constant functions keep real results, variables and array elements; a compound assignment with a real is rounded after it; casts to real; x bits count as zero"
+input_file: tests/fixtures/elab/const_function_real.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam A = 25
+  localparam SCALE = 82
+  localparam S = 10
+  localparam R = 1.5
+  localparam X = 9
+-- specializations --
+top: 1

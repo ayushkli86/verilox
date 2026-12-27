@@ -1,11 +1,10 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-assertion_line: 566
 description: a memory file that cannot be read leaves the contents unknown with a warning
 input_file: tests/fixtures/elab/readmem_missing_file.sv
 ---
 == diagnostics ==
-N-NONSYNTH 9:3 initial block is kept but ignored by analysis
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
 W-READMEM 9:11 cannot read memory file 'data/no_such_file.hex'
 == output ==
 top (module top)

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+use verilox_const::{Bit, LogicVec};
 use verilox_elab::ir::{Edge, Event, Expr, ExprKind, Process, Stmt, UnaryOp};
 use verilox_elab::{Design, InstanceId, SignalId};
 
 use crate::exec;
-use crate::node::{ByPart, Node, NodeRef};
+use crate::given::apply;
+use crate::lint::local_name;
+use crate::node::{node_text, ByPart, Node, NodeRef};
+use crate::select::SignalBits;
 
 /// What clocks a register or a memory write.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +58,35 @@ impl Clock {
     pub fn signal(&self) -> Option<(SignalId, u32)> {
         signal_bit(&self.value)
     }
+
+    /// Whether the node `n` itself reads the bit.
+    pub(crate) fn is_read_by(&self, n: &Node) -> bool {
+        match (self.signal(), n) {
+            (Some((s, bit)), Node::Signal { signal, lsb, width }) => {
+                s == *signal && (*lsb..lsb.saturating_add(*width)).contains(&bit)
+            }
+            (Some((s, _)), Node::Dynamic { signal, .. }) => s == *signal,
+            (Some(_), _) => false,
+            (None, _) => *self.value == *n,
+        }
+    }
+
+    /// The edge and the name of the bit within its instance.
+    pub(crate) fn text(&self, design: &Design) -> String {
+        let bit = self.signal().map(|(s, bit)| SignalBits::new(s, bit, 1));
+        let name = bit.and_then(|b| local_name(design, b));
+        let name = name.unwrap_or_else(|| node_text(design, &self.value));
+        format!("{} '{name}'", edge_name(self.edge))
+    }
+}
+
+pub(crate) fn edge_name(e: Edge) -> &'static str {
+    match e {
+        Edge::Pos => "posedge",
+        Edge::Neg => "negedge",
+        Edge::Both => "edge",
+        Edge::Any => "change of",
+    }
 }
 
 fn signal_bit(n: &Node) -> Option<(SignalId, u32)> {
@@ -80,8 +113,14 @@ fn signal_bit(n: &Node) -> Option<(SignalId, u32)> {
 #[derive(Default)]
 pub(crate) struct Timing {
     pub clock: Option<Clock>,
-    controls: Vec<Clock>,
+    pub controls: Vec<Clock>,
+    /// Two or more edges that the body does not test, none of which can be
+    /// told to be the clock.
+    pub unclear: Vec<Clock>,
 }
+
+/// Largest condition on asynchronous controls that is evaluated.
+const MAX_CONDITION: u32 = 64;
 
 impl Timing {
     /// `values` are what the process assigns, `conds` the conditions of its
@@ -115,12 +154,78 @@ impl Timing {
             });
         }
         let clock = if edges.len() == 1 { edges.pop() } else { None };
-        Timing { clock, controls }
+        Timing {
+            clock,
+            controls,
+            unclear: edges,
+        }
     }
 
-    /// Whether `cond` tests asynchronous controls and nothing else.
-    pub fn is_control(&self, cond: &NodeRef) -> bool {
-        tested(cond, &self.controls).is_some_and(|t| !t.is_empty())
+    /// The value of `n`, which reads controls only, right after the edge of
+    /// the control `active` or, without one, while all are inactive. The
+    /// others are inactive or, with `any`, x.
+    fn level(&self, n: &NodeRef, active: Option<usize>, any: bool) -> Option<LogicVec> {
+        if let Some(i) = find_edge(n, &self.controls) {
+            let bit = match (self.controls[i].edge, active == Some(i)) {
+                (_, false) if any => Bit::X,
+                (Edge::Pos, true) | (Edge::Neg, false) => Bit::One,
+                (Edge::Pos, false) | (Edge::Neg, true) => Bit::Zero,
+                (Edge::Both | Edge::Any, _) => return None,
+            };
+            return Some(LogicVec::fill(1, bit));
+        }
+        match &**n {
+            Node::Const(v) => Some(v.clone()),
+            Node::Op {
+                op,
+                args,
+                width,
+                signed,
+            } => {
+                let args: Option<Vec<LogicVec>> =
+                    args.iter().map(|a| self.level(a, active, any)).collect();
+                apply(op, &args?, *width, *signed)
+            }
+            Node::Slice { base, lsb, width } => {
+                let base = self.level(base, active, any)?;
+                Some(base.part_select(Some(i64::from(*lsb)), *width))
+            }
+            _ => None,
+        }
+    }
+
+    fn holds(&self, cond: &NodeRef, active: Option<usize>, any: bool) -> Option<bool> {
+        let small = cond.size() <= MAX_CONDITION;
+        small.then(|| self.level(cond, active, any))??.to_bool()
+    }
+
+    /// Whether the condition `when` tests asynchronous controls and nothing
+    /// else, and the edge of one of them can make it true.
+    pub fn is_reset(&self, when: &NodeRef) -> bool {
+        let tested = tested(when, &self.controls).unwrap_or_default();
+        tested
+            .into_iter()
+            .any(|i| self.holds(when, Some(i), true) != Some(false))
+    }
+
+    /// What a register gets that the process assigns `value`: on the edge of
+    /// the control `active`, or without one on an edge of the clock.
+    pub fn loaded<'a>(&self, value: &'a NodeRef, active: Option<usize>) -> &'a NodeRef {
+        let mut n = value;
+        while let Node::Mux {
+            cond,
+            then_value,
+            else_value,
+            ..
+        } = &**n
+        {
+            n = match self.holds(cond, active, false) {
+                Some(true) => then_value,
+                Some(false) => else_value,
+                None => break,
+            };
+        }
+        n
     }
 }
 
@@ -185,15 +290,20 @@ fn stmt_conds(s: &Stmt, f: &mut impl FnMut(&Expr)) {
     }
 }
 
+/// Which of `edges` is an edge of the bit `n`.
+fn find_edge(n: &NodeRef, edges: &[Clock]) -> Option<usize> {
+    let bit = signal_bit(n);
+    let same = |e: &Clock| e.value == *n || (bit.is_some() && e.signal() == bit);
+    edges.iter().position(same)
+}
+
 /// Which of `edges` a condition reads; `None` when it reads anything else.
 fn tested(cond: &NodeRef, edges: &[Clock]) -> Option<Vec<usize>> {
     let mut out = Vec::new();
     let mut seen: ByPart<()> = ByPart::default();
     let mut open = vec![cond];
     while let Some(n) = open.pop() {
-        let bit = signal_bit(n);
-        let same = |e: &Clock| e.value == *n || (bit.is_some() && e.signal() == bit);
-        if let Some(i) = edges.iter().position(same) {
+        if let Some(i) = find_edge(n, edges) {
             out.push(i);
             continue;
         }

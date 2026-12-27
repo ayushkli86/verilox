@@ -10,7 +10,8 @@ pub(crate) struct Needed {
     /// Names used by each definition of a library that nothing used so far.
     unused: HashMap<String, Vec<String>>,
     defined: HashSet<String>,
-    seen: HashSet<String>,
+    /// Names, with whether something uses them.
+    seen: HashMap<String, bool>,
     waiting: VecDeque<String>,
 }
 
@@ -31,9 +32,9 @@ impl Needed {
             };
             let first = self.defined.insert(name.clone());
             if !library {
-                self.seen.insert(name);
+                self.seen.entry(name).or_default();
                 self.waiting.extend(used);
-            } else if first && self.seen.contains(&name) {
+            } else if first && self.seen.contains_key(&name) {
                 self.waiting.extend(used);
             } else if first {
                 self.unused.insert(name, used);
@@ -48,7 +49,7 @@ impl Needed {
     /// The next name without a definition; each comes once.
     pub fn next(&mut self) -> Option<String> {
         while let Some(name) = self.waiting.pop_front() {
-            if !self.seen.insert(name.clone()) {
+            if self.seen.insert(name.clone(), true).is_some() {
                 continue;
             }
             match self.unused.remove(&name) {
@@ -58,6 +59,10 @@ impl Needed {
             }
         }
         None
+    }
+
+    pub fn used(&self) -> impl Iterator<Item = &String> {
+        self.seen.iter().filter(|s| *s.1).map(|s| s.0)
     }
 }
 

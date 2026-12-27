@@ -1,0 +1,32 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the variable a loop declares hides one from outside, which keeps its value"
+input_file: tests/fixtures/dataflow/loop_hides_variable.sv
+---
+== diagnostics ==
+N-UNUSED 7:7 'top.k' is driven but never read
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y, top.z, top.n
+top.x
+  comb always_comb @8:3 <- ((0 < top.a) ? ((1 < top.a) ? ((2 < top.a) ? 2'b10 : 2'b1) : 2'b0) : 2'b0)
+top.y
+  [0] comb always_comb @8:3 <- !(~top.a[0])
+  [1] comb always_comb @8:3 <- !(~top.a[1])
+top.z
+  [0] comb always_comb @8:3 <- top.a[0]
+  [1] comb always_comb @8:3 <- top.a[0]
+  [2] comb always_comb @8:3 <- top.a[0]
+top.n
+  comb always_comb @8:3 <- top.a
+top.k
+  comb always_comb @8:3 <- 32'd3
+-- constants --
+top.k = 32'd3
+-- cones --
+fan-out of top.a: top.x, top.y, top.z
+fan-in of top.x: top.a
+fan-in of top.y: top.a
+fan-in of top.z: top.a

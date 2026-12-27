@@ -91,10 +91,11 @@ fn generate() -> String {
             code.description(),
             severity(code)
         );
-        let example = fixtures.iter().find_map(|fx| {
-            if !fx.directives.diags.iter().any(|d| d == name) {
-                return None;
-            }
+        let expects = |fx: &&Fixture| fx.directives.diags.iter().any(|d| d == name);
+        let mut examples: Vec<&Fixture> = fixtures.iter().filter(expects).collect();
+        // One that expects fewer codes says more about this one.
+        examples.sort_by_key(|fx| fx.directives.diags.len());
+        let example = examples.into_iter().find_map(|fx| {
             let lines = reported(fx, name);
             (!lines.is_empty()).then_some((fx, lines))
         });

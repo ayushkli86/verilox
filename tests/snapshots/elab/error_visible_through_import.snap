@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a name or type that a package imports and does not export, or does not use when it exports all it imports, and a package that does not exist"
+input_file: tests/fixtures/elab/error_package_not_exported.sv
+---
+== diagnostics ==
+E-UNDECLARED 27:22 undeclared identifier 'all::X'
+E-UNDECLARED 28:22 undeclared package 'absent'
+E-UNKNOWN-TYPE 29:3 unknown type 'plain::word_t'
+E-UNDECLARED 30:14 undeclared identifier 'plain::X'
+E-UNDECLARED 31:14 undeclared identifier 'all::X'
+E-UNDECLARED 33:14 undeclared package 'absent'
+== output ==
+top (module top)
+  localparam L = 0
+  localparam M = 0
+  port output a: int
+  port output b: int
+  port output c: int
+  port output d: int
+  port output e: logic[3:0]
+  var a: int width 32 signed
+  var b: int width 32 signed
+  var c: int width 32 signed
+  var d: int width 32 signed
+  var e: logic[3:0] width 4
+  var w: logic width 1
+-- specializations --
+top: 1

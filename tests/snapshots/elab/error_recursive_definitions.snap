@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a let, a result type, an argument type and a default argument that use themselves are errors; a let given to itself is fine"
+input_file: tests/fixtures/elab/error_recursive_definitions.sv
+---
+== diagnostics ==
+E-RECURSIVE-DEF 9:3 let 'own' uses itself
+E-RECURSIVE-DEF 10:3 let 'twice' uses itself
+E-RECURSIVE-DEF 13:3 result type of 'size' depends on itself
+E-RECURSIVE-DEF 16:3 argument types of 'wide' depend on themselves
+E-UNDECLARED 17:12 undeclared identifier 'x'
+E-RECURSIVE-DEF 19:34 default value of argument 'x' uses itself
+== output ==
+top (module top)
+  port input a: logic
+  port output y: logic[6:0]
+  net a: logic width 1
+  var y: logic[6:0] width 7
+-- specializations --
+top: 1

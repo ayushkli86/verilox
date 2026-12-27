@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a loop whose bound a task changes between its runs is not unrolled for the first value
+input_file: tests/fixtures/dataflow/loop_task_changes_bound.sv
+---
+== diagnostics ==
+W-LOOP-UNROLL 16:7 loop cannot be unrolled, the values it assigns are unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y
+top.y
+  comb always_comb @12:3 <- unknown(top.a)
+top.n
+  comb always_comb @12:3 <- 4
+-- constants --
+top.n = 4
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a

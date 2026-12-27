@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output leaves both variables of a for header alone when a generate block has signals with their names
+input_file: tests/fixtures/codegen/emit_loop_variables.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output logic [3:0] y, output logic [1:0] z);
+  logic \b[0].i ;
+  logic \b[0].j ;
+  logic [1:0] \b[0].t ;
+  logic \b[1].i ;
+  logic \b[1].j ;
+  logic [1:0] \b[1].t ;
+  assign \b[0].i = a[0], \b[0].j = \b[0].i ;
+  always_comb for (int i = 0, j = 1; i < 2; i++, j--) \b[0].t [i] = a[2 * 0 + j];
+  assign y[2 * 0+:2] = \b[0].t ;
+  assign z[0] = \b[0].j ;
+  assign \b[1].i = a[1], \b[1].j = \b[1].i ;
+  always_comb for (int i = 0, j = 1; i < 2; i++, j--) \b[1].t [i] = a[2 * 1 + j];
+  assign y[2 * 1+:2] = \b[1].t ;
+  assign z[1] = \b[1].j ;
+endmodule

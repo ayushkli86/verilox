@@ -17,13 +17,14 @@ behavior that the LRM does not define (recovery, skipping, analysis output).
 | L3 | Unit tests | small functions and data structures | hand-written asserts | `#[cfg(test)]` in each crate | every push |
 | L4 | Snapshot tests | stage output did not change unexpectedly | reviewed `.snap` files | `tests/stages.rs` | every push |
 | L5 | Invariants | properties that always hold, whatever the output | rules (see 3) | `tests/invariants.rs` | every push |
-| L6 | Property tests | arithmetic and lexer laws on random input | reference models | `proptest` in crates | every push |
+| L6 | Property tests | arithmetic and lexer laws, and answers on random designs | reference models, constant evaluation, known state graphs, rules between answers | `proptest` in crates, `tests/values.rs`, `tests/known.rs`, `tests/cones.rs` | every push (small), nightly with new seeds |
 | L7 | Differential | elaboration matches an independent tool | slang JSON references | `tests/reference/`, `scripts/slang_reference.py` | every push |
 | L8 | Equivalence | emitted Verilog means the same as the input | Yosys `equiv_*` passes | `scripts/equiv.sh` | nightly |
 | L9 | Corpus | real designs parse and elaborate with zero errors | zero diagnostics | `tests/corpus.rs` | every push (small), nightly (large) |
 | L10 | Fuzzing | no panics, hangs or exponential blowups | crash-free | `fuzz/` | manual, before releases |
 | L11 | Benchmarks | performance vs Pyverilog and vs ourselves | recorded baselines | `bench/` | per release |
 | L12 | API compatibility | the public API, Python stub and JSON keys did not break | entry-point signatures, `Send`/`Sync` checks, `tests/json-keys.txt`, stubtest, cargo-semver-checks against the latest release tag | `crates/verilox/tests/api.rs`, `tests/json_keys.rs`, CI | every push |
+| L13 | Documentation | the examples of the guide and the READMEs run and print what the page shows | the pages | `bindings/python/tests/test_guide.py`, `crates/verilox/tests/examples.rs` | every push |
 
 A snapshot (L4) only proves the output **did not change**. Correctness comes
 from reviewing the first snapshot by hand and from the independent oracles:
@@ -41,6 +42,20 @@ scripts/fetch_corpus.sh && cargo test -- --ignored        # L9 corpus
 INSTA_UPDATE=always cargo test -p verilox-testkit && cargo insta review   # new snapshots
 ```
 
+`tests/values.rs` writes random procedures and compares their dataflow, their
+elaborated Verilog and their RTLIL with the constant evaluation of the same
+text. `VERILOX_SEED` and `VERILOX_CASES` choose other modules and more of them,
+`VERILOX_YOSYS` names the program that evaluates the RTLIL. A failure prints its
+seed and the smallest module found that still fails.
+
+```sh
+VERILOX_SEED=7000 VERILOX_CASES=5000 VERILOX_YOSYS=yosys \
+  cargo test --release -p verilox-testkit --test values -- --include-ignored
+```
+
+`VERILOX_SEED` also chooses the state graphs of `tests/known.rs`, and the
+signals, fixed inputs and clocks that `tests/cones.rs` compares.
+
 ## 3. Invariants (L5)
 
 Checked on every active fixture of the stage. Implemented and unit-tested in
@@ -56,6 +71,7 @@ Checked on every active fixture of the stage. Implemented and unit-tested in
 | lexer round-trip | lex | concatenating all tokens and trivia reproduces the file byte for byte |
 | CST round-trip | parse, codegen `roundtrip_*` | printing the CST reproduces the file byte for byte, also for files with errors |
 | parallel = serial | all | running all fixtures on many threads matches a serial run |
+| unknown values | elab, dataflow, codegen | a design whose dataflow has an `unknown(...)` value has a `W-UNFOLLOWED`, `W-LOOP-UNROLL` or error |
 
 ## 4. Differential references (L7)
 
@@ -260,6 +276,10 @@ must exist, what it checks. Diagnostic codes in the description are the
 | PP-42 | `preprocess/translate_off` | VLX-TRANSLATE, 5.4 | 1 | text between translate_off and translate_on comments is skipped, in the forms slang reads by default |
 | PP-43 | `preprocess/error_translate_off_open` | VLX-TRANSLATE, 5.4 | 1 | a translate_off comment with no translate_on skips the rest of the file and is reported; E-TRANSLATE-OFF |
 | PP-44 | `preprocess/paste_in_comment` | 22.5.1, 5.4 | 1 | a paste right after a pasted comment opener keeps the tokens before the comment |
+| PP-6001 | `preprocess/include_byte_order_mark` | 22.4, 5.3 | 1 | a byte order mark at the start of a file is white space |
+| PP-10001 | `preprocess/include_guard_undefined` | 22.4, 22.5, 22.6 | 1 | a header is read again when its guard is undefined, however often it was skipped before |
+| PP-10002 | `preprocess/include_guard_forms` | 22.4, 22.6 | 1 | of headers included three times only the text that the guard covers is skipped: not text after it, an else branch or text under a macro that is never defined |
+| PP-10003 | `preprocess/error_include_guard_twice` | 22.4, 22.6, 22.7 | 1 | an error in a guarded header is reported for the include that compiles it only; E-BAD-DIRECTIVE |
 
 ### 8.2 Lex
 
@@ -290,6 +310,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | LX-23 | `lex/error_unterminated_comment` | 5.4 | 1 | block comment without */; E-UNTERMINATED-COMMENT |
 | LX-24 | `lex/error_unexpected_char` | 5.3 | 1 | non-ASCII character in code; E-UNEXPECTED-CHAR |
 | LX-25 | `lex/error_zero_width_literal` | 5.7.1 | 1 | size 0 in a sized literal; E-BAD-LITERAL-SIZE |
+| LX-10001 | `lex/operators_adjacent` | 5.5, 11.3 | 1 | operators written without spaces between them take the longest match each |
 
 ### 8.3 Parse
 
@@ -396,6 +417,11 @@ must exist, what it checks. Diagnostic codes in the description are the
 | PA-141 | `parse/net_alias` | 10.11 | 1 | alias of two and three nets, with selects and concatenations |
 | PA-142 | `parse/config_block` | 33.4 | 1 | a config block is kept as text and noted once |
 | PA-143 | `parse/udp_instance_unnamed` | 29.8 | 1 | primitive instances without a name, with strengths and delays, several in one statement |
+| PA-3001 | `parse/typedef_interface_type` | 6.18, 25.3 | 1 | typedef of a type of the interface behind a port |
+| PA-3002 | `parse/interface_port_nonansi` | 25.3, 25.5, 23.2.2 | 1 | interface ports declared in the body after a list of port names |
+| PA-4001 | `parse/for_several_variables` | 12.7.1 | 1 | the type in a for header holds for the names after it; entries without a type before them are assignments |
+| PA-6001 | `parse/attribute_values` | 5.12 | 1 | attributes have names and constant values; several share one pair of parentheses |
+| PA-14001 | `parse/reference_arguments` | 13.5.2, 13.3 | 1 | ref, const ref and ref static arguments in an argument list and in a task body |
 
 ### 8.4 Elaboration
 
@@ -513,6 +539,63 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-123 | `elab/condition_chain` | 11.4.11, 12.4.1 | 2 | 640 conditions in one `?:` chain and in one `else if` chain, which nest in their last branch but do not reach the nesting limit |
 | EL-124 | `elab/select_outside` | VLX-LINT, 7.4.6, 11.5.1 | 2 | constant selects outside the bits or elements of a signal, in part or in whole, are reported; those that a constant condition, a jump or the end of a loop keeps from being used are not; W-SELECT-RANGE |
 | EL-125 | `elab/comparison_constant` | VLX-LINT, 11.4.4, 11.4.5, 11.6.1, 11.8.1 | 2 | comparisons with a constant that no value or every value fulfills are reported; bounds with a name in them and unused code are not; W-CONST-COMPARE |
+| EL-3001 | `elab/interface_param_constant` | 25.3, 25.5 | 2 | parameters and localparams of the bound interface in localparams, ranges and generate conditions, also through a modport |
+| EL-3002 | `elab/interface_param_override` | 25.3, 25.5, 23.10 | 2 | constants of the bound interface as parameter overrides |
+| EL-3003 | `elab/interface_recursion` | 25.3, 27.5 | 2 | a module that instantiates itself with a narrower interface is not endless |
+| EL-3004 | `elab/error_interface_constant_unknown` | 25.3 | 2 | constant expressions that name something the bound interface does not declare; E-UNDECLARED |
+| EL-3005 | `elab/interface_port_array` | 25.3, 25.5, 23.3.3.5 | 2 | arrays of interface ports bound to an array, a row or a slice of one, and an array split over an instance array |
+| EL-3006 | `elab/error_interface_connection` | 25.3, 25.5, 23.3.3 | 2 | interface ports left open or connected to a signal, to another interface or through another modport; E-INTERFACE-PORT |
+| EL-3007 | `elab/error_interface_shape` | 25.3, 25.5, 23.3.3 | 2 | arrays of interfaces on ports of another shape, and interfaces, elements and modports that do not exist; E-INTERFACE-PORT, E-UNDECLARED |
+| EL-3008 | `elab/port_width_mismatch_implicit` | 23.3.2.3, 23.3.2.4, 23.3.3.5 | 2 | ports connected by name alone or by .* to signals of another width; W-PORT-WIDTH; one element for each instance of an array is fine |
+| EL-3009 | `elab/error_modport_expression` | 25.5 | 2 | modports that list names the interface does not have, a port that stands for nothing, and input ports that are driven; E-UNDECLARED, E-MODPORT-DIR |
+| EL-3010 | `elab/typedef_interface_type` | 6.18, 25.3, 25.5 | 2 | types of the bound interface through a port, a modport and an element of an array of ports |
+| EL-3011 | `elab/error_typedef_interface_type` | 6.18, 25.3 | 2 | typedefs of an interface port that do not name a type; E-UNKNOWN-TYPE |
+| EL-3012 | `elab/interface_port_nonansi` | 25.3, 25.5, 23.2.2 | 2 | interface ports declared in the body, with a modport and as an array, are bound as those in the header |
+| EL-3013 | `elab/error_interface_port_generic` | 25.3 | 2 | a generic interface port of a top module; E-INTERFACE-PORT |
+| EL-4001 | `elab/function_before_declaration` | 13.4.3, 23.2.2, 23.9, 26.3 | 2 | a constant function is known in the parameter and port lists of its module and before its declaration in a module or package |
+| EL-4002 | `elab/const_function_two_counters` | 13.4.3, 12.7.1 | 2 | a constant function whose for header declares two variables with one type |
+| EL-4003 | `elab/package_named_like_module` | 26.3, 23.2 | 2 | a package and a module can have one name, whichever comes first |
+| EL-4004 | `elab/package_export` | 26.3, 26.6 | 2 | names that packages export one by one, from one package and from all are seen through two packages |
+| EL-4005 | `elab/package_import_hidden` | 26.3, 26.6 | 2 | a name that a package only imports does not come with its wildcard import |
+| EL-4006 | `elab/error_visible_through_import` | 26.3, 26.6 | 2 | names and types that a package imports but does not export, and a package that does not exist; E-UNDECLARED, E-UNKNOWN-TYPE |
+| EL-4007 | `elab/error_ambiguous_import` | 26.3 | 2 | a constant, a function and a type that two wildcard imports offer; E-AMBIGUOUS-IMPORT |
+| EL-4008 | `elab/function_from_module_above` | 23.8, 23.8.1, 13.4 | 2 | a function or task that a module does not declare is found around its instance and above, another one for each place |
+| EL-4009 | `elab/width_unused_branch` | VLX-LINT, 11.4.11, 11.6, 23.6 | 2 | a ?: with a constant condition needs the bits of the branch it takes, and a constant of another instance those of its value; W-WIDTH-TRUNC |
+| EL-4010 | `elab/generate_unnamed_nested` | 27.6 | 2 | an unnamed block in another one is named apart from the signals of the module, and from those of the block around it |
+| EL-4011 | `elab/error_unnamed_block_reference` | 27.6 | 2 | a reference through the name that an unnamed generate block has in tools; E-UNDECLARED |
+| EL-4012 | `elab/defparam_paths` | 23.10.1, 23.6 | 2 | defparam through the index of a generate loop, two levels down, from inside a block and with the name of the top module; W-DEFPARAM |
+| EL-4013 | `elab/error_unknown_defparam` | 23.10.1, 6.20.4 | 2 | defparam of a missing parameter, of a localparam, of a missing instance and out of a generate block; W-DEFPARAM, E-PARAM-UNKNOWN, E-PARAM-LOCAL |
+| EL-4014 | `elab/given_parameters` | VLX-CLI, 23.10 | 2 | values given from outside for parameters of the top module, by name, and for instances below it by path |
+| EL-4015 | `elab/error_unknown_given_parameter` | VLX-CLI, 23.10, 6.20.4 | 2 | values given from outside for a parameter that no module has, for one of an instance that does not exist and for a localparam; E-PARAM-UNKNOWN, E-PARAM-LOCAL |
+| EL-1001 | `elab/inside_array_constant` | 11.4.13, 12.5.4, 13.4.3 | 2 | an unpacked array in the set of a constant inside or case inside stands for its elements at every depth |
+| EL-1002 | `elab/unsized_unknown` | 5.7.1, 11.6.1 | 2 | an unsized literal that starts with x or z takes the width of its context with that bit, a sized one is extended with zeros |
+| EL-1003 | `elab/string_escapes` | 5.9 | 2 | escape sequences in string literals are one character: letters, octal and hexadecimal codes, a quote, a backslash and a line end that is left out |
+| EL-1004 | `elab/real_constants` | 11.3, 11.4.4, 20.8, 6.24, 13.4.3 | 2 | real numbers in constants: comparisons, logical and conditional operators, math functions, constant functions and conversions to integers |
+| EL-1005 | `elab/string_constants` | 5.9, 11.4.5, 11.4.12, 6.19, 13.4.3 | 2 | strings in constants: comparison, concatenation, characters, methods, the name of an enum value and a constant function that reads digits |
+| EL-1006 | `elab/generate_case_string` | 27.5, 5.9, 6.23 | 2 | a case generate compares string literals with a parameter that has no type, is a vector or a string, and types with a type parameter |
+| EL-1007 | `elab/const_bit_functions` | 20.9, 20.6 | 2 | $countbits, the other bit vector functions and the dimension queries in constants, also on unpacked arrays |
+| EL-1008 | `elab/streaming_constants` | 11.4.14, 6.24, 7.4 | 2 | streaming concatenations in constants, also of arrays and strings, into a wider target and into an array, and casts between an array and a vector |
+| EL-1009 | `elab/select_outside_constant` | 11.5.1, 7.4 | 2 | a select outside a constant is reported; its bits are x, or 0 when the constant has a 2-state type; W-SELECT-RANGE |
+| EL-1010 | `elab/const_function_statements` | 13.4.3, 9.6, 12.4, 6.20 | 2 | constant functions run labeled statements, leave a block with disable, take the else branch for an unknown condition and have parameters and types of their own |
+| EL-1011 | `elab/param_min_typ_max` | 6.20, 11.6.1 | 2 | of min:typ:max values a parameter takes the typical one |
+| EL-1012 | `elab/error_not_constant` | 11.3, 6.20, 13.4.3, 27.4, 27.5, 11.4.12.1, 11.5.1 | 2 | a signal where a constant is needed, once for each expression; operands of type queries and of a branch not taken are fine; E-NOT-CONST |
+| EL-1015 | `elab/error_replication_count` | 11.4.12.1 | 2 | a replication count is not negative or unknown, and 0 only in a concatenation; code that parameters turn off is not checked; E-REPLICATION-COUNT |
+| EL-5001 | `elab/error_nonblocking_automatic` | 6.21, 10.4.2 | 2 | nonblocking assignments to automatic variables and arguments; static ones are fine; E-AUTOMATIC-NONBLOCKING |
+| EL-6002 | `elab/attributes` | 5.12 | 2 | attribute values are constants of the scope; of several with one name the last counts |
+| EL-6003 | `elab/implicit_net_gate` | 6.10, 28.3 | 2 | an undeclared name in the terminal list of a gate is an implicit net |
+| EL-7001 | `elab/error_const_assign` | 6.20, 6.19, 10.3, 10.4, 27.4 | 2 | assignments to parameters, localparams, genvars and enum constants, also through selects, ++, arguments, ports, gates and as the counter of a loop; a local variable of the same name is not reported; E-CONST-ASSIGN |
+| EL-7002 | `elab/case_item_never` | VLX-LINT, 12.5, 12.5.1, 5.7.1 | 2 | case items that no value of the selector matches: labels out of its range, and x or z bits where they are no wildcards; labels with a name out of the range, labels of x only and unused code are not reported; W-CASE-NEVER |
+| EL-7003 | `elab/comparison_unknown` | VLX-LINT, 11.4.5, 11.4.6, 11.4.13 | 2 | == and != with a constant that has x or z bits never have one of the results; ==?, === and inside take or compare such bits; W-CONST-COMPARE |
+| EL-7004 | `elab/repeated_operand` | VLX-LINT, 11.4 | 2 | an operator with the same operand twice, as it is written, also in a chain of one operator; operands that only a parameter, a loop or a macro makes equal are not reported; W-SAME-OPERANDS |
+| EL-7005 | `elab/repeated_condition` | VLX-LINT, 11.4.11, 12.4, 12.5 | 2 | a condition that an earlier one of an else if or ?: chain repeats, or a case item without a constant that does, is never true; W-COND-COVERED and W-CASE-COVERED |
+| EL-10001 | `elab/literal_truncation_places` | 5.7.1 | 2 | every copy of a literal that does not fit its size is reported at its place, also in a module nothing instantiates; W-LITERAL-TRUNC |
+| EL-10002 | `elab/param_equal_numbers` | 6.20.2, 11.8.1 | 2 | equal numbers of another width or sign are different values of an untyped parameter |
+| EL-7006 | `elab/sign_lost` | VLX-LINT, 11.4.3, 11.4.4, 11.8.1, 11.8.2 | 2 | a signed operand that an unsigned one makes unsigned, where it is extended, ordered, divided or shifted right; also with `+=`; not where the bits stay the same or are cut off, it is never negative, counts a loop or everything is signed; W-SIGN-LOST, W-UNFOLLOWED |
+| EL-14001 | `elab/error_enum_value_range` | 6.19 | 2 | enum values that the base type cannot hold, given or counted up, are errors, cut off zeros and signs are not; E-ENUM-VALUE |
+| EL-4016 | `elab/generate_unnamed_names` | 27.6 | 2 | the name of an unnamed block avoids header parameters, genvars, enum constants, instances and blocks of its own scope, not the names in other blocks |
+| EL-4017 | `elab/defparam_own_parameter` | 23.10.1, 23.8 | 2 | defparam of a parameter of the module it is in, by its name and with the name of the module; W-DEFPARAM |
+| EL-4018 | `elab/package_export_import` | 26.3, 26.6 | 2 | a package exports the declaration that it sees itself: an import of a name counts before wildcard imports |
+| EL-4019 | `elab/error_import_redeclared` | 26.3, 26.6 | 2 | a name imported from two packages or imported and declared in one scope, and an export without an import; E-REDECLARED, E-UNDECLARED |
 
 ### 8.5 Dataflow
 
@@ -627,7 +710,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-109 | `dataflow/force_release` | VLX-DATAFLOW, 10.6.1, 10.6.2 | 3 | procedural assign and force give an unknown value, also to a signal of another instance; W-UNFOLLOWED for them, deassign and release |
 | DF-110 | `dataflow/udp_unnamed` | VLX-DATAFLOW, 29.8 | 3 | a primitive instance without a name drives its output like a named one |
 | DF-111 | `dataflow/fsm_struct_member` | VLX-DATAFLOW, 6.19, 7.2 | 3 | state machines in members of structures: an enum member loaded with the whole structure, and a member of a nested structure assigned on its own |
-| DF-112 | `dataflow/fsm_array_element` | VLX-DATAFLOW, 6.19, 7.4 | 3 | one state machine per element of an array of states; a counter and a tested bit of a vector are not state machines |
+| DF-112 | `dataflow/fsm_array_element` | VLX-DATAFLOW, 6.19, 7.4 | 3 | one state machine per element of an array of states; a counter is not one, and a vector is one as a whole when one of its bits is tested |
 | DF-113 | `dataflow/sensitivity_incomplete` | VLX-DATAFLOW, 9.4.2.1, 9.4.2.2 | 3 | signals and bits a block reads that its sensitivity list lacks; complete lists, constants and what the block itself assigns are not reported; W-SENSITIVITY |
 | DF-114 | `dataflow/case_item_covered` | VLX-DATAFLOW, 12.5, 12.5.1 | 3 | case items an earlier item covers, equal or through wildcards; overlapping patterns are not reported; W-CASE-COVERED |
 | DF-115 | `dataflow/loop_between_bits` | VLX-DATAFLOW, 11.4.8, 11.4.10 | 3 | a chain through the bits of one vector is not a loop; a path from a bit back to itself is; W-COMB-LOOP |
@@ -676,6 +759,50 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-158 | `dataflow/crossing_gray_styles` | VLX-DATAFLOW, 9.4.2 | 3 | Gray code is seen in reductions of two bits, behind a register that only delays it, chosen in the next value and in each element of an array |
 | DF-159 | `dataflow/crossing_gray_unsafe` | VLX-DATAFLOW, 9.4.2 | 3 | digits of a Gray code that load at different times, move between bits, skip values, come from two counters or give way to several constants are skewed |
 | DF-160 | `dataflow/cast_keeps_context` | VLX-DATAFLOW, 6.24, 11.8 | 3 | a cast to fewer bits keeps the sign the operands get from the whole expression |
+| DF-3001 | `dataflow/interface_constants` | VLX-DATAFLOW, 25.3, 25.5 | 3 | enum values, structure members, tables, strings and reals of the bound interface in expressions |
+| DF-3002 | `dataflow/interface_port_array` | VLX-DATAFLOW, 25.3, 25.5 | 3 | signals of the elements of an array of interface ports are read and driven in the interface each is bound to |
+| DF-3003 | `dataflow/modport_expressions` | VLX-DATAFLOW, 25.5 | 3 | modport ports with an expression read and drive the bits of the interface they stand for |
+| DF-4001 | `dataflow/loop_two_variables` | VLX-DATAFLOW, 12.7.1, 23.9 | 3 | a for header that declares two variables reverses a bus; a signal with the name of one keeps its own driver |
+| DF-4002 | `dataflow/module_redefined` | VLX-ELAB, 23.2, 26 | 3 | a module and a package that are defined twice are reported and the last definition is used; W-MODULE-REDEFINED |
+| DF-4003 | `dataflow/hierarchical_constant` | VLX-DATAFLOW, 23.6, 23.8, 6.19, 6.20.6, 25.3 | 3 | enum constants, parameters, array elements and structure members of instances above and below, of an interface and of a generate block, and a constant variable of a package |
+| DF-4004 | `dataflow/defparam_of_other_top` | VLX-DATAFLOW, 23.10.1 | 3 | a module that only holds defparams for another top module, which verilox does not follow, is reported; W-DEFPARAM, W-UNFOLLOWED |
+| DF-4005 | `dataflow/defparam_repeated` | VLX-DATAFLOW, 23.10.1 | 3 | of several defparams of one parameter the last in the source counts, also when another module writes it; W-DEFPARAM |
+| DF-1001 | `dataflow/inside_array` | VLX-DATAFLOW, 11.4.13, 12.5.4 | 3 | inside and case inside compare with every element of an unpacked array in the set, constants and signals |
+| DF-1002 | `dataflow/constant_unknown` | VLX-DATAFLOW, 6.20, 13.4.3, 27.5 | 3 | a constant that uses something that is not evaluated is reported once for each expression; x written in the source and a branch not taken are not; W-CONST-UNKNOWN |
+| DF-1003 | `dataflow/constant_strings_reals` | VLX-DATAFLOW, 5.9, 11.3, 12.5, 6.20 | 3 | string and real parameters in run-time code: a case and an if they decide, characters, a method, a rounded value, and arrays of parameters declared in a block |
+| DF-5001 | `dataflow/index_sign` | VLX-DATAFLOW, 11.5.1, 13.5, 6.24 | 3 | an index has the sign of its own expression: that of a formal, not of the actual, and that of a signed variable below 0 |
+| DF-5002 | `dataflow/partial_assignment_read` | VLX-DATAFLOW, 10.4.1, 10.4.2, 9.2.2 | 3 | a variable that a path does not assign is read with the value it had before, by blocking assignments after it, in latches and registers |
+| DF-5003 | `dataflow/write_two_indexes` | VLX-DATAFLOW, 7.4.6, 11.5.1 | 3 | a write through two run-time indexes changes each element where both have its values; for a memory the inner one selects the bits |
+| DF-5004 | `dataflow/memory_new_data` | VLX-DATAFLOW, 10.4.1, 7.4 | 3 | a read after a blocking write to a memory in the same block gives the new data where the addresses are equal, and is no race |
+| DF-5005 | `dataflow/write_many_places` | VLX-DATAFLOW, 11.5.1 | 3 | a combinational write that can reach over 64 places leaves an unknown value over all it depends on, W-UNFOLLOWED |
+| DF-5006 | `dataflow/static_state` | VLX-DATAFLOW, 6.21, 9.3.4, 10.4.2 | 3 | a static variable of a block that is read before it is assigned, or assigned with '<=', is a register or latch of its own; an automatic one starts unknown |
+| DF-5007 | `dataflow/optional_call` | VLX-DATAFLOW, 11.3.5, 11.4.2, 11.4.11, 13.5 | 3 | calls and increments behind `&&`, `\|\|` and `?:` change something only when they are evaluated, and those in a condition before the branch runs |
+| DF-5008 | `dataflow/call_in_assign` | VLX-DATAFLOW, 10.3, 13.4 | 3 | a function that writes a variable of the module, called in a continuous assignment, is reported; W-UNFOLLOWED |
+| DF-6001 | `dataflow/case_attribute_off` | VLX-DATAFLOW, 5.12, 12.5 | 3 | a full_case attribute counts when its value is not 0 |
+| DF-6002 | `dataflow/attribute_after_event` | VLX-DATAFLOW, 5.12, 9.4.2 | 3 | the statement of an always block is found behind attributes that follow its event control |
+| DF-7001 | `dataflow/initializer_once` | VLX-DATAFLOW, 6.8 | 3 | the initializer of a variable that nothing else drives is reported when it reads a signal, as it runs only once; nets, constants and variables that are not read are not; W-INIT-ONCE |
+| DF-7002 | `dataflow/static_initializer` | VLX-DATAFLOW, 6.21, 13.3.1, 13.4.2 | 3 | a local variable with an initializer is static where nothing says automatic: its value when it is declared is unknown if it changes or the initializer reads a signal, but not if it is set first, never changes or is in an initial block; W-INIT-ONCE and W-UNFOLLOWED |
+| DF-7003 | `dataflow/reset_style` | VLX-DATAFLOW, 9.4.2 | 3 | a register that also loads on the edge of its block's asynchronous reset, as it is assigned outside the reset or the edge and the test disagree, has no asynchronous reset; so is one with two edges that it does not test, and one that needs two edges for its reset, which it keeps; a reset tested in the else branch is the reset; W-RESET-STYLE |
+| DF-7004 | `dataflow/reset_incomplete` | VLX-DATAFLOW, 9.4.2 | 3 | a register that the asynchronous reset of its block leaves out, but not memories, registers with an initial value, and those in other blocks or with a synchronous reset; W-RESET-HOLD |
+| DF-7005 | `dataflow/multiple_drivers_memory` | VLX-DATAFLOW, 9.2, 11.5.3 | 3 | a memory written at a run-time index has a second driver when another block writes bits that the index can reach, or when one of two such blocks is an always_ff, but not for other elements, other bits of a word and the two ports of always blocks; W-MULTI-DRIVER |
+| DF-7006 | `dataflow/multiple_drivers_initial` | VLX-DATAFLOW, 9.2, 6.8 | 3 | an initial block is a second driver of what always_comb or always_latch assigns, an initial value in the declaration or of a register is not; W-MULTI-DRIVER |
+| DF-7007 | `dataflow/read_before_write` | VLX-DATAFLOW, 9.2, 9.4.2 | 3 | a combinational block that reads a variable before it assigns it gets the old value in a simulator; a default first, a chain in a loop, a latch, nonblocking assignments and paths that exclude each other are not reported; W-READ-FIRST |
+| DF-8001 | `dataflow/fsm_state_sets` | VLX-DATAFLOW, 11.4.4, 11.4.13, 12.5.2, 12.5.4 | 3 | conditions that hold for a set of states: single bits of a one-hot state, a relational operator, case inside with a range, and a signal that tests the state |
+| DF-10001 | `dataflow/port_call_arguments` | 23.3.2, 13.4 | 3 | the arguments of a call inside a port connection are not taken for connections of the instance |
+| DF-10002 | `dataflow/literal_contexts` | 5.7.1, 11.6.1, 11.8 | 3 | a literal used several times takes the width and sign of each context, and a fill literal fills it |
+| DF-5009 | `dataflow/case_complete` | VLX-DATAFLOW, 12.5.1, 12.5.4, 11.4.13 | 3 | a case is complete when its labels cover what the selector can be, with wildcards, ranges, signed values and a selector that some values do not reach; one that leaves a value out is not; W-LATCH-INFERRED |
+| DF-5010 | `dataflow/if_complete` | VLX-DATAFLOW, 12.4.2 | 3 | unique and priority if without a last else infer no latch, unique0 does, and registers keep their value; W-LATCH-INFERRED |
+| DF-10003 | `dataflow/priority_encoder_styles` | VLX-DATAFLOW, 12.8 | 3 | a loop that breaks or returns at the first set bit reads as the chain of conditions that a descending loop gives |
+| DF-8002 | `dataflow/implication_operands` | VLX-DATAFLOW, 11.4.7, 11.6.1 | 3 | implication and equivalence have one bit, and their operands keep their own width in a wider assignment |
+| DF-8003 | `dataflow/power_exponent_sign` | VLX-DATAFLOW, 11.4.3 | 3 | a signed exponent is marked, and fixed inputs settle a power and leave the sign of an exponent |
+| DF-8004 | `dataflow/signed_operand_width` | VLX-DATAFLOW, 11.4.11, 11.7 | 3 | the operand of $signed has all its bits, also when a constant condition leaves a shorter branch |
+| DF-8005 | `dataflow/constants_not_followed` | VLX-DATAFLOW, 12.7.4 | 3 | fixed inputs of values that are not followed, which read whole signals |
+| DF-7008 | `dataflow/sensitivity_list_expression` | VLX-DATAFLOW, 9.4.2.1 | 3 | an operator in a sensitivity list only wakes the block when its result changes; concatenations, inversions and a block that reads only that result are not reported; W-SENSITIVITY |
+| DF-7009 | `dataflow/sensitivity_star_function` | VLX-DATAFLOW, 9.2, 9.4.2.2 | 3 | `@*` does not wait for what only a called function reads, always_comb does; W-SENSITIVITY |
+| DF-4006 | `dataflow/call_through_block` | VLX-DATAFLOW, 13.4, 23.6, 27.4 | 3 | functions of a generate block, called by their path from outside it and from another module |
+| DF-4007 | `dataflow/sibling_read_repeated` | VLX-DATAFLOW, 23.8 | 3 | every instance of a module has its drivers when a module two levels below reads an instance declared further on |
+| DF-4008 | `dataflow/block_above` | VLX-DATAFLOW, 23.8, 27.4 | 3 | a module reads a signal and an instance of the generate block that it is instantiated in, by the name of the block and by that of the instance |
+| DF-4009 | `dataflow/nearest_instance_above` | VLX-DATAFLOW, 23.8, 23.6 | 3 | a name that starts with an instance is that of the closest scope which declares one, also when it comes after the module that reads it and one with that name further out comes before |
 
 ### 8.6 Codegen
 
@@ -712,7 +839,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-29 | `codegen/rtlil_cast` | VLX-RTLIL, 6.24.1, 11.6.1 | 3 | a cast in a wider expression is evaluated at its own width |
 | CG-30 | `codegen/rtlil_write_past_end` | VLX-RTLIL, 11.5.1, 7.4.6 | 3 | run-time writes cut off at the end of the vector, element or memory word |
 | CG-31 | `codegen/rtlil_call` | VLX-RTLIL, 13.3, 13.4, 13.5 | 3 | tasks and functions with outputs become part of the process; functions see what it assigned before |
-| CG-32 | `codegen/rtlil_error_call` | VLX-RTLIL, 11.3.5, 13.5 | 3 | a call that assigns, where it may not be evaluated; E-RTLIL-UNSUPPORTED |
+| CG-32 | `codegen/rtlil_error_call` | VLX-RTLIL, 10.3, 13.5 | 3 | a call that assigns, in a continuous assignment; W-UNFOLLOWED, E-RTLIL-UNSUPPORTED |
 | CG-33 | `codegen/emit_port_default` | VLX-EMIT, 23.2.2.4, 6.7 | 3 | elaborated output keeps the default of a port and the value of a supply net |
 | CG-34 | `codegen/rtlil_inside` | VLX-RTLIL, 11.4.13 | 3 | inside with a signal in the set is an equality; all items compare at the widest operand |
 | CG-35 | `codegen/rtlil_initial_value` | VLX-RTLIL, 6.8 | 3 | initial values of variables become init rules, a constant where nothing else drives it, and memory contents |
@@ -761,3 +888,182 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-78 | `codegen/rtlil_port_widths` | VLX-RTLIL, 23.3.3, 11.6.1 | 3 | rtlil extends an output port that is narrower than its net with its sign or zeros, and computes a connected expression at the width of the port |
 | CG-79 | `codegen/rtlil_function_scopes` | VLX-RTLIL, 13.3, 13.4, 25.3, 27.4 | 3 | rtlil gives functions and tasks in a generate block or interface the names of the block or instance they are called in |
 | CG-80 | `codegen/rtlil_cast_context` | VLX-RTLIL, 6.24, 11.8 | 3 | rtlil of a cast to fewer bits keeps the sign the operands get from the whole expression |
+| CG-3001 | `codegen/rtlil_interface_widths` | VLX-RTLIL, 25.3, 25.5 | 3 | one rtlil module for each width and modport of the interfaces bound to a module |
+| CG-3002 | `codegen/emit_interface_widths` | VLX-EMIT, 25.3, 25.5 | 3 | elaborated output has one module for each width and modport of the interfaces bound to it |
+| CG-3003 | `codegen/rtlil_interface_port_array` | VLX-RTLIL, 25.3, 25.5 | 3 | rtlil ports for each element of an array of interface ports |
+| CG-3004 | `codegen/emit_interface_ports` | VLX-EMIT, 25.3, 25.5, 23.3.2.4 | 3 | elaborated output names the interface, modport and range of interface ports and keeps what a modport imports |
+| CG-3005 | `codegen/rtlil_interface_parts` | VLX-RTLIL, 25.3, 25.5 | 3 | rtlil ports for the parts of an interface signal that a module drives and for the rest |
+| CG-3006 | `codegen/rtlil_interface_nested` | VLX-RTLIL, 25.3, 25.5 | 3 | rtlil of interfaces inside interfaces, of signal and interface ports of interfaces, and of two ports bound to one interface |
+| CG-3007 | `codegen/rtlil_modport_expressions` | VLX-RTLIL, 25.5 | 3 | rtlil ports for the bits behind the expressions of a modport |
+| CG-3008 | `codegen/emit_modport_expressions` | VLX-EMIT, 25.5 | 3 | elaborated output keeps the expressions of modport ports, with one module for each modport |
+| CG-3009 | `codegen/emit_interface_types` | VLX-EMIT, 6.18, 25.3, 25.5 | 3 | elaborated output keeps typedefs of the types of a bound interface |
+| CG-4001 | `codegen/rtlil_parameter_values` | VLX-RTLIL, 23.10, 6.20.2, 6.20.3, 12.5.1 | 3 | parameter values that differ in x or z bits, in being real or in what a type name stands for give modules of their own |
+| CG-4002 | `codegen/rtlil_equal_parameters` | VLX-RTLIL, 23.10.1, 23.8, 25.3 | 3 | rtlil gives instances with equal parameters modules of their own when a defparam below them or the interface behind a port makes them differ; W-DEFPARAM |
+| CG-4003 | `codegen/emit_equal_parameters` | VLX-EMIT, 23.10.1, 23.8, 25.3 | 3 | elaborated output gives instances with equal parameters modules of their own when a defparam below them or the interface behind a port makes them differ; W-DEFPARAM |
+| CG-4004 | `codegen/emit_loop_variables` | VLX-EMIT, 12.7.1, 23.9, 27.4 | 3 | elaborated output leaves both variables of a for header alone when a generate block has signals with their names |
+| CG-4005 | `codegen/rtlil_function_above` | VLX-RTLIL, 23.8, 23.8.1, 13.4 | 3 | rtlil of functions and tasks found around an instance and above it, which read a signal there |
+| CG-4006 | `codegen/emit_blackbox_parameters` | VLX-EMIT, VLX-NETLIST, 23.10 | 3 | elaborated output keeps the parameters of black boxes by name and by position, with those a defparam sets; W-DEFPARAM |
+| CG-4007 | `codegen/rtlil_blackbox_parameters` | VLX-RTLIL, VLX-NETLIST, 23.10, 23.3.2.3 | 3 | rtlil has the parameters of black boxes, with those a defparam sets, and connects their implicit ports; W-DEFPARAM |
+| CG-4008 | `codegen/emit_error_instance_array` | VLX-EMIT, 23.10.1, 23.3.3.5 | 3 | elaborated output reports an instance array of which a defparam changes one element; W-DEFPARAM, E-EMIT-UNSUPPORTED |
+| CG-4009 | `codegen/emit_paths_above` | VLX-EMIT, 23.6, 23.8, 23.8.1, 27.4 | 3 | elaborated output names a signal, a constant and a function of a generate block of an instance above, and an instance above by the module that is written |
+| EL-2001 | `elab/array_concat_params` | 10.9, 7.4, 13.4.3 | 2 | array concatenations, slices, structure members, function results and conditional values of an array type in parameters |
+| EL-2002 | `elab/error_pattern_count_concat` | 10.9, 7.4 | 2 | an array concatenation or pattern with the wrong number of elements in a parameter, a packed array, an assignment and a port; E-PATTERN-COUNT |
+| DF-2001 | `dataflow/array_concat` | VLX-DATAFLOW, 10.9, 7.4 | 3 | an item of an array concatenation is one element at its width, or the elements of an array, in assignments, ports, arguments and results |
+| CG-2001 | `codegen/rtlil_array_concat` | VLX-RTLIL, 10.9, 7.4 | 3 | rtlil extends each item of an array concatenation to its element |
+| EL-2003 | `elab/param_override_typed` | 23.10.2, 23.10.1, 10.9, 6.20.2 | 2 | an override is evaluated at the type of the parameter: patterns, unsized literals, operators wider than their operands, also by position, by defparam and passed on; equal ones share a specialization; W-DEFPARAM |
+| EL-2004 | `elab/packed_array_signed_element` | 7.4.1, 11.8.1 | 2 | elements of a named signed type, structure or enum are signed in a packed array that is not, also in nested arrays, members and type parameters |
+| DF-2002 | `dataflow/packed_array_signed_element` | VLX-DATAFLOW, 7.4.1, 11.8.1 | 3 | run-time and constant selects of elements of a named signed type extend and compare with their sign, the whole array and a slice without; a state machine in such an element |
+| CG-2002 | `codegen/rtlil_signed_element` | VLX-RTLIL, 7.4.1, 11.8.1 | 3 | rtlil extends an element of a named signed type with its sign |
+| CG-2003 | `codegen/emit_unnamed_signed_element` | VLX-EMIT, 7.4.1, 6.20.3 | 3 | elaborated output keeps signed structures in packed arrays and reports elements of a signed type that a type parameter brings in; E-EMIT-UNSUPPORTED |
+| EL-2005 | `elab/type_argument_dims` | 6.20.3, 6.23, 7.4.1 | 2 | a named type with packed dimensions as a type parameter override, by name and by position, and as the operand of $bits, $size and type() |
+| DF-2003 | `dataflow/cast_member` | VLX-DATAFLOW, 6.24.1, 7.2 | 3 | a member of a value cast to a structure, narrower and wider values, nested and array members and selects of a member |
+| CG-2004 | `codegen/rtlil_cast_member` | VLX-RTLIL, 6.24.1, 7.2 | 3 | rtlil of a member of a value cast to a structure |
+| PA-2001 | `parse/typed_pattern` | 10.9, 6.24 | 1 | assignment patterns with a type name, a scoped name, a keyword or type() in front, as values and targets; casts with a keyword at the start of a dimension, a pattern and an argument |
+| PA-2002 | `parse/error_typed_pattern` | 10.9 | 1 | recovery in assignment patterns with a type in front, and one after a call; E-EXPECTED-TOKEN |
+| EL-2006 | `elab/typed_pattern` | 10.9, 6.24.1, 6.24.3 | 2 | constant patterns with a type in front, nested, selected from and as targets; casts of a pattern or bits to an array, const and type() casts |
+| EL-2007 | `elab/error_unknown_type_pattern` | 10.9 | 2 | a pattern whose type has other elements, is a value or is not declared; E-PATTERN-COUNT, E-UNKNOWN-TYPE, E-UNDECLARED |
+| DF-2004 | `dataflow/typed_pattern` | VLX-DATAFLOW, 10.9, 6.24 | 3 | patterns with a type in front as operands, arguments, results, connections and arrays, also behind a cast in parentheses |
+| DF-2005 | `dataflow/pattern_target` | VLX-DATAFLOW, 10.9 | 3 | an assignment pattern as a target gives each variable its element; targets of other widths are not followed; W-UNFOLLOWED |
+| CG-2005 | `codegen/rtlil_typed_pattern` | VLX-RTLIL, 10.9, 6.24 | 3 | rtlil of patterns with a type in front and as targets |
+| CG-2006 | `codegen/emit_typed_pattern` | VLX-EMIT, 10.9, 27.4 | 3 | elaborated output keeps the type in front of a pattern, renamed when a generate block declares it |
+| CG-2007 | `codegen/emit_pattern_default` | VLX-EMIT, 10.9.1, 27.4 | 3 | elaborated output renames a signal of a generate block in the default item of a pattern, and keeps a member name that is a key |
+| EL-2008 | `elab/pattern_type_keys` | 10.9.1, 10.9.2 | 2 | type keys in patterns: the last that matches wins, names and indexes come first, a type key and a default reach into nested structures and packed arrays |
+| EL-2009 | `elab/error_pattern_parts` | 10.9.1, 10.9.2 | 2 | nested patterns, replications and keys that name no member, no element or not all of them; E-PATTERN-COUNT, E-UNDECLARED |
+| DF-2006 | `dataflow/pattern_type_keys` | VLX-DATAFLOW, 10.9.1, 10.9.2 | 3 | type keys and a default with signals as values, down to the elements of a packed array |
+| EL-2010 | `elab/type_match_integers` | 6.22.1, 6.23, 10.9.2 | 2 | int, integer, time and byte match the vector of the same shape, in type comparisons and type keys; bits of a 2-state vector keep their type |
+| EL-2011 | `elab/struct_member_default` | 7.2.2, 13.4.3 | 2 | constant functions start variables and results of a structure type with the defaults of its members; a pattern replaces them |
+| DF-2007 | `dataflow/struct_member_default` | VLX-DATAFLOW, 7.2.2 | 3 | defaults of structure members are initial values of variables, ports and array elements, and the start of locals and results |
+| CG-2008 | `codegen/rtlil_struct_member_default` | VLX-RTLIL, 7.2.2 | 3 | rtlil starts a register with the defaults of its members, only the bits that have one |
+| CG-2009 | `codegen/emit_struct_member_default` | VLX-EMIT, 7.2.2 | 3 | elaborated output keeps the defaults of members, also of a structure that a type parameter brings in |
+| CG-2010 | `codegen/emit_unpacked_constants` | VLX-EMIT, 7.2, 7.4, 10.9 | 3 | elaborated output writes constants of unpacked structures as patterns and of arrays with a name as patterns or casts, enum elements with their type |
+| EL-18001 | `elab/const_function_locals` | 13.4.3, 9.6, 7.4 | 2 | constant functions give inner blocks their own variables and enum constants, and skip the parts of a target outside its variable |
+| EL-18002 | `elab/const_function_real` | 13.4.3, 11.4 | 2 | constant functions keep real results, variables and array elements; a compound assignment with a real is rounded after it; casts to real; x bits count as zero |
+| EL-18003 | `elab/const_nested` | 11.5.1, 11.4.12.1, 6.24 | 2 | nested constant indexes, counts, bounds and widths are evaluated once for each level |
+| EL-18004 | `elab/const_function_effects` | 13.4.3, 11.3, 11.4.2 | 2 | assignments and increments inside expressions of constant functions: their value, which operands are evaluated, and initial values, conditions and results with them |
+| EL-18005 | `elab/const_function_targets` | 13.4.3, 11.4.14.3, 7.4, 11.5.1 | 2 | targets in constant functions: streams, nested concatenations, slices and elements of any type, and selects partly outside a variable |
+| EL-18006 | `elab/slice_types` | 7.4, 20.6, 6.22, 6.23 | 2 | a slice keeps the element type and has the selected range; equal structures from two declarations are different types |
+| EL-18007 | `elab/string_to_bytes` | 5.9, 7.4 | 2 | a string literal fills an array of bytes from its left and leaves zeros in the rest |
+| EL-18008 | `elab/enum_step_unsigned` | 6.19, 13.4.3 | 2 | next and prev of an enum take their step count as an unsigned int |
+| EL-18009 | `elab/error_const_function_array_limit` | 13.4.3, 7.4 | 2 | an array of more than 65536 elements in a constant function is reported and leaves the result unknown; E-ELAB-LIMIT |
+| DF-18001 | `dataflow/const_function_matches` | VLX-DATAFLOW, 12.6, 13.4.3 | 3 | case matches and if matches in constant functions, with pattern variables, nested patterns and a guard |
+| DF-18002 | `dataflow/shift_assign_unsized` | VLX-DATAFLOW, 11.4.1, 11.4.10, 5.7.1, 10.9 | 3 | the right side of a compound shift has its own width, one bit for '1; a pattern assigned to a packed slice keeps its elements |
+| DF-18003 | `dataflow/shift_past_width` | VLX-DATAFLOW, 11.4.10 | 3 | an arithmetic shift by more than any width still depends on the sign bit |
+| DF-18004 | `dataflow/real_next_to_signal` | VLX-DATAFLOW, 6.20, 11.3 | 3 | a real constant alone is rounded into its target; in an expression with a signal it is reported as not followed; W-UNFOLLOWED |
+| DF-18005 | `dataflow/local_partly_unknown` | VLX-DATAFLOW, 11.8.2, 12.8 | 3 | a local that is narrower inside than declared keeps its zeros next to the iterations that do not set it |
+| CG-18001 | `codegen/rtlil_readmem_partial` | VLX-RTLIL, 21.4 | 3 | $readmemh writes only the words that its file gives, over what is set before |
+| CG-18002 | `codegen/emit_real_constants` | VLX-EMIT, 5.7.2, 6.20 | 3 | elaborated output writes real parameters as real literals, and infinite ones as divisions |
+| CG-1001 | `codegen/rtlil_inside_array` | VLX-RTLIL, 11.4.13, 12.5.4 | 3 | inside and case inside with unpacked arrays in the set become one comparison for each element |
+| CG-1002 | `codegen/rtlil_unsized_unknown` | VLX-RTLIL, 5.7.1 | 3 | unsized literals that start with x or z in wide contexts: a released bus, a branch, a casez label, a wildcard comparison and a port |
+| CG-5001 | `codegen/rtlil_static_state` | VLX-RTLIL, 6.21, 9.3.4 | 3 | rtlil has a wire and a register for a static variable of a block that keeps its value |
+| CG-5002 | `codegen/rtlil_optional_call` | VLX-RTLIL, 11.3.5, 13.5 | 3 | rtlil of a call that assigns, where it may not be evaluated, assigns only when it is |
+| CG-6001 | `codegen/rtlil_power` | VLX-RTLIL, 11.4.3 | 3 | rtlil of a power gives the base a sign only for an exponent that can be negative, and then a zero bit in front of an unsigned base |
+| CG-6002 | `codegen/rtlil_combined_reset` | VLX-RTLIL, 9.4.2 | 3 | rtlil makes one reset of the edges that a condition such as `!a \|\| !b` tests, also in front of another reset |
+| CG-6003 | `codegen/rtlil_error_clock_edges` | VLX-RTLIL, 9.4.2 | 3 | rtlil reports registers with two clocks, both edges of a clock, or an edge that no condition tests |
+| CG-6004 | `codegen/rtlil_clock_bit` | VLX-RTLIL, 9.4.2 | 3 | the edge of a vector is the edge of its least significant bit |
+| CG-6005 | `codegen/emit_constant_values` | VLX-EMIT, 5.7.1, 5.7.2, 5.9, 23.10 | 3 | elaborated output writes each x and z bit of a constant, large reals and the blanks in strings, and one module for each pattern |
+| CG-6006 | `codegen/rtlil_blackbox_values` | VLX-RTLIL, 23.10, 5.9 | 3 | a black-box cell gets the values of defparams, signed and real parameters, and the characters that string escapes stand for |
+| CG-6007 | `codegen/emit_blackbox_params` | VLX-EMIT, 23.10, 5.9 | 3 | elaborated output keeps the parameters of black-box cells, given by name, position or defparam |
+| CG-6008 | `codegen/rtlil_modport_partial` | VLX-RTLIL, 25.5 | 3 | a module that drives some bits of a modport member, by itself or below, has an output for them and an input for the others |
+| CG-6009 | `codegen/rtlil_reference_written` | VLX-RTLIL, 23.6, 23.8 | 3 | signals of other instances that are written in part, or read by two modules above, have one driver for each bit |
+| CG-6010 | `codegen/rtlil_countbits` | VLX-RTLIL, 20.9 | 3 | $countbits counts the bits equal to any of the control bits, constant or not; x and z match none |
+| CG-6011 | `codegen/emit_attributes` | VLX-EMIT, 5.12, 27.4 | 3 | elaborated output keeps the attributes of modules, ports, signals, memories, instances and procedures, their values computed |
+| CG-6012 | `codegen/rtlil_attributes` | VLX-RTLIL, 5.12, 27.4 | 3 | rtlil has the attributes of the top module, wires, memories and cells, strings as strings |
+| CG-6013 | `codegen/emit_attributes_nonansi` | VLX-EMIT, 5.12, 23.2.2.1 | 3 | normalized output keeps each attribute with what it was written for when ports move into the header |
+| CG-15001 | `codegen/rtlil_gate_array` | VLX-RTLIL, 28.3 | 3 | each gate of an array takes its bit of a vector and shares a terminal of one bit |
+| CG-6014 | `codegen/rtlil_reset_twice` | VLX-RTLIL, 9.4.2, 12.4 | 3 | rtlil writes several ifs that test the same reset as one, as Yosys finds a reset only in the first |
+| CG-5003 | `codegen/rtlil_case_complete` | VLX-RTLIL, 12.4.2, 12.5.1, 12.5.4 | 3 | rtlil of a case whose labels cover every value, and of a unique if, has no latch |
+| CG-6016 | `codegen/rtlil_reference_condition` | VLX-RTLIL, 23.6, 12.4, 12.5 | 3 | a signal of an instance below that a branch of an if or a case assigns gets its value |
+| CG-6017 | `codegen/rtlil_output_read_twice` | VLX-RTLIL, 23.3.3, 23.6 | 3 | an output port that is connected and also read by name has one connection |
+| EL-12001 | `elab/nonansi_port_signed` | 23.2.2 | 2 | a non-ANSI port and the net or variable that completes it are signed when either declaration is |
+| PP-12001 | `preprocess/macro_star_argument` | 22.5.1 | 1 | a star as the first or last argument of a macro, attributes and `@( *)` in an argument |
+| PA-12001 | `parse/event_star_trivia` | 9.4.2 | 1 | white space, line breaks and comments between the marks of `@(*)` |
+| PA-12002 | `parse/attributes_inside` | 5.12 | 1 | attributes on declarations in blocks and functions, structure members, modport ports and between a function name and its arguments |
+| CG-14001 | `codegen/rtlil_call_in_branch` | VLX-RTLIL, 13.5, 13.4.2 | 3 | the statements after an if or case read what a recursive task call in it assigned |
+| CG-14002 | `codegen/emit_block_labels_in_branches` | VLX-EMIT, 9.3.4, 9.6.2, 23.9, 27.4 | 3 | elaborated output keeps apart the blocks and labels that a generate loop repeats, also under if and case, with their end labels and disable |
+| CG-14003 | `codegen/emit_implication_parens` | VLX-EMIT, 11.3.2, 11.4.7 | 3 | a conditional operator beside -> or <-> is printed in parentheses, which some readers need although its precedence is higher |
+| CG-14004 | `codegen/rtlil_memory_initial_loop` | VLX-RTLIL, 9.2.1, 7.4.6, 12.7.1 | 3 | rtlil keeps an array a memory when an initial block sets its words in a loop or one by one, beside other variables |
+| DF-14001 | `dataflow/loop_start_value` | VLX-DATAFLOW, 12.7.1, 13.4 | 3 | a loop starts at the constant a variable holds or an argument has; one that starts at a signal is not unrolled when it counts by two or counts something else too; W-LOOP-UNROLL |
+| DF-14002 | `dataflow/loop_condition_width` | VLX-DATAFLOW, 11.6.1, 12.7.1, 12.8 | 3 | conditions that end a loop are evaluated at the width of the wider operand |
+| DF-14003 | `dataflow/loop_inner_runtime_rounds` | VLX-DATAFLOW, 12.7.1, 12.8, 13.3 | 3 | what an inner loop with a run-time number of rounds does may not happen in every round of the outer loop |
+| DF-14004 | `dataflow/loop_jump_possible_before` | VLX-DATAFLOW, 9.6.2, 12.8, 13.3 | 3 | a jump inside a loop ends it also when the same jump was possible before the loop |
+| DF-14005 | `dataflow/loop_hides_variable` | VLX-DATAFLOW, 12.7.1, 12.7.3, 6.21 | 3 | the variable a loop declares hides one from outside, which keeps its value |
+| DF-14006 | `dataflow/loop_task_changes_bound` | VLX-DATAFLOW, 12.7.1, 13.3 | 3 | a loop whose bound a task changes between its runs is not unrolled for the first value; W-LOOP-UNROLL |
+| DF-14007 | `dataflow/loop_inner_not_unrolled` | VLX-DATAFLOW, 9.6.2, 12.7.1 | 3 | an inner loop that turns out not to unroll leaves the constants of the loop around it alone |
+| DF-14008 | `dataflow/loop_step_variable` | VLX-DATAFLOW, 12.7.1 | 3 | a loop whose step is a constant held in a variable unrolls |
+| DF-14009 | `dataflow/disable_label` | VLX-DATAFLOW, 9.3.5, 9.6.2, 12.7.1 | 3 | disable of the label in front of a block or loop ends it, as the name after begin does |
+| DF-14010 | `dataflow/disable_not_followed` | VLX-DATAFLOW, 9.6.2 | 3 | a disable of a block in another process is reported; W-UNFOLLOWED |
+| DF-14011 | `dataflow/reference_arguments` | VLX-DATAFLOW, 13.5.2, 13.4 | 3 | a ref argument is the variable itself, also when a call reaches it by two names; a const ref argument can be used in an assign |
+| DF-14012 | `dataflow/reference_not_followed` | VLX-DATAFLOW, 13.5.2 | 3 | elements of an array are exchanged by reference; a call that may reach an element in a second way is reported; W-UNFOLLOWED |
+| DF-14013 | `dataflow/loop_variable_read_elsewhere` | VLX-DATAFLOW, 12.7.1, 13.3 | 3 | a variable of the module that a loop counts in drives what reads it outside the loop's procedure |
+| DF-14014 | `dataflow/hidden_variable_in_subroutine` | VLX-DATAFLOW, 9.3.4, 13.3, 13.4, 6.21 | 3 | a subroutine that has a variable of its own in a block still changes the one of the module with that name |
+| DF-15001 | `dataflow/wired_nets` | VLX-DATAFLOW, 6.6 | 3 | wired nets have several drivers without a warning, any other net does not; W-MULTI-DRIVER |
+| DF-15002 | `dataflow/port_inout` | VLX-DATAFLOW, 23.3 | 3 | an inout port and its net are one: what a pad drives reaches the net and the other pads |
+| DF-15003 | `dataflow/port_inout_conflict` | VLX-DATAFLOW, 23.3 | 3 | modules that always drive one net through their inout ports are reported at the net, those that can let go are not; W-MULTI-DRIVER, W-COMB-LOOP |
+| DF-15004 | `dataflow/port_output_narrow` | VLX-DATAFLOW, 23.3 | 3 | signals above the bits of an output port that is narrower than its connection are 0, or its sign; W-PORT-WIDTH |
+| DF-15005 | `dataflow/cell_pin_directions` | VLX-DATAFLOW, VLX-NETLIST | 3 | S of a mux is an input and S of an adder an output; nets of a cell without a known output are not undriven |
+| DF-15006 | `dataflow/function_reads_hierarchy` | VLX-DATAFLOW, 13.4, 23.6, 23.8 | 3 | a call is not constant when the function reads through an interface, an instance, a block or a name above |
+| DF-15007 | `dataflow/upward_copied_instance` | VLX-DATAFLOW, 23.8 | 3 | every copy of a module gets the items that name an instance declared later above it |
+| EL-15001 | `elab/implicit_net_expression` | 6.10, 23.3 | 2 | undeclared names in an expression that is connected to a port or a gate are implicit nets, but not the base of a select; N-IMPLICIT-NET, E-UNDECLARED |
+| DF-15008 | `dataflow/weak_driver` | VLX-DATAFLOW, 28.3, 10.3 | 3 | a drive strength below strong matters only on a net with other drivers, and is reported there; W-UNFOLLOWED |
+| DF-15009 | `dataflow/udp_first_value` | VLX-DATAFLOW, 29 | 3 | a primitive whose output leaves its first value once and for all, with and without an initial value; W-UNFOLLOWED |
+| CG-15002 | `codegen/rtlil_sibling_read` | VLX-RTLIL, 23.6 | 3 | signals of instances written before their reader and outputs that are connected already keep one connection |
+| CG-15003 | `codegen/rtlil_write_below` | VLX-RTLIL, 23.6, 12.4 | 3 | registers and logic above that write a signal of an instance under a condition drive an input of its module |
+| CG-15004 | `codegen/rtlil_wired_outputs` | VLX-RTLIL, 6.6, 23.3, 25.5 | 3 | outputs of instances take part in the or and the and of wired nets, also those in an interface |
+| CG-15005 | `codegen/rtlil_unknown_cells` | VLX-RTLIL, VLX-NETLIST, 23.3 | 3 | pins of undefined modules by position and of an array whose wide pins only Yosys can split |
+| CG-15006 | `codegen/rtlil_wired_tristate` | VLX-RTLIL, 6.6, 11.4 | 3 | a driver of a wired net that is z leaves it to the others; a value that is z in some bits gets a tristate cell for each part |
+| CG-15007 | `codegen/rtlil_name_clash` | VLX-RTLIL, 5.6, 23.3 | 3 | nets, cells and memories whose names are equal in RTLIL stay apart |
+| CG-15008 | `codegen/rtlil_error_wired_inout` | VLX-RTLIL, 6.6, 23.3 | 3 | several inout ports that drive one wired net have no rtlil form, one that drives it alone has; E-RTLIL-UNSUPPORTED |
+| DF-14015 | `dataflow/loop_runtime_start` | VLX-DATAFLOW, 12.7.1, 9.6.2 | 3 | a loop that starts at a signal goes through all values it can have, up or down, and leaves its variable where it ends |
+| EL-2012 | `elab/specialization_types` | 6.20.3, 6.20.2, 7.4.1, 27.5 | 2 | types that look alike are different specializations: a type of each parameterization of a module, element signs, defaults and members of unnamed structures, an enum; a real value; recursion on a type of the module itself |
+| CG-2011 | `codegen/rtlil_type_specializations` | VLX-RTLIL, 6.20.3, 7.4.1, 7.2.2 | 3 | rtlil has one module for each type of a type parameter, also when only element signs or member defaults differ |
+| CG-2012 | `codegen/emit_error_instance_path` | VLX-EMIT, 5.6.1, 27.6 | 3 | elaborated output reports an instance in a generate block whose path is the escaped name of a signal; E-EMIT-UNSUPPORTED |
+| DF-13001 | `dataflow/crossing_selected_clock` | VLX-DATAFLOW, 9.4.2 | 3 | a clock from a multiplexer, from gates that choose, from an index or from a test multiplexer stands for all the clocks it is chosen from, not for the select |
+| DF-13002 | `dataflow/crossing_clock_enable` | VLX-DATAFLOW, 9.4.2 | 3 | a latch that opens on the clock it gates holds an enable, also when two gates share it; a register of another domain that gates or selects a clock crosses to what the clock loads |
+| DF-13003 | `dataflow/crossing_same_names_clock` | VLX-DATAFLOW, 9.4.2 | 3 | a bit named in same is a clock, so what it is gated with is an enable even when nothing uses the clock itself |
+| DF-13004 | `dataflow/crossing_reset_single` | VLX-DATAFLOW, 9.4.2.2 | 3 | a reset does not end synchronously in a register that loads a constant when nothing follows it or other logic reads it |
+| DF-13005 | `dataflow/crossing_bit_registers` | VLX-DATAFLOW, 9.4.2, 27.4 | 3 | a vector that is stored in one flip-flop module for each bit is one signal: a binary count is skewed, also when its bits have names of their own and one register loads them, and one in Gray code is not |
+| DF-13006 | `dataflow/crossing_black_box` | VLX-DATAFLOW, VLX-NETLIST, 9.4.2 | 3 | a black box without inputs that change makes a clock of its own; one whose outputs are not known can drive what is connected to it, and uses the first stage of a synchronizer |
+| DF-13007 | `dataflow/crossing_tied_enable` | VLX-DATAFLOW, 9.4.2, 23.3.3 | 3 | flip-flops with an enable that is tied high and stages with a reset from two sources synchronize, one whose reset is from the other domain or that loads two others does not |
+| DF-13008 | `dataflow/fsm_first_states` | VLX-DATAFLOW, 6.8 | 3 | a state machine can start in the initial value of its register and in what a second asynchronous reset loads |
+| DF-13009 | `dataflow/fsm_packed_array` | VLX-DATAFLOW, 7.4.1, 6.19 | 3 | each element of a packed array of states is a state machine when the whole array is loaded at once |
+| DF-13010 | `dataflow/fsm_next_state_steps` | VLX-DATAFLOW, 23.3.3, 12.5 | 3 | the next state is followed through a module of its own and several signals, and tests of the state decide which of many nested choices can be reached |
+| DF-13011 | `dataflow/scan_black_box_reset` | VLX-DATAFLOW, VLX-NETLIST, 9.4.2.2 | 3 | a scan test does not control an asynchronous reset that only a black box makes, but one that it combines from inputs |
+| DF-13012 | `dataflow/unary_operands` | VLX-DATAFLOW, 11.4.9, 5.5 | 3 | a unary operator or a select of the result of another unary operator is written with parentheses |
+| DF-27001 | `dataflow/constant_part_inside_element` | 11.5.1, 7.4.6, 13.4.3 | 3 | a part select partly outside a packed element does not write the element next to it, in a constant function as in a process |
+| DF-14016 | `dataflow/loop_case_covered` | VLX-DATAFLOW, 12.5, 12.7.1 | 3 | a case item that a loop variable covers in some rounds only is not reported, one that is covered in all is; W-CASE-COVERED |
+| DF-15011 | `dataflow/cell_array` | VLX-DATAFLOW, VLX-NETLIST, 23.3 | 3 | each element of an array of undefined cells drives its part of a connection |
+| DF-15010 | `dataflow/port_inout_bits` | VLX-DATAFLOW, 23.3 | 3 | drivers of a net through inout ports are compared bit by bit, and bits of a port outside its net are not driven by it; W-PORT-WIDTH |
+| EL-15002 | `elab/port_width_terminals` | 28.3, 29 | 2 | a terminal of a gate or a primitive has one bit; an unsized constant that fits is one; W-PORT-WIDTH |
+| CG-15009 | `codegen/rtlil_error_wired_output` | VLX-RTLIL, 6.6, 23.3 | 3 | an output or a net that can be z has no rtlil form on a wired net with other drivers; alone, or itself wired, it has; E-RTLIL-UNSUPPORTED |
+| CG-15010 | `codegen/rtlil_wired_shared` | VLX-RTLIL, 6.6, 23.6 | 3 | a module that drives a wired net of another one reads what all its drivers give |
+| CG-15011 | `codegen/rtlil_released` | VLX-RTLIL, 6.6, 10.3 | 3 | an assignment of z alone writes nothing where a net has another driver or is an inout port |
+| CG-15012 | `codegen/rtlil_net_both_sides` | VLX-RTLIL, 6.6, 23.6 | 3 | a net that its module and one above drive with z is an inout port |
+| CG-15013 | `codegen/rtlil_named_from_top` | VLX-RTLIL, 23.6, 23.8 | 3 | a signal named from the top is the same one in every instance, also below the one that holds it |
+| CG-15014 | `codegen/rtlil_mixed_names` | VLX-RTLIL, 23.6 | 3 | a module whose instances mean different signals by one name is written once for each |
+| CG-15015 | `codegen/emit_function_reads_block` | VLX-EMIT, 13.4, 27.6 | 3 | a function of the module reads signals of generate blocks by their name in the elaborated output, and comes after them |
+| EL-16001 | `elab/error_recursive_definitions` | 11.12, 13.4, 13.5 | 2 | a let, a result type, an argument type and a default argument that use themselves are reported, a let given to itself is not; E-RECURSIVE-DEF |
+| DF-16002 | `dataflow/let_scope` | 11.12 | 3 | a let used in another let reads the signals around its own declaration |
+| CG-16004 | `codegen/rtlil_recursion_ends_in_operator` | VLX-RTLIL, 11.3.5, 11.4.7, 11.4.11, 13.4.2 | 3 | a recursive function ends where a constant operand of `?:`, `&&` or a logical or decides the result |
+| EL-16006 | `elab/error_recursive_tree` | 23.3.2 | 2 | two modules that instantiate each other more than once without an end are reported once; E-RECURSIVE-INST |
+| EL-16007 | `elab/error_structure_size` | 7.2 | 2 | structures of structures that multiply their members at each level, without adding bits, are limited; E-ELAB-LIMIT |
+| DF-16008 | `dataflow/index_extreme_bounds` | 7.4.6, 10.9.1, 21.4 | 3 | bounds and indices at the ends of 64-bit numbers select nothing, or an unknown element that keeps what it depends on |
+| CG-16009 | `codegen/rtlil_upward_shared` | VLX-RTLIL, 23.6, 23.8 | 3 | instances of one module share an RTLIL module when a name found above means the same place in each, and have their own when it does not |
+| CG-16010 | `codegen/rtlil_upward_block` | VLX-RTLIL, 23.6, 23.8, 27.4 | 3 | names of a generate block around an instance, read and written in the module of the instance |
+| DF-16011 | `dataflow/fixed_loop_not_unrolled` | 12.7.1, VLX-CONST | 3 | a signal held at a value and read by a loop that was not unrolled is a constant of its own width; W-LOOP-UNROLL |
+| DF-16012 | `dataflow/large_array_pattern` | 10.9.1 | 3 | a pattern gives every element of an array with more than 65,536, also with a replication or a key |
+| EL-16013 | `elab/error_pattern_replication` | 10.9.1 | 2 | a replication in an assignment pattern has as many values as the array has elements, and a constant array has a largest size; E-PATTERN-COUNT, E-ELAB-LIMIT |
+| CG-16014 | `codegen/rtlil_read_between_instances` | VLX-RTLIL, 23.3.3, 23.6 | 3 | a signal inside one instance that a later instance reads, by name and in a connection, is connected at both |
+| CG-4010 | `codegen/emit_names_above` | VLX-EMIT, 23.6, 23.8, 23.10.1 | 3 | elaborated output gives constants of an instance above their values and names its functions by the module that is written, also when equal parents differ in another child; W-DEFPARAM |
+| CG-4011 | `codegen/rtlil_signals_above` | VLX-RTLIL, 23.8, 23.10.1 | 3 | rtlil of a module that reads a signal of the instance above it, or of one beside it, in modules that are used several times; W-DEFPARAM |
+| CG-4012 | `codegen/emit_scopes_above` | VLX-EMIT, 23.6, 23.8, 27.4 | 3 | elaborated output names a signal by a generate block around an instance above, and gives the value of a constant of an instance beside it |
+| CG-28001 | `codegen/rtlil_member_default_driven` | VLX-RTLIL, 7.2.2 | 3 | the default of a structure member is no start value in rtlil of bits that an assignment or an instance drives |
+| EL-28002 | `elab/error_pattern_integer` | 10.9.1 | 2 | an assignment pattern for an integer type has one value for each bit; E-PATTERN-COUNT |
+| EL-28003 | `elab/conditional_array_unknown` | 11.4.11 | 2 | with an unknown condition, the elements in which two constant arrays differ get the default of their type |
+| CG-28004 | `codegen/emit_error_real_member` | VLX-EMIT, 7.2 | 3 | elaborated output reports a constant structure with a real member, whose value it does not have; E-EMIT-UNSUPPORTED |
+| CG-28005 | `codegen/emit_pattern_member_key` | VLX-EMIT, 10.9.2, 27.4 | 3 | elaborated output keeps a member name that is a key when a constant of the generate block has the same name |
+| DF-19001 | `dataflow/memory_write_order` | VLX-DATAFLOW, 10.4.2 | 3 | a write at a run-time index is off when a later assignment sets the same bits, and wins over an earlier one |
+| DF-19002 | `dataflow/select_position` | VLX-DATAFLOW, 7.4.6, 11.5.1 | 3 | a select at a run-time index names the row, the member and the direction that it selects with, and memory ports the element |
+| DF-19003 | `dataflow/task_not_followed_outputs` | VLX-DATAFLOW, 13.4.2 | 3 | what a task that is not followed assigns is unknown after the call, not what it was before; W-UNFOLLOWED |
+| DF-19004 | `dataflow/hold_by_bits` | VLX-DATAFLOW, 10.4.2 | 3 | bits of a register that keep their value show it next to the hold, so that their enable is found |
+| DF-19005 | `dataflow/index_reach` | VLX-DATAFLOW, 11.5.1 | 3 | a run-time index reads only the bits that its width can reach |
+| EL-19006 | `elab/error_call_arguments` | 13.5.3, 13.5.4 | 2 | a call gives every argument without a default, and no other; E-CALL-ARGS |

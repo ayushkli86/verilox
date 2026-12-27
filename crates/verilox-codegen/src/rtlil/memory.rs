@@ -98,12 +98,10 @@ pub(super) fn memories(
         for e in &p.events {
             uses.reject_all(&e.expr);
         }
-        if p.kind == ProcessKind::Initial && uses.initialize(&p.body) {
-            continue;
-        }
-        uses.statement(&p.body, clocked(p));
-        if matches!(p.kind, ProcessKind::Initial | ProcessKind::Final) {
-            live_exprs(&p.body, &mut |e| uses.reject(e));
+        match p.kind {
+            ProcessKind::Initial => uses.initialize(&p.body),
+            ProcessKind::Final => live_exprs(&p.body, &mut |e| uses.reject(e)),
+            _ => uses.statement(&p.body, clocked(p)),
         }
     }
     for f in &inst.functions {
@@ -174,54 +172,45 @@ struct Uses {
 }
 
 impl Uses {
-    /// Takes the contents of a whole array from a constant; whether `s` is
-    /// such an assignment.
-    fn initialize(&mut self, s: &Stmt) -> bool {
-        let one = match s {
-            Stmt::Block(v) => match v.as_slice() {
-                [one] => one,
-                _ => {
-                    let all = v.iter().all(|s| self.initializes(s));
-                    return all && v.iter().all(|s| self.initialize(s));
+    /// Takes the contents of the arrays from the constants an initial process
+    /// assigns to them; an array it uses in another way is no memory.
+    fn initialize(&mut self, s: &Stmt) {
+        match s {
+            Stmt::Block(v) => v.iter().for_each(|s| self.initialize(s)),
+            Stmt::Assign { lhs, rhs, .. } => {
+                let filled = match (lhs.as_slice(), &rhs.kind) {
+                    ([target], ExprKind::Const(value)) => self.fill(target, value),
+                    _ => false,
+                };
+                if !filled {
+                    stmt_exprs(s, &mut |e| self.reject(e));
                 }
-            },
-            s => s,
-        };
-        let Stmt::Assign { lhs, rhs, .. } = one else {
-            return false;
-        };
-        let ([target], ExprKind::Const(value)) = (lhs.as_slice(), &rhs.kind) else {
-            return false;
-        };
-        let ExprKind::Signal { signal, lsb: 0, .. } = &target.kind else {
-            return false;
-        };
-        let Some(memory) = self.found.get_mut(signal) else {
-            return false;
-        };
-        let whole = u64::from(memory.word) * u64::from(memory.size);
-        if u64::from(target.width) != whole || u64::from(value.width()) != whole {
-            return false;
+            }
+            _ => live_exprs(s, &mut |e| self.reject(e)),
         }
-        memory.init = Some(value.clone());
-        true
     }
 
-    /// Whether [`Uses::initialize`] takes `s`, without taking it.
-    fn initializes(&self, s: &Stmt) -> bool {
-        let Stmt::Assign { lhs, rhs, .. } = s else {
+    fn fill(&mut self, target: &Expr, value: &LogicVec) -> bool {
+        let ExprKind::Signal { signal, lsb, .. } = target.kind else {
             return false;
         };
-        let ([target], ExprKind::Const(value)) = (lhs.as_slice(), &rhs.kind) else {
+        let Some(memory) = self.found.get_mut(&signal) else {
             return false;
         };
-        let ExprKind::Signal { signal, lsb: 0, .. } = &target.kind else {
+        let size = memory.word.saturating_mul(memory.size);
+        let end = lsb.saturating_add(target.width);
+        if end > size || value.width() != target.width {
             return false;
-        };
-        self.found.get(signal).is_some_and(|m| {
-            let whole = u64::from(m.word) * u64::from(m.size);
-            u64::from(target.width) == whole && u64::from(value.width()) == whole
-        })
+        }
+        if target.width == size {
+            memory.init = Some(value.clone());
+            return true;
+        }
+        let init = memory.init.get_or_insert_with(|| LogicVec::xs(size));
+        for k in 0..target.width {
+            init.set(lsb + k, value.get(k));
+        }
+        true
     }
 
     fn reject(&mut self, e: &Expr) {

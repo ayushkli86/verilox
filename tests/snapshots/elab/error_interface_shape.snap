@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "arrays of interfaces on ports of another shape, and interfaces, elements and modports that do not exist"
+input_file: tests/fixtures/elab/error_interface_shape.sv
+---
+== diagnostics ==
+E-UNDECLARED 15:13 't' is not a modport of 'bus'
+E-INTERFACE-PORT 20:11 interface port 'b' of 'u0' is connected to an array of interfaces
+E-INTERFACE-PORT 21:11 interface port 'b' of 'u1' is an array but is connected to one interface
+E-INTERFACE-PORT 22:11 interface port 'b' of 'u2' is connected to an array of another shape
+E-INTERFACE-PORT 23:15 interface port 'b' of 'u3' is connected to an array of another shape
+E-UNDECLARED 24:7 no interface 'b' for the implicit connection of port 'b'
+E-UNDECLARED 25:14 'xs[3]' does not exist
+E-UNDECLARED 26:14 't' is not declared in 'top.x'
+== output ==
+top (module top)
+top.u0 (module one)
+  port interface b
+top.u1 (module two)
+  port interface b
+top.u2 (module two)
+  port interface b
+top.u3[0] (module two)
+  port interface b
+top.u3[1] (module two)
+  port interface b
+top.u4 (module one)
+  port interface b
+top.u5 (module one)
+  port interface b
+top.u6 (module one)
+  port interface b
+top.u7 (module bad)
+  port interface b
+top.x (interface bus)
+  modport s: input d
+  var d: logic width 1
+top.xs[0] (interface bus)
+  modport s: input d
+  var d: logic width 1
+top.xs[1] (interface bus)
+  modport s: input d
+  var d: logic width 1
+top.xs[2] (interface bus)
+  modport s: input d
+  var d: logic width 1
+-- specializations --
+top: 1
+one: 4
+two: 4
+bad: 1
+bus: 4

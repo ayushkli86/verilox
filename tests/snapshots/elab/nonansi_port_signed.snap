@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a non-ANSI port and its net or variable are signed when either declaration is
+input_file: tests/fixtures/elab/nonansi_port_signed.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic signed[3:0]
+  port input b: logic signed[3:0]
+  port input c: logic signed[3:0]
+  port output y: reg signed[3:0]
+  port output z: logic[7:0]
+  net a: logic signed[3:0] width 4 signed
+  net b: logic signed[3:0] width 4 signed
+  net c: logic signed[3:0] width 4 signed
+  var y: reg signed[3:0] width 4 signed
+  net z: logic[7:0] width 8
+-- specializations --
+top: 1

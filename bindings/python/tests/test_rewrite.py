@@ -45,6 +45,12 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(files["top.sv"], TOP.replace(".a(p)", ".din(p)"))
         self.assertEqual(r.finish(), [])
 
+    def test_edited_files_have_the_names_of_locations(self):
+        r = verilox.Rewriter(self.design)
+        r.insert("child", "logic t;")
+        [(path, _)] = r.finish()
+        self.assertEqual(path, self.design.instance("top.u").ports[0].location.file)
+
     def test_add_remove_and_insert(self):
         r = verilox.Rewriter(self.design)
         r.add_port("child", "input", "logic [3:0]", "b")
@@ -57,6 +63,29 @@ class Rewrite(unittest.TestCase):
             "module child (\n  input  logic a, // data\n  input logic [3:0] b\n);\n"
             "  assign y = a;\n  logic t;\nendmodule\n",
         )
+
+    def test_edits_compile_in_place_of_their_files(self):
+        r = verilox.Rewriter(self.design)
+        r.rename("child", "a", "din")
+        folder = Path(self.dir.name)
+        files = [folder / "child.sv", folder / "top.sv"]
+        design = verilox.compile(files, texts=dict(r.finish()))
+        self.assertEqual(design.diagnostics, [])
+        self.assertEqual(design.signal("top.u.din").width, 1)
+        self.assertEqual(design.emit().count("module child"), 1)
+
+    def test_edited_texts_keep_their_names(self):
+        folder = Path(self.dir.name)
+        name = f"{folder}/../{folder.name}/child.sv"
+        texts = {name: CHILD}
+        for old, new in [("a", "din"), ("din", "word")]:
+            design = verilox.compile([folder / "child.sv"], texts=texts)
+            self.assertEqual(design.instance("child").location.file, name)
+            r = verilox.Rewriter(design)
+            r.rename("child", old, new)
+            texts.update(r.finish())
+        self.assertEqual(list(texts), [name])
+        self.assertIn("y = word", texts[name])
 
     def test_crlf_file_keeps_its_line_endings(self):
         path = Path(self.dir.name) / "child.sv"
@@ -77,6 +106,22 @@ class Rewrite(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown port direction"):
             r.add_port("child", "sideways", "", "b")
         self.assertEqual(r.finish(), [])
+
+    def test_edits_of_the_same_text_are_refused(self):
+        r = verilox.Rewriter(self.design)
+        r.rename("child", "a", "din")
+        with self.assertRaisesRegex(ValueError, "two edits change the same text"):
+            r.remove_port("child", "a")
+        self.assertEqual(len(r.finish()), 2)
+
+    def test_edits_that_finish_refuses_stay(self):
+        path = Path(self.dir.name) / "latin.sv"
+        path.write_bytes(b"module m (input logic a);\n  // \xb5m\nendmodule\n")
+        r = verilox.Rewriter(verilox.compile([str(path)]))
+        r.rename("m", "a", "b")
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "latin.sv is not UTF-8"):
+                r.finish()
 
 
 if __name__ == "__main__":

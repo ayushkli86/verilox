@@ -1,0 +1,34 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a value is compared with every element of an unpacked array in the set, constants and signals, in inside and case inside"
+input_file: tests/fixtures/dataflow/inside_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.z, top.w, top.k
+top.tab
+  comb input
+  read by top.z, top.k
+top.s
+  comb input
+  read by top.w
+top.y
+  comb assign @9:10 <- (((top.a == 8'd16) || (top.a ==? 8'b10zzzz)) || (top.a == 8'd48))
+top.z
+  comb assign @10:10 <- (((top.a ==? top.tab[0]) || (top.a ==? top.tab[1])) || (top.a == 8'd255))
+top.w
+  comb assign @11:10 <- ((top.a[3:0] ==? 16'd4660[top.s * -8 + 8 +: 8][7:4]) || (top.a[3:0] ==? 16'd4660[top.s * -8 + 8 +: 8][3:0]))
+top.k
+  comb always_comb @12:3 <- ((((top.a == 8'd16) || (top.a ==? 8'b10zzzz)) || (top.a == 8'd48)) ? 2'b1 : (((top.a ==? top.tab[0]) || (top.a ==? top.tab[1])) ? 2'b10 : 2'b0))
+-- cones --
+fan-out of top.a: top.y, top.z, top.w, top.k
+fan-out of top.tab: top.z, top.k
+fan-out of top.s: top.w
+fan-in of top.y: top.a
+fan-in of top.z: top.a, top.tab
+fan-in of top.w: top.a, top.s
+fan-in of top.k: top.a, top.tab

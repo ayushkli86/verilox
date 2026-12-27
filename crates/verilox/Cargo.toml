@@ -10,6 +10,8 @@ repository.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
+# Reads the guide, which is not in the package.
+exclude = ["tests/examples.rs"]
 
 [lints]
 workspace = true

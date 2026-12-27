@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use verilox_diag::{Code, Diagnostic};
-use verilox_elab::ir::{Edge, ExprKind, ProcessKind};
+use verilox_elab::internal::{cell_arrays, interface_ports, is_deep, wired, Tree};
+use verilox_elab::ir::{Connection, Edge, ExprKind, ProcessKind};
 use verilox_elab::{Design, Direction, InstanceId, InstanceKind, SignalId};
 use verilox_span::internal::on_large_stack;
 use verilox_span::Span;
 
 use crate::clock::{Clock, Timing};
 use crate::cone::{affected, sources};
-use crate::exec::{self, slice, Outcome};
+use crate::exec::{self, cut, exact, Outcome, Reach};
 use crate::index::{Lists, Numbers};
-use crate::lint::{Clocked, Lint};
+use crate::joint;
+use crate::lint::{is_computed, Clocked, Lint};
 use crate::node::{signal_name, BySignal, Node, NodeRef};
 use crate::ranges::Ranges;
 use crate::select::SignalBits;
@@ -178,6 +180,8 @@ pub struct WritePort {
     pub width: u32,
     /// Data.
     pub data: NodeRef,
+    /// The bits written, as a value that reads them.
+    pub element: NodeRef,
 }
 
 /// A read port of a memory.
@@ -190,6 +194,8 @@ pub struct ReadPort {
     pub target: SignalId,
     /// Read on a clock edge rather than combinationally.
     pub synchronous: bool,
+    /// The bits read.
+    pub element: NodeRef,
 }
 
 /// An unpacked array written through run-time addresses.
@@ -248,6 +254,11 @@ pub struct Dataflow {
     events: BySignal<Vec<Trigger>>,
     by_process: Lists,
     proc_reads: BTreeSet<SignalId>,
+    /// Drivers that connections of ports in both directions stand for.
+    pub(crate) joints: std::ops::Range<usize>,
+    /// Bits connected to black boxes without a known output, which may read
+    /// or drive them.
+    pub(crate) unknown_pins: BySignal<Ranges>,
     /// Whether some value nests too deeply to recurse on any thread.
     deep: bool,
     pub(crate) wires: OnceLock<Wires>,
@@ -257,9 +268,8 @@ pub struct Dataflow {
 /// conventions).
 fn is_cell_output(port: &str) -> bool {
     let p = port.to_ascii_uppercase();
-    let base = p.trim_end_matches(|c: char| c.is_ascii_digit());
     matches!(
-        base,
+        pin_name(&p),
         "Y" | "Q"
             | "QN"
             | "Q_N"
@@ -277,12 +287,20 @@ fn is_cell_output(port: &str) -> bool {
             | "GCLK"
             | "ECK"
             | "QB"
+            | "DO"
+            | "DOUT"
+            | "RDATA"
     )
+}
+
+/// A pin without its number.
+fn pin_name(port: &str) -> &str {
+    port.trim_end_matches(|c: char| c.is_ascii_digit())
 }
 
 /// Bit ranges of signals an expression names, most significant first,
 /// for driving through an output connection.
-fn targets(e: &verilox_elab::ir::Expr, out: &mut Vec<(SignalId, u32, u32)>) {
+pub(crate) fn targets(e: &verilox_elab::ir::Expr, out: &mut Vec<(SignalId, u32, u32)>) {
     match &e.kind {
         ExprKind::Signal {
             signal: sig, lsb, ..
@@ -341,6 +359,73 @@ impl Dataflow {
         self.numbers.get(sig).map_or(&[], |n| self.readers.of(n))
     }
 
+    /// Whether a connection in both directions brings the driver of a port
+    /// from the net outside.
+    fn is_from_outside(&self, i: usize) -> bool {
+        self.joints.contains(&i) && matches!(self.drivers[i].origin, Origin::PortIn { .. })
+    }
+
+    /// The signal of a port whose value the driver passes on.
+    fn port_behind(&self, i: usize) -> Option<SignalId> {
+        let d = &self.drivers[i];
+        let out = matches!(d.origin, Origin::PortOut { .. });
+        out.then(|| d.value.signals().first().copied())?
+    }
+
+    /// Whether the driver gives a port back to a net that also drives it.
+    fn is_way_back(&self, i: usize) -> bool {
+        let port = self.port_behind(i).filter(|_| self.joints.contains(&i));
+        let drivers = port.map_or(&[][..], |p| self.indexes_of(p));
+        drivers.iter().any(|&i| self.is_from_outside(i))
+    }
+
+    /// The bits that the driver never leaves to others with z, also not
+    /// behind the port that it passes on. `known` has those of the drivers
+    /// looked at before.
+    fn held_bits(&self, i: usize, known: &mut HashMap<usize, Ranges>) -> Ranges {
+        if let Some(held) = known.get(&i) {
+            return held.clone();
+        }
+        // Outputs connected to each other come back here.
+        known.insert(i, Ranges::default());
+        let d = &self.drivers[i];
+        let out = matches!(d.origin, Origin::PortOut { .. });
+        let parts = exec::concat_parts(&d.value).map_or(std::slice::from_ref(&d.value), |p| p.0);
+        let mut held = Ranges::default();
+        let mut at = d.lsb;
+        for part in parts.iter().rev() {
+            let end = match (parts, part.width()) {
+                ([_, _, ..], Some(width)) => at.saturating_add(width),
+                _ => d.lsb.saturating_add(d.width),
+            };
+            match &**part {
+                Node::Signal { signal, lsb, width } if out => {
+                    let to = |bit: u32| at.saturating_add(bit - lsb);
+                    let mut driven = Ranges::default();
+                    for (i, _, low, end) in
+                        self.drivers_in(*signal, *lsb, lsb.saturating_add(*width))
+                    {
+                        if self.is_from_outside(i) {
+                            continue;
+                        }
+                        driven.add(low, end);
+                        for (low, end) in self.held_bits(i, known).within(low, end) {
+                            held.add(to(low), to(end));
+                        }
+                    }
+                    for (low, end) in driven.missing(*lsb, lsb.saturating_add(*width)) {
+                        held.add(to(low), to(end));
+                    }
+                }
+                v if v.has_z() => {}
+                _ => held.add(at, end),
+            }
+            at = end;
+        }
+        known.insert(i, held.clone());
+        held
+    }
+
     /// Drivers that an edge of some of the bits of `sig` triggers.
     pub(crate) fn triggered(&self, sig: SignalId, bits: &Ranges) -> BTreeSet<usize> {
         let events = self.events.get(&sig).into_iter().flatten();
@@ -352,16 +437,78 @@ impl Dataflow {
     }
 }
 
+/// The direction of `sig` when it is a port of a top module, or a signal of
+/// the interface behind one.
+fn top_direction(design: &Design, sig: SignalId) -> Option<Direction> {
+    let mut at = sig.instance();
+    let is_top = design.tops.contains(&at);
+    if !is_top && design[at].kind != InstanceKind::Interface {
+        return None;
+    }
+    let name = &design[at].signals.get(sig.index())?.name;
+    if is_top {
+        return design[at].port(name).map(|p| p.direction);
+    }
+    while design[at].kind == InstanceKind::Interface {
+        let parent = design[at].parent?;
+        let mut ports = interface_ports(&design[parent]).iter();
+        if let Some(p) = ports.find(|p| p.interface == at) {
+            let mut modports = design[at].modports.iter();
+            let modport = p.modport.as_ref();
+            let modport = modport.and_then(|m| modports.find(|x| x.name == *m));
+            let listed = modport.filter(|_| at == sig.instance());
+            let listed = listed.and_then(|m| m.members.iter().find(|(n, _)| n == name));
+            return Some(listed.map_or(Direction::InOut, |(_, d)| *d));
+        }
+        at = parent;
+    }
+    None
+}
+
 /// Whether `sig` is a port of a top module other than an input.
 pub(crate) fn is_output(design: &Design, sig: SignalId) -> bool {
-    let id = sig.instance();
-    if !design.tops.contains(&id) {
-        return false;
+    top_direction(design, sig).is_some_and(|d| d != Direction::In)
+}
+
+/// What is outside a top module drives the bits of the interfaces behind its
+/// ports that nothing in it drives.
+fn outside_drivers(design: &Design, drivers: &mut Vec<Driver>) {
+    let mut open: BTreeMap<SignalId, Ranges> = BTreeMap::new();
+    for &top in &design.tops {
+        for p in interface_ports(&design[top]) {
+            let mut inside = vec![p.interface];
+            while let Some(id) = inside.pop() {
+                let signals = (0..design[id].signals.len()).map(|k| SignalId::new(id, k));
+                let given = |s: &SignalId| top_direction(design, *s) != Some(Direction::Out);
+                open.extend(signals.filter(given).map(|s| (s, Ranges::default())));
+                inside.extend(design[id].children.iter().copied());
+            }
+        }
     }
-    let inst = &design[id];
-    let name = inst.signals.get(sig.index()).map(|s| s.name.as_str());
-    name.and_then(|n| inst.port(n))
-        .is_some_and(|p| p.direction != Direction::In)
+    if open.is_empty() {
+        return;
+    }
+    for d in drivers.iter() {
+        if let Some(bits) = open.get_mut(&d.signal) {
+            bits.add(d.lsb, d.lsb.saturating_add(d.width));
+        }
+    }
+    for (signal, bits) in open {
+        let Some(s) = design[signal.instance()].signals.get(signal.index()) else {
+            continue;
+        };
+        for (lsb, end) in bits.missing(0, total_width(design, signal)) {
+            drivers.push(Driver {
+                signal,
+                lsb,
+                width: end - lsb,
+                value: Node::Unknown(Vec::new()).into(),
+                origin: Origin::External,
+                kind: DriverKind::Comb,
+                span: s.span,
+            });
+        }
+    }
 }
 
 fn top_inputs(design: &Design) -> BTreeSet<SignalId> {
@@ -415,8 +562,8 @@ struct Found {
     task_reads: BTreeSet<SignalId>,
     /// Bits that processes wait for.
     events: Vec<(SignalBits, bool, ProcessId)>,
-    /// Memories that processes write.
-    writers: Vec<(SignalId, ProcessId)>,
+    /// Memories that processes write, and the bits each write can change.
+    writers: Vec<(SignalId, ProcessId, Reach)>,
     timing: HashMap<(InstanceId, usize), Timing>,
     /// Loops whose iterations are not known.
     loops: BTreeSet<Span>,
@@ -431,11 +578,13 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
     for (index, p) in design[id].processes.iter().enumerate() {
         let out: Outcome = exec::run(design, id, p);
         let edge = is_edge_triggered(p);
-        let first_event = found.events.len();
+        let (mut listed, mut computed) = (Vec::new(), Vec::new());
         for e in &p.events {
             let edge = e.edge != Edge::Any;
             let mut named = e.expr.signals();
-            exec::value(design, id, &e.expr).visit(&mut |n| {
+            let first = found.events.len();
+            let value = exec::value(design, id, &e.expr);
+            value.visit(&mut |n| {
                 let bits = match n {
                     Node::Signal { signal, lsb, width } => SignalBits::new(*signal, *lsb, *width),
                     Node::Dynamic { signal, .. } => SignalBits::all(*signal),
@@ -448,6 +597,10 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
             found
                 .events
                 .extend(rest.map(|bits| (bits, edge, (id, index))));
+            match !edge && is_computed(&value) {
+                true => computed.push(value),
+                false => listed.extend(found.events[first..].iter().map(|e| e.0)),
+            }
         }
         let timing = Timing::new(
             design,
@@ -462,10 +615,11 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
             found.unfollowed.extend(out.unfollowed);
             found.lint.case_items(&p.body);
         }
-        let listed: Vec<SignalBits> = found.events[first_event..].iter().map(|e| e.0).collect();
         let assigned = out.values.iter();
         let assigned = assigned.map(|(s, seg)| SignalBits::new(*s, seg.lsb, seg.width));
-        let assigned: Vec<SignalBits> = assigned.collect();
+        let assigned: Vec<SignalBits> = assigned
+            .chain(out.mem_writes.iter().map(|w| SignalBits::all(w.sig)))
+            .collect();
         let written = out.mem_writes.iter().flat_map(|w| {
             let data = [&w.addr, &w.data];
             data.into_iter().chain(&w.conds)
@@ -476,7 +630,10 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
         if let Some(clock) = timing.clock.clone().filter(|_| edge) {
             clocked.push(Clocked::new(clock, &p.body, &assigned, values.clone()));
         }
-        lint.sensitivity(design, p, &listed, &assigned, values);
+        lint.sensitivity(design, p, (&listed, &computed), &assigned, values);
+        lint.read_first(p, &out.reads, &out.values);
+        let loads = out.values.iter().map(|(_, seg)| &seg.node);
+        lint.resets(design, p.span, &timing, assigned.iter().copied().zip(loads));
         for (sig, seg) in out.values {
             let kind = match p.kind {
                 ProcessKind::Initial | ProcessKind::Final => DriverKind::Initial,
@@ -489,7 +646,7 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
                 signal: sig,
                 lsb: seg.lsb,
                 width: seg.width,
-                value: seg.node,
+                value: exec::held_apart(&seg.node),
                 origin: Origin::Process {
                     instance: id,
                     index,
@@ -500,7 +657,7 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
             });
         }
         for w in out.mem_writes {
-            found.writers.push((w.sig, (id, index)));
+            found.writers.push((w.sig, (id, index), w.reach));
             found.mem_writes.entry(w.sig).or_default().push(WritePort {
                 clock: timing.clock.clone(),
                 enables: w.conds,
@@ -508,6 +665,7 @@ fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
                 lsb: w.lsb,
                 width: w.width,
                 data: w.data,
+                element: w.element,
             });
         }
         for a in out.task_args {
@@ -559,7 +717,9 @@ pub fn process_drivers(design: &Design, instance: InstanceId) -> Vec<Driver> {
         drivers.extend(memory_drivers(design, &found.mem_writes));
         drivers
     };
-    match design[instance].functions.is_empty() {
+    let inst = &design[instance];
+    let bodies = inst.processes.iter().map(|p| Tree::Stmt(&p.body));
+    match inst.functions.is_empty() && !is_deep(bodies) {
         true => run(),
         false => on_large_stack(run),
     }
@@ -586,12 +746,16 @@ fn build(design: &Design) -> Dataflow {
     }
     let order = design.preorder();
     let mut found = Found::default();
+    let mut elements: HashMap<InstanceId, (u32, u32)> = HashMap::new();
     for &id in &order {
+        let arrays = cell_arrays(design, id).into_iter();
+        elements.extend(arrays.map(|(c, k, count)| (c, (k, count))));
         run_processes(design, id, &mut found);
         df.drivers.append(&mut found.drivers);
         let inst = &design[id];
         if inst.kind == InstanceKind::Blackbox {
-            cell_drivers(design, &mut df, id);
+            let element = elements.remove(&id);
+            cell_drivers(design, &mut df, id, element);
             continue;
         }
         if inst.parent.is_some() {
@@ -620,6 +784,8 @@ fn build(design: &Design) -> Dataflow {
             });
         }
     }
+    outside_drivers(design, &mut df.drivers);
+    joint::connect(design, &mut df, &order);
     df.drivers.shrink_to_fit();
     df.numbers = Numbers::new(design);
     let mut driven = Vec::with_capacity(df.drivers.len());
@@ -639,9 +805,8 @@ fn build(design: &Design) -> Dataflow {
     df.proc_reads = found.proc_reads;
     infer_registers(&mut df, &found.timing);
     infer_memories(&mut df, found.mem_writes);
-    check(design, &mut df, &order, &found.task_reads);
-    let changes = |b: SignalBits| df.drivers_in(b.signal, b.lsb, b.end()).next().is_some();
-    let lint: Vec<Diagnostic> = found.lint.finish(design, changes).collect();
+    check(design, &mut df, &order, &found.task_reads, &found.writers);
+    let lint: Vec<Diagnostic> = found.lint.finish(design, &df).collect();
     df.diagnostics.extend(lint);
     df.diagnostics.extend(found.loops.into_iter().map(|span| {
         Diagnostic::new(
@@ -662,7 +827,7 @@ fn build(design: &Design) -> Dataflow {
 fn index_processes(
     df: &mut Dataflow,
     events: &[(SignalBits, bool, ProcessId)],
-    writers: &[(SignalId, ProcessId)],
+    writers: &[(SignalId, ProcessId, Reach)],
 ) {
     let mut numbers: HashMap<ProcessId, usize> = HashMap::new();
     for (bits, edge, process) in events {
@@ -676,7 +841,7 @@ fn index_processes(
         });
     }
     let mut writes: HashMap<SignalId, BTreeSet<usize>> = HashMap::new();
-    for (memory, process) in writers {
+    for (memory, process, _) in writers {
         let process = numbers.get(process);
         writes.entry(*memory).or_default().extend(process);
     }
@@ -707,7 +872,7 @@ fn port_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
         let child_sig = SignalId::new(id, index);
         let Some(expr) = &c.expr else { continue };
         match port.direction {
-            Direction::In | Direction::InOut | Direction::Ref => df.drivers.push(Driver {
+            Direction::In => df.drivers.push(Driver {
                 signal: child_sig,
                 lsb: 0,
                 width: total_width(design, child_sig),
@@ -730,7 +895,7 @@ fn port_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
                 for (sig, lsb, width) in parts {
                     let lo = top.saturating_sub(width);
                     top = lo;
-                    let value = slice(port.clone(), lo, width, total.max(child_w));
+                    let value = exact(cut(port.clone(), lo, width, total.max(child_w)), width);
                     df.drivers.push(Driver {
                         signal: sig,
                         lsb,
@@ -745,29 +910,33 @@ fn port_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
                     });
                 }
             }
-            Direction::Interface => {}
+            Direction::InOut | Direction::Ref | Direction::Interface => {}
         }
     }
 }
 
-fn cell_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
+/// Drivers from the outputs of a black-box cell. The nets of a cell none of
+/// whose pins is known to be one go to [`Dataflow::unknown_pins`].
+fn cell_drivers(design: &Design, df: &mut Dataflow, id: InstanceId, element: Option<(u32, u32)>) {
     let inst = &design[id];
     let named = inst
         .connections
         .iter()
         .any(|c| c.port.parse::<usize>().is_err());
-    let is_out = |port: &str| {
-        if named {
-            is_cell_output(port)
-        } else {
-            port == "0"
-        }
-    };
     let pins: Vec<String> = inst
         .connections
         .iter()
         .map(|c| c.port.to_ascii_uppercase())
         .collect();
+    // An adder has its sum on S, a cell with another result is selected or
+    // set by it.
+    let is_sum = |p: &str| matches!(pin_name(p), "S" | "SUM" | "CO" | "COUT");
+    let selected = pins.iter().any(|p| is_cell_output(p) && !is_sum(p));
+    let is_out = |port: &str| match named {
+        true if selected && pin_name(&port.to_ascii_uppercase()) == "S" => false,
+        true => is_cell_output(port),
+        false => port == "0",
+    };
     let has = |p: &str| pins.iter().any(|x| x == p);
     let sequential = pins.iter().any(|p| {
         matches!(
@@ -781,11 +950,37 @@ fn cell_drivers(design: &Design, df: &mut Dataflow, id: InstanceId) {
         .filter(|c| !is_out(&c.port))
         .filter_map(|c| c.expr.as_ref().map(exec::pure))
         .collect();
+    let known = |c: &Connection| is_out(&c.port) && c.expr.is_some();
+    if !inst.connections.iter().any(known) {
+        let mut nets = Vec::new();
+        let pins = inst.connections.iter().filter_map(|c| c.expr.as_ref());
+        pins.for_each(|e| targets(e, &mut nets));
+        for (signal, lsb, width) in nets {
+            let bits = df.unknown_pins.entry(signal).or_default();
+            bits.add(lsb, lsb.saturating_add(width));
+        }
+        return;
+    }
     for c in inst.connections.iter().filter(|c| is_out(&c.port)) {
         let Some(expr) = &c.expr else { continue };
         let mut parts = Vec::new();
         targets(expr, &mut parts);
+        // LRM 23.3.3.5: only one element of an array can drive a bit, so each
+        // has its part of a connection that can be split.
+        let mut top: u32 = parts.iter().map(|p| p.2).fold(0, u32::saturating_add);
+        let (low, end) = match element {
+            Some((k, count)) if top.is_multiple_of(count) => {
+                (top / count * k, top / count * (k + 1))
+            }
+            _ => (0, top),
+        };
         for (sig, lsb, width) in parts {
+            let high = top.min(end);
+            top = top.saturating_sub(width);
+            if high <= top.max(low) {
+                continue;
+            }
+            let (lsb, width) = (lsb + top.max(low) - top, high - top.max(low));
             df.drivers.push(Driver {
                 signal: sig,
                 lsb,
@@ -840,11 +1035,14 @@ fn infer_registers(df: &mut Dataflow, timing: &HashMap<(InstanceId, usize), Timi
             ..
         } = &**node
         {
-            let (when, value, rest) = match (is_const(then), is_const(els)) {
-                _ if !timing.is_control(cond) => break,
-                (true, _) => (cond.clone(), then, els),
-                (_, true) => (Node::logic("!", vec![cond.clone()]).into(), els, then),
-                _ => break,
+            let inverse = || Node::logic("!", vec![cond.clone()]).into();
+            let branches = [
+                is_const(then).then(|| (cond.clone(), then, els)),
+                is_const(els).then(|| (inverse(), els, then)),
+            ];
+            let mut resets = branches.into_iter().flatten();
+            let Some((when, value, rest)) = resets.find(|(when, ..)| timing.is_reset(when)) else {
+                break;
             };
             async_resets.push(Reset {
                 when,
@@ -866,7 +1064,7 @@ fn infer_registers(df: &mut Dataflow, timing: &HashMap<(InstanceId, usize), Timi
                 && !matches!(**els, Node::Hold)
                 && cs.len() == 1
                 && cs[0] != d.signal
-                && !timing.is_control(cond)
+                && !timing.is_reset(cond)
             {
                 sync_reset = Some(Reset {
                     when: cond.clone(),
@@ -937,10 +1135,36 @@ fn infer_memories(df: &mut Dataflow, writes: BTreeMap<SignalId, Vec<WritePort>>)
                         address: index.clone(),
                         target: d.signal,
                         synchronous: d.kind == DriverKind::Register,
+                        element: n.clone().into(),
                     });
                 }
             }
         });
+    }
+    // What a write needs of a memory is read on its clock edge.
+    let mut inside = Vec::new();
+    for (target, ports) in &writes {
+        for value in ports
+            .iter()
+            .flat_map(|w| [&w.data, &w.address].into_iter().chain(&w.enables))
+        {
+            value.visit(&mut |n| {
+                if let Node::Dynamic { signal, index, .. } = n {
+                    let port = ReadPort {
+                        address: index.clone(),
+                        target: *target,
+                        synchronous: true,
+                        element: n.clone().into(),
+                    };
+                    inside.push((*signal, port));
+                }
+            });
+        }
+    }
+    for (sig, port) in inside {
+        if let Some(r) = reads.get_mut(&sig).filter(|r| !r.contains(&port)) {
+            r.push(port);
+        }
     }
     for (sig, w) in writes {
         df.memories.push(Memory {
@@ -951,12 +1175,93 @@ fn infer_memories(df: &mut Dataflow, writes: BTreeMap<SignalId, Vec<WritePort>>)
     }
 }
 
-/// A driven bit range `lo..hi`, the process it comes from, and the driver.
+/// A driven bit range, the process it comes from, and the driver.
 struct DrivenRange {
-    lo: u32,
-    hi: u32,
+    bits: (u32, u32),
     process: Option<(InstanceId, usize)>,
     driver: usize,
+}
+
+fn process_of(d: &Driver) -> Option<ProcessId> {
+    match d.origin {
+        Origin::Process {
+            instance, index, ..
+        } => Some((instance, index)),
+        _ => None,
+    }
+}
+
+/// Where a second process writes bits of a memory that others drive, and what
+/// to say about it. Two plain `always` blocks may write one memory, which has
+/// two ports then.
+fn shared_memory(
+    design: &Design,
+    df: &Dataflow,
+    writes: &[(ProcessId, Reach)],
+    ranges: &[DrivenRange],
+) -> Option<(Span, String)> {
+    const PAIRS: usize = 1 << 20;
+    if writes.len().saturating_mul(writes.len() + ranges.len()) > PAIRS {
+        return None;
+    }
+    let process = |(instance, index): ProcessId| design[instance].processes.get(index);
+    // LRM 9.2.2.4: no other process may write what always_ff does.
+    let strict = |p: ProcessId| process(p).is_some_and(|p| p.kind == ProcessKind::AlwaysFf);
+    for (k, (own, reach)) in writes.iter().enumerate() {
+        let single = ranges.iter().find(|r| {
+            let bits = Reach::exact(r.bits.0, r.bits.1.saturating_sub(r.bits.0));
+            r.process != Some(*own) && reach.meets(&bits)
+        });
+        if let Some(r) = single {
+            return Some((df.drivers[r.driver].span, String::new()));
+        }
+        let other = writes[k + 1..].iter().find(|(other, bits)| {
+            other != own && (strict(*own) || strict(*other)) && reach.meets(bits)
+        });
+        if let Some((other, _)) = other {
+            let span = process(*other)?.span;
+            return Some((span, ", which always_ff does not allow".into()));
+        }
+    }
+    None
+}
+
+/// Whether a driver is the value a variable is declared with.
+fn is_initializer(design: &Design, d: &Driver) -> bool {
+    let signals = &design[d.signal.instance()].signals;
+    let declared = signals.get(d.signal.index()).map(|s| s.span);
+    d.kind == DriverKind::Initial && declared.is_some_and(|s| d.span.cover(s) == d.span)
+}
+
+/// LRM 9.2.2.2: where `always_comb` or `always_latch` assigns bits that an
+/// `initial` block sets, which only the declaration may do.
+fn set_initially(design: &Design, df: &Dataflow, signal: SignalId) -> Option<(Span, String)> {
+    let kind = |d: &Driver| match d.origin {
+        Origin::Process { kind, .. } => Some(kind),
+        _ => None,
+    };
+    // The first value of a primitive is part of its table.
+    let tables: HashSet<Span> = df
+        .drivers_of(signal)
+        .filter(|d| kind(d) != Some(ProcessKind::Initial))
+        .map(|d| d.span)
+        .collect();
+    let mut initial = Ranges::default();
+    for d in df.drivers_of(signal) {
+        let own = is_initializer(design, d) || tables.contains(&d.span);
+        if kind(d) == Some(ProcessKind::Initial) && !own {
+            initial.add(d.lsb, d.lsb.saturating_add(d.width));
+        }
+    }
+    let strict = |k: &ProcessKind| matches!(k, ProcessKind::AlwaysComb | ProcessKind::AlwaysLatch);
+    df.drivers_of(signal)
+        .filter(|_| !initial.is_empty())
+        .find_map(|d| {
+            let kind = kind(d).filter(strict)?;
+            let end = d.lsb.saturating_add(d.width);
+            let more = format!(", {} and an initial block", kind.as_str());
+            initial.within(d.lsb, end).next().map(|_| (d.span, more))
+        })
 }
 
 /// The later driver of two overlapping ranges from different processes,
@@ -965,7 +1270,7 @@ struct DrivenRange {
 /// another process, so a wide bus driven bit by bit stays linear.
 fn overlap(ranges: &mut [DrivenRange]) -> Option<usize> {
     let same = |x: &DrivenRange, y: &DrivenRange| x.process.is_some() && x.process == y.process;
-    ranges.sort_by_key(|r| r.lo);
+    ranges.sort_by_key(|r| r.bits.0);
     let mut first: Option<&DrivenRange> = None;
     let mut second: Option<&DrivenRange> = None;
     let mut hit: Option<usize> = None;
@@ -974,13 +1279,13 @@ fn overlap(ranges: &mut [DrivenRange]) -> Option<usize> {
             Some(f) if !same(f, r) => Some(f),
             _ => second,
         };
-        if let Some(p) = other.filter(|p| p.hi > r.lo) {
+        if let Some(p) = other.filter(|p| p.bits.1 > r.bits.0) {
             let later = p.driver.max(r.driver);
             hit = Some(hit.map_or(later, |h| h.max(later)));
         }
         match first {
-            Some(f) if r.hi <= f.hi => {
-                if !same(f, r) && second.is_none_or(|s| r.hi > s.hi) {
+            Some(f) if r.bits.1 <= f.bits.1 => {
+                if !same(f, r) && second.is_none_or(|s| r.bits.1 > s.bits.1) {
                     second = Some(r);
                 }
             }
@@ -999,38 +1304,49 @@ fn check(
     df: &mut Dataflow,
     order: &[InstanceId],
     task_reads: &BTreeSet<SignalId>,
+    writers: &[(SignalId, ProcessId, Reach)],
 ) {
     let name = |s: SignalId| signal_name(design, s, 0, u32::MAX);
     let mut diags = Vec::new();
+    let mut written: HashMap<SignalId, Vec<(ProcessId, Reach)>> = HashMap::new();
+    for (memory, process, reach) in writers {
+        written.entry(*memory).or_default().push((*process, *reach));
+    }
     let mut ranges: Vec<DrivenRange> = Vec::new();
+    let mut known = HashMap::new();
     for (n, sig) in signal_ids(design).into_iter().enumerate() {
         ranges.clear();
         for &i in df.by_sig.of(n) {
             let d = &df.drivers[i];
-            if matches!(d.kind, DriverKind::Initial | DriverKind::Memory) || d.value.has_z() {
+            if matches!(d.kind, DriverKind::Initial | DriverKind::Memory) || df.is_from_outside(i) {
                 continue;
             }
-            let process = match d.origin {
-                Origin::Process {
-                    instance: inst,
-                    index,
-                    ..
-                } => Some((inst, index)),
-                _ => None,
-            };
             ranges.push(DrivenRange {
-                lo: d.lsb,
-                hi: d.lsb.saturating_add(d.width),
-                process,
+                bits: (d.lsb, d.lsb.saturating_add(d.width)),
+                process: process_of(d),
                 driver: i,
             });
         }
-        if let Some(i) = overlap(&mut ranges) {
-            diags.push(Diagnostic::new(
-                Code::MultiDriver,
-                df.drivers[i].span,
-                format!("'{}' has more than one driver", name(sig)),
-            ));
+        // LRM 6.6.3: a wired net combines its drivers.
+        let inst = &design[sig.instance()];
+        let signal = inst.signals.get(sig.index());
+        if signal.is_some_and(|s| wired(inst, &s.name).is_some()) {
+            continue;
+        }
+        let writes = written.get(&sig).map_or(&[][..], |w| w);
+        if overlap(&mut ranges).is_some() || !writes.is_empty() {
+            let held = |r: DrivenRange| {
+                let held = df.held_bits(r.driver, &mut known);
+                let parts: Vec<_> = held.iter().map(|bits| DrivenRange { bits, ..r }).collect();
+                parts
+            };
+            ranges = ranges.drain(..).flat_map(held).collect();
+        }
+        let several = overlap(&mut ranges).map(|i| (df.drivers[i].span, String::new()));
+        let several = several.or_else(|| shared_memory(design, df, writes, &ranges));
+        if let Some((span, more)) = several.or_else(|| set_initially(design, df, sig)) {
+            let message = format!("'{}' has more than one driver{more}", name(sig));
+            diags.push(Diagnostic::new(Code::MultiDriver, span, message));
         }
     }
     let mut latched: Vec<(SignalId, Span, Ranges)> = Vec::new();
@@ -1067,8 +1383,9 @@ fn check(
                 || df.events.contains_key(&sig)
                 || df.proc_reads.contains(&sig)
                 || task_reads.contains(&sig);
-            let is_port = inst.port(&s.name).is_some();
-            if read && !driven && !tops_in.contains(&sig) {
+            let is_port = || inst.port(&s.name).is_some() || top_direction(design, sig).is_some();
+            let unknown = df.unknown_pins.contains_key(&sig);
+            if read && !driven && !unknown && !tops_in.contains(&sig) {
                 diags.push(Diagnostic::new(
                     Code::Undriven,
                     s.span,
@@ -1083,7 +1400,23 @@ fn check(
                     format!("'{bits}' is read but never driven"),
                 ));
             }
-            if driven && !read && !is_port {
+            let once = |d: &Driver| is_initializer(design, d).then(|| d.value.signals());
+            let once: Option<Vec<_>> = df.drivers_of(sig).filter(|_| read).map(once).collect();
+            let mut followed = once.unwrap_or_default().concat();
+            followed.retain(|&s| df.drivers_of(s).any(|d| d.kind != DriverKind::Initial));
+            if !followed.is_empty() {
+                let names: Vec<String> = followed
+                    .iter()
+                    .map(|s| format!("'{}'", signal_name(design, *s, 0, u32::MAX)))
+                    .collect();
+                let message = format!(
+                    "initializer of variable '{}' runs only once, it does not follow {}",
+                    name(sig),
+                    names.join(", ")
+                );
+                diags.push(Diagnostic::new(Code::InitOnce, s.span, message));
+            }
+            if driven && !read && !unknown && !is_port() {
                 diags.push(Diagnostic::new(
                     Code::Unused,
                     s.span,
@@ -1112,7 +1445,8 @@ fn check(
     df.diagnostics = diags;
 }
 
-/// The bits of a signal that are read although only others have a driver.
+/// The bits of a signal that are read although only others have a driver or
+/// may have one behind a black box.
 fn undriven_part(df: &Dataflow, sig: SignalId) -> Ranges {
     let width = df.numbers.width(sig);
     let mut driven = Ranges::default();
@@ -1121,6 +1455,9 @@ fn undriven_part(df: &Dataflow, sig: SignalId) -> Ranges {
             return Ranges::default();
         }
         driven.add(d.lsb, d.lsb.saturating_add(d.width));
+    }
+    for (low, end) in df.unknown_pins.get(&sig).iter().flat_map(|r| r.iter()) {
+        driven.add(low, end);
     }
     if driven.is_empty() {
         return driven;
@@ -1152,6 +1489,9 @@ fn used(df: &Dataflow, sig: SignalId, bits: &Ranges, depth: usize, ports: &mut u
                 let mut to = Ranges::default();
                 for (a, b) in affected(&d.value, sig, bits).within(0, d.width) {
                     to.add(d.lsb.saturating_add(a), d.lsb.saturating_add(b));
+                }
+                if to.is_empty() {
+                    continue;
                 }
                 let used = used(df, d.signal, &to, depth + 1, ports);
                 used.iter().map(|(a, b)| (a - d.lsb, b - d.lsb)).collect()
@@ -1187,8 +1527,9 @@ fn bit_loop(design: &Design, df: &Dataflow, scc: &[SignalId]) -> bool {
     let mut edges = 0usize;
     for s in scc {
         let (to, tw) = base[s];
-        for d in df.drivers_of(*s) {
-            if d.kind != DriverKind::Comb || d.origin == Origin::External {
+        for &i in df.indexes_of(*s) {
+            let d = &df.drivers[i];
+            if d.kind != DriverKind::Comb || d.origin == Origin::External || df.is_way_back(i) {
                 continue;
             }
             for bit in 0..d.width.min(tw.saturating_sub(d.lsb)) {
@@ -1242,7 +1583,9 @@ fn comb_loops(design: &Design, df: &Dataflow) -> Vec<Vec<SignalId>> {
         df.readers.of(s).iter().filter_map(|&i| {
             let d = &df.drivers[i];
             let comb = d.kind == DriverKind::Comb && d.origin != Origin::External;
-            df.numbers.get(d.signal).filter(|_| comb)
+            df.numbers
+                .get(d.signal)
+                .filter(|_| comb && !df.is_way_back(i))
         })
     };
     let successors = |s: usize| {

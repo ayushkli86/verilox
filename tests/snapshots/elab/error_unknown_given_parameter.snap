@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "values given from outside for a parameter that no module has, for one of an instance that does not exist and for a localparam"
+input_file: tests/fixtures/elab/error_unknown_given_parameter.sv
+---
+== diagnostics ==
+E-PARAM-UNKNOWN <parameters>:4:1 no top module has a parameter 'DEPTH'
+E-PARAM-UNKNOWN <parameters>:5:1 no top module has a parameter 'core.W'
+E-PARAM-LOCAL <parameters>:6:1 cannot override localparam 'L' of 'top'
+== output ==
+top (module top)
+  param W = 8
+  localparam L = 16
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+-- specializations --
+top W=8: 1

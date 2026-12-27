@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a replication in an assignment pattern has as many values as the array has elements, and a constant array has a largest size"
+input_file: tests/fixtures/elab/error_pattern_replication.sv
+---
+== diagnostics ==
+E-ELAB-LIMIT 9:37 constant array has more than 1048576 elements
+E-PATTERN-COUNT 12:10 assignment pattern has 3 values for 4 elements
+== output ==
+top (module top)
+  localparam P = []
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  var y: logic width 1
+  var v: logic$[0:3] width 1 unpacked [4]
+  var w: logic$[0:3] width 1 unpacked [4]
+-- specializations --
+top: 1

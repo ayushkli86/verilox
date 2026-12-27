@@ -26,6 +26,7 @@ macro_rules! syntax_kinds {
             ];
 
             /// The kind with discriminant `raw`; [`SyntaxKind::Error`] if there is none.
+            #[doc(hidden)]
             pub fn from_raw(raw: u16) -> SyntaxKind {
                 Self::ALL.get(raw as usize).copied().unwrap_or(SyntaxKind::Error)
             }
@@ -447,6 +448,7 @@ syntax_kinds! {
         SourceFile,
         Error,
         Attribute,
+        AttrSpec,
         Name,
         EndLabel,
         ModuleDecl,

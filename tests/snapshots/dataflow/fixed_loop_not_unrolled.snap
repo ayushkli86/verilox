@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a signal held at a value and read by a loop that was not unrolled is a constant of its own width
+input_file: tests/fixtures/dataflow/fixed_loop_not_unrolled.sv
+---
+== diagnostics ==
+W-LOOP-UNROLL 11:5 loop cannot be unrolled, the values it assigns are unknown
+== output ==
+-- signals --
+top.a
+  comb input
+top.b
+  comb input
+  read by top.s
+top.s
+  [0] comb always_comb @9:3 <- unknown(4'b1, top.b)
+  [1] comb always_comb @9:3 <- unknown(4'b1, top.b)
+  [2] comb always_comb @9:3 <- unknown(4'b1, top.b)
+  [3] comb always_comb @9:3 <- unknown(4'b1, top.b)
+-- constants --
+top.a = 4'b1
+-- cones --
+fan-out of top.a: (none)
+fan-out of top.b: top.s
+fan-in of top.s: top.b

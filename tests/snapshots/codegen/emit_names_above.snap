@@ -1,0 +1,104 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output gives constants of an instance above their values and finds its functions and signals in the module that is written, also when equal parents differ in another child"
+input_file: tests/fixtures/codegen/emit_names_above.sv
+---
+== diagnostics ==
+W-DEFPARAM 44:12 defparam of 'm0.v.P' is deprecated; override the parameter in the instantiation
+== output ==
+package p;
+  typedef struct packed { logic [3:0] hi; logic [3:0] lo; } pair_t;
+endpackage
+
+module top (input logic [7:0] a, output logic [7:0] x, output logic [7:0] y, output logic [7:0] z);
+  mid__W_5 m0 (.a(a), .y(x));
+  mid__W_5_2 m1 (.a(a), .y(y));
+  mid__W_6 m2 (.a(a), .y(z));
+endmodule
+
+module mid__W_5 (input logic [7:0] a, output logic [7:0] y);
+  localparam int W = 5;
+  localparam logic signed [3:0] S = 4'sb1101;
+  function automatic logic [7:0] twice(input logic [7:0] v);
+    return v * W;
+  endfunction
+  localparam logic [2:0] J = 3'b0;
+  localparam logic [2:0] K = 3'b1;
+  logic [2:0] state;
+  wire logic [7:0] hi;
+  wire logic [7:0] r;
+  wire logic [7:0] s;
+  function automatic logic [7:0] \g.half (input logic [7:0] v);
+    return v / W;
+  endfunction
+  assign state = J;
+  assign hi = a + state;
+  leaf__P_1 u (.a(hi), .y(r));
+  leaf__P_7 v (.a(r), .y(s));
+  shadow w (.a(s), .y(y));
+endmodule
+
+module leaf__P_1 (input logic [7:0] a, output logic [7:0] y);
+  localparam int P = 1;
+  assign y = a + {32'b00000000000000000000000000000101}[1:0] + 4'sb1101 + twice(a) + \g.half (a) + 3'b1 + P;
+endmodule
+
+module leaf__P_7 (input logic [7:0] a, output logic [7:0] y);
+  localparam int P = 7;
+  assign y = a + {32'b00000000000000000000000000000101}[1:0] + 4'sb1101 + twice(a) + \g.half (a) + 3'b1 + P;
+endmodule
+
+module shadow (input logic [7:0] a, output logic [7:0] y);
+  p::pair_t mid;
+  assign mid = a;
+  assign y = {mid.lo, mid.hi};
+endmodule
+
+module mid__W_5_2 (input logic [7:0] a, output logic [7:0] y);
+  localparam int W = 5;
+  localparam logic signed [3:0] S = 4'sb1101;
+  function automatic logic [7:0] twice(input logic [7:0] v);
+    return v * W;
+  endfunction
+  localparam logic [2:0] J = 3'b0;
+  localparam logic [2:0] K = 3'b1;
+  logic [2:0] state;
+  wire logic [7:0] hi;
+  wire logic [7:0] r;
+  wire logic [7:0] s;
+  function automatic logic [7:0] \g.half (input logic [7:0] v);
+    return v / W;
+  endfunction
+  assign state = J;
+  assign hi = a + state;
+  leaf__P_1 u (.a(hi), .y(r));
+  leaf__P_1 v (.a(r), .y(s));
+  shadow w (.a(s), .y(y));
+endmodule
+
+module mid__W_6 (input logic [7:0] a, output logic [7:0] y);
+  localparam int W = 6;
+  localparam logic signed [3:0] S = 4'sb1101;
+  function automatic logic [7:0] twice(input logic [7:0] v);
+    return v * W;
+  endfunction
+  localparam logic [2:0] J = 3'b0;
+  localparam logic [2:0] K = 3'b1;
+  logic [2:0] state;
+  wire logic [7:0] hi;
+  wire logic [7:0] r;
+  wire logic [7:0] s;
+  function automatic logic [7:0] \g.half (input logic [7:0] v);
+    return v / W;
+  endfunction
+  assign state = J;
+  assign hi = a + state;
+  leaf__P_1_2 u (.a(hi), .y(r));
+  leaf__P_1_2 v (.a(r), .y(s));
+  shadow w (.a(s), .y(y));
+endmodule
+
+module leaf__P_1_2 (input logic [7:0] a, output logic [7:0] y);
+  localparam int P = 1;
+  assign y = a + {32'b00000000000000000000000000000110}[1:0] + 4'sb1101 + twice(a) + \g.half (a) + 3'b1 + P;
+endmodule

@@ -92,6 +92,13 @@ impl Marker {
 }
 
 impl CompletedMarker {
+    pub(crate) fn kind(&self, p: &Parser) -> SyntaxKind {
+        match p.events.get(self.pos) {
+            Some(Event::Start { kind, .. }) => *kind,
+            _ => Error,
+        }
+    }
+
     pub(crate) fn precede(self, p: &mut Parser) -> Marker {
         let m = p.start();
         if let Some(Event::Start { forward_parent, .. }) = p.events.get_mut(self.pos) {

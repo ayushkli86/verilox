@@ -1,0 +1,35 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a subroutine that has a variable of its own in a block still changes the one of the module with that name
+input_file: tests/fixtures/dataflow/hidden_variable_in_subroutine.sv
+---
+== diagnostics ==
+N-UNUSED 15:7 'top.m' is driven but never read
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.n, top.y, top.z
+top.en
+  comb input
+  read by top.z
+top.n
+  comb always_comb @14:3 <- (top.a + 1)
+top.y
+  comb always_comb @14:3 <- ~top.a
+top.z
+  [0] comb always_comb @16:3 <- (top.en ? top.a[0] : 1'b0)
+  [1] comb always_comb @16:3 <- (top.en ? top.a[1] : 1'b0)
+  [2] comb always_comb @16:3 <- top.a[2]
+  [3] comb always_comb @16:3 <- 1'b0
+top.m
+  comb always_comb @16:3 <- 32'd3
+-- constants --
+top.z[3] = 1'b0
+top.m = 32'd3
+-- cones --
+fan-out of top.a: top.n, top.y, top.z
+fan-out of top.en: top.z
+fan-in of top.n: top.a
+fan-in of top.y: top.a
+fan-in of top.z: top.a, top.en

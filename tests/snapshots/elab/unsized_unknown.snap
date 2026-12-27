@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an unsized literal that starts with x or z takes the width of its context with that bit, a sized one is extended with zeros"
+input_file: tests/fixtures/elab/unsized_unknown.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam HZ = 40'dz
+  localparam DX = 40'dx
+  localparam WIDE = 72'dx
+  localparam TAIL = 1'b1
+  localparam SIZED = 1'b1
+  localparam ZERO_FIRST = 1'b1
+  localparam CHOSEN = 40'dz
+  localparam MASKED = 40'h0
+  localparam OWN = 32
+  localparam KNOWN = 40'h80000000
+  localparam MINUS = 9'd511
+-- specializations --
+top: 1

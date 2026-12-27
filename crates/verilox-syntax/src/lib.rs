@@ -21,7 +21,7 @@ pub use preprocess::{
 /// Items that sibling crates and tests use. Not part of the API.
 #[doc(hidden)]
 pub mod internal {
-    pub use crate::cst::DeepTree;
+    pub use crate::cst::{below, green_text, DeepTree};
     pub use crate::lexer::{lex, Lexed, Lexer, Token};
     pub use crate::preprocess::{preprocess_next, PpToken, Role, UnitMacros};
     pub use rowan::{GreenNode, GreenNodeData, TextRange};

@@ -14,7 +14,7 @@ top.b
   comb input
   read by top.y
 top.first
-  comb always_comb @6:3 <- (!((top.a[0] || top.a[1]) || top.a[2]) ? 3 : (!(top.a[0] || top.a[1]) ? 2 : (!top.a[0] ? 1 : 0)))[1:0]
+  comb always_comb @6:3 <- (top.a[0] ? 0 : (top.a[1] ? 1 : (top.a[2] ? 2 : 3)))[1:0]
 top.y
   [0] comb always_comb @11:3 <- (!top.b[0] ? top.a[0] : 1'b0)
   [1] comb always_comb @11:3 <- (!top.b[1] ? top.a[1] : 1'b0)

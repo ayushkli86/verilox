@@ -1,0 +1,324 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "$countbits counts the bits equal to any of the control bits, constant or not; x and z match none"
+input_file: tests/fixtures/codegen/rtlil_countbits.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 7 input 1 \v
+  wire input 2 \c
+  wire width 32 output 3 signed \ones
+  wire width 32 output 4 signed \all
+  wire width 32 output 5 signed \zeros
+  wire width 32 output 6 signed \same
+  wire width 2 $add$1_Y
+  wire width 2 $add$2_Y
+  wire width 2 $add$3_Y
+  wire width 3 $add$4_Y
+  wire width 3 $add$5_Y
+  wire width 3 $add$6_Y
+  wire width 7 $not$7_Y
+  wire width 7 $or$8_Y
+  wire width 2 $add$9_Y
+  wire width 2 $add$10_Y
+  wire width 2 $add$11_Y
+  wire width 3 $add$12_Y
+  wire width 3 $add$13_Y
+  wire width 3 $add$14_Y
+  wire width 7 $not$15_Y
+  wire width 2 $add$16_Y
+  wire width 2 $add$17_Y
+  wire width 2 $add$18_Y
+  wire width 3 $add$19_Y
+  wire width 3 $add$20_Y
+  wire width 3 $add$21_Y
+  wire width 7 $xnor$22_Y
+  wire width 2 $add$23_Y
+  wire width 2 $add$24_Y
+  wire width 2 $add$25_Y
+  wire width 3 $add$26_Y
+  wire width 3 $add$27_Y
+  wire width 3 $add$28_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A \v [0]
+    connect \B \v [1]
+    connect \Y $add$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A \v [2]
+    connect \B \v [3]
+    connect \Y $add$2_Y
+  end
+  cell $add $add$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A \v [4]
+    connect \B \v [5]
+    connect \Y $add$3_Y
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 3
+    connect \A $add$1_Y
+    connect \B $add$2_Y
+    connect \Y $add$4_Y
+  end
+  cell $add $add$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 3
+    connect \A $add$3_Y
+    connect \B \v [6]
+    connect \Y $add$5_Y
+  end
+  cell $add $add$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 3
+    connect \A $add$4_Y
+    connect \B $add$5_Y
+    connect \Y $add$6_Y
+  end
+  cell $not $not$7
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 7
+    parameter \Y_WIDTH 7
+    connect \A \v
+    connect \Y $not$7_Y
+  end
+  cell $or $or$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 7
+    parameter \B_WIDTH 7
+    parameter \Y_WIDTH 7
+    connect \A $not$7_Y
+    connect \B \v
+    connect \Y $or$8_Y
+  end
+  cell $add $add$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $or$8_Y [0]
+    connect \B $or$8_Y [1]
+    connect \Y $add$9_Y
+  end
+  cell $add $add$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $or$8_Y [2]
+    connect \B $or$8_Y [3]
+    connect \Y $add$10_Y
+  end
+  cell $add $add$11
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $or$8_Y [4]
+    connect \B $or$8_Y [5]
+    connect \Y $add$11_Y
+  end
+  cell $add $add$12
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 3
+    connect \A $add$9_Y
+    connect \B $add$10_Y
+    connect \Y $add$12_Y
+  end
+  cell $add $add$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 3
+    connect \A $add$11_Y
+    connect \B $or$8_Y [6]
+    connect \Y $add$13_Y
+  end
+  cell $add $add$14
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 3
+    connect \A $add$12_Y
+    connect \B $add$13_Y
+    connect \Y $add$14_Y
+  end
+  cell $not $not$15
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 7
+    parameter \Y_WIDTH 7
+    connect \A \v
+    connect \Y $not$15_Y
+  end
+  cell $add $add$16
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $not$15_Y [0]
+    connect \B $not$15_Y [1]
+    connect \Y $add$16_Y
+  end
+  cell $add $add$17
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $not$15_Y [2]
+    connect \B $not$15_Y [3]
+    connect \Y $add$17_Y
+  end
+  cell $add $add$18
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $not$15_Y [4]
+    connect \B $not$15_Y [5]
+    connect \Y $add$18_Y
+  end
+  cell $add $add$19
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 3
+    connect \A $add$16_Y
+    connect \B $add$17_Y
+    connect \Y $add$19_Y
+  end
+  cell $add $add$20
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 3
+    connect \A $add$18_Y
+    connect \B $not$15_Y [6]
+    connect \Y $add$20_Y
+  end
+  cell $add $add$21
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 3
+    connect \A $add$19_Y
+    connect \B $add$20_Y
+    connect \Y $add$21_Y
+  end
+  cell $xnor $xnor$22
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 7
+    parameter \B_WIDTH 7
+    parameter \Y_WIDTH 7
+    connect \A \v
+    connect \B { \c \c \c \c \c \c \c }
+    connect \Y $xnor$22_Y
+  end
+  cell $add $add$23
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $xnor$22_Y [0]
+    connect \B $xnor$22_Y [1]
+    connect \Y $add$23_Y
+  end
+  cell $add $add$24
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $xnor$22_Y [2]
+    connect \B $xnor$22_Y [3]
+    connect \Y $add$24_Y
+  end
+  cell $add $add$25
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 2
+    connect \A $xnor$22_Y [4]
+    connect \B $xnor$22_Y [5]
+    connect \Y $add$25_Y
+  end
+  cell $add $add$26
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 3
+    connect \A $add$23_Y
+    connect \B $add$24_Y
+    connect \Y $add$26_Y
+  end
+  cell $add $add$27
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 3
+    connect \A $add$25_Y
+    connect \B $xnor$22_Y [6]
+    connect \Y $add$27_Y
+  end
+  cell $add $add$28
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 3
+    connect \A $add$26_Y
+    connect \B $add$27_Y
+    connect \Y $add$28_Y
+  end
+  connect \ones { 29'00000000000000000000000000000 $add$6_Y }
+  connect \all { 29'00000000000000000000000000000 $add$14_Y }
+  connect \zeros { 29'00000000000000000000000000000 $add$21_Y }
+  connect \same { 29'00000000000000000000000000000 $add$28_Y }
+end

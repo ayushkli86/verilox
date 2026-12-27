@@ -1,0 +1,55 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "assignment patterns with a type in front as operands, arguments, results and values of arrays"
+input_file: tests/fixtures/dataflow/typed_pattern.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.w, top.z, top.q, top.u, top.c, top.r
+top.b
+  comb input
+  read by top.y, top.z, top.q, top.u, top.c, top.r, top.v.s
+top.s
+  comb input
+  read by top.m, top.c, top.r
+top.y
+  comb assign @19:10 <- {top.a, top.b}
+top.w
+  comb assign @21:10 <- {4'b1, top.a}
+top.z
+  comb assign @20:10 <- (top.b ^ top.a)
+top.m
+  comb assign @25:10 <- top.r[top.s]
+top.t
+  comb connection @26:31 <- top.v.y
+top.q
+  comb assign @22:10 <- ({top.a, top.b} == {top.b, top.a})
+top.u
+  comb assign @23:10 <- ({top.b, 4'b0} | {top.b, top.a})
+top.c
+  comb assign @24:10 <- (top.s ? {top.a, 4'b1} : {top.b, top.b})
+top.r
+  comb always_comb @27:3 <- (top.s ? {top.b, top.a} : {top.a, top.b})
+  read by top.m
+top.v.s
+  comb connection @26:10 <- {top.b, 4'b0}
+  read by top.v.y
+top.v.y
+  comb assign @10:10 <- top.v.s.f
+  read by top.t
+-- cones --
+fan-out of top.a: top.y, top.w, top.z, top.m, top.q, top.u, top.c
+fan-out of top.b: top.y, top.z, top.m, top.t, top.q, top.u, top.c
+fan-out of top.s: top.m, top.c
+fan-in of top.y: top.a, top.b
+fan-in of top.w: top.a
+fan-in of top.z: top.a, top.b
+fan-in of top.m: top.a, top.b, top.s
+fan-in of top.t: top.b
+fan-in of top.q: top.a, top.b
+fan-in of top.u: top.a, top.b
+fan-in of top.c: top.a, top.b, top.s

@@ -1,0 +1,51 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an initial block is a second driver of what always_comb or always_latch assigns; an initial value in the declaration and the initial value of a register are not
+input_file: tests/fixtures/dataflow/multiple_drivers_initial.sv
+---
+== diagnostics ==
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
+W-MULTI-DRIVER 15:3 'top.x' has more than one driver, always_comb and an initial block
+W-MULTI-DRIVER 16:3 'top.y' has more than one driver, always_latch and an initial block
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.en
+  comb input
+  read by top.y
+top.a
+  comb input
+  read by top.x, top.y, top.q, top.parts, top.declared
+top.x
+  initial initial @9:3 <- 1'b0
+  comb always_comb @15:3 <- top.a
+top.y
+  initial initial @9:3 <- 1'b0
+  latch always_latch @16:3 <- (top.en ? top.a : hold)
+top.z
+  comb assign @18:10 <- top.declared
+top.q
+  initial initial @9:3 <- 1'b0
+  register always_ff @19:3 <- top.a
+top.parts
+  [0] initial initial @9:3 <- 1'b0
+  [1] comb always_comb @20:3 <- top.a
+top.declared
+  initial initial @8:9 <- 1'b0
+  comb always_comb @17:3 <- top.a
+  read by top.z
+-- registers --
+top.q: clock posedge top.clk, next top.a
+-- latches --
+top.y: (top.en ? top.a : hold)
+-- cones --
+fan-out of top.clk: top.q
+fan-out of top.en: top.y
+fan-out of top.a: top.x, top.y, top.z, top.q, top.parts
+fan-in of top.x: top.a
+fan-in of top.y: top.en, top.a
+fan-in of top.z: top.a
+fan-in of top.q: top.a
+fan-in of top.parts: top.a

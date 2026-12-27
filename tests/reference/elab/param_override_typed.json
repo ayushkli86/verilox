@@ -1,0 +1,230 @@
+{
+  "fixture": "elab/param_override_typed",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [],
+      "scopes": [
+        "g[0]",
+        "g[1]",
+        "g[2]",
+        "g[3]"
+      ],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "A": "[5,6]",
+        "C": "9'd3",
+        "S": "11"
+      },
+      "path": "top.by_default",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "A": "[1,2]",
+        "C": "9'd8",
+        "S": "3"
+      },
+      "path": "top.by_name",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "A": "[9,9]",
+        "C": "9'd17",
+        "S": "18"
+      },
+      "path": "top.by_position",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "15'd0",
+        "P": "8'd255",
+        "W": "32'd15"
+      },
+      "path": "top.fill",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "4'b0",
+        "P": "8'd1",
+        "W": "4"
+      },
+      "path": "top.g[0].same",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "4'b0",
+        "P": "8'd1",
+        "W": "4"
+      },
+      "path": "top.g[1].same",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "4'b0",
+        "P": "8'd2",
+        "W": "4"
+      },
+      "path": "top.g[2].same",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "4'b0",
+        "P": "8'd2",
+        "W": "4"
+      },
+      "path": "top.g[3].same",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "4'b0",
+        "P": "8'd255",
+        "W": "4"
+      },
+      "path": "top.older",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd16909060",
+        "D": "4'b1111",
+        "P": "8'd255",
+        "W": "4"
+      },
+      "path": "top.packed_array",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "mid",
+      "kind": "module",
+      "params": {
+        "A": "[3,4]"
+      },
+      "path": "top.passed",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "A": "[3,4]",
+        "C": "9'd17",
+        "S": "7"
+      },
+      "path": "top.passed.u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "num",
+      "kind": "module",
+      "params": {
+        "B": "32'd0",
+        "D": "6'b111110",
+        "P": "8'd16",
+        "W": "6"
+      },
+      "path": "top.wide",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

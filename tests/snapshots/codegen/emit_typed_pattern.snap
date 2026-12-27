@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output keeps the type in front of a pattern, renamed when a generate block declares it"
+input_file: tests/fixtures/codegen/emit_typed_pattern.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output logic [7:0] y [0:1], output logic [7:0] z);
+  localparam int N = 4;
+  typedef struct packed { logic [N - 1:0] f, g; } \g[0].st ;
+  typedef struct packed { logic [N - 1:0] f, g; } \g[1].st ;
+  logic [3:0] \g[0].w ;
+  logic [3:0] \g[1].w ;
+  assign \g[0].w = a + 0;
+  assign y[0] = \g[0].st '{f: \g[0].w , g: \g[0].st '{f: 0, g: \g[0].w }.f};
+  assign \g[1].w = a + 1;
+  assign y[1] = \g[1].st '{f: \g[1].w , g: \g[1].st '{f: 1, g: \g[1].w }.f};
+  leaf u (.y(z));
+endmodule
+
+module leaf (output logic [7:0] y);
+  localparam int A [0:1] = '{4, 3};
+  assign y = A[0] + A[1];
+endmodule

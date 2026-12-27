@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "signals above the bits of an output port that is narrower than its connection are 0, or its sign"
+input_file: tests/fixtures/dataflow/port_output_narrow.sv
+---
+== diagnostics ==
+W-PORT-WIDTH 13:14 port 'o' of 'u' is 4 bits wide but is connected to 8 bits
+W-PORT-WIDTH 13:26 port 's' of 'u' is 4 bits wide but is connected to 8 bits
+== output ==
+-- signals --
+top.i
+  comb input
+  read by top.u.i
+top.a
+  comb connection @13:14 <- 4'b0
+top.b
+  comb connection @13:14 <- top.u.o
+top.c
+  comb connection @13:26 <- {4{top.u.s[3]}}[3:1]
+top.d
+  comb connection @13:26 <- {top.u.s[3], top.u.s}
+top.u.i
+  comb connection @13:10 <- top.i
+  read by top.u.o, top.u.s
+top.u.o
+  comb assign @8:10 <- ~top.u.i
+  read by top.b
+top.u.s
+  comb assign @9:10 <- ~top.u.i
+  read by top.c, top.d
+-- constants --
+top.a = 4'b0
+-- cones --
+fan-out of top.i: top.b, top.c, top.d
+fan-in of top.a: (none)
+fan-in of top.b: top.i
+fan-in of top.c: top.i
+fan-in of top.d: top.i

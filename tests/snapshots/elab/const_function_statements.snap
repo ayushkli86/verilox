@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constant functions run labeled statements, leave a block with disable, take the else branch for an unknown condition and have parameters and types of their own"
+input_file: tests/fixtures/elab/const_function_statements.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam W = 8
+  localparam F = 20
+  localparam S = 2
+  localparam X = 2
+  localparam O = 17
+-- specializations --
+top: 1

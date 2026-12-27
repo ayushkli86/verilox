@@ -1,0 +1,27 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "functions of a generate block, called by their path from outside it and from another module"
+input_file: tests/fixtures/dataflow/call_through_block.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y
+top.b
+  comb input
+  read by top.u.k
+top.x
+  comb assign @20:10 <- (top.a ^ top.u.k)
+top.y
+  comb assign @21:10 <- ((top.a + 1) + 1)[3:0]
+top.u.k
+  comb connection @14:12 <- top.b
+  read by top.x
+-- cones --
+fan-out of top.a: top.x, top.y
+fan-out of top.b: top.x
+fan-in of top.x: top.a, top.b
+fan-in of top.y: top.a

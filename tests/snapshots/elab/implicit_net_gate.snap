@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an undeclared name in the terminal list of a gate is an implicit net
+input_file: tests/fixtures/elab/implicit_net_gate.sv
+---
+== diagnostics ==
+N-IMPLICIT-NET 6:8 implicit net 't' declared
+== output ==
+top (module top)
+  port input a: logic
+  port input b: logic
+  port output y: logic
+  net a: logic width 1
+  net b: logic width 1
+  var y: logic width 1
+  net t: logic width 1 implicit
+-- specializations --
+top: 1

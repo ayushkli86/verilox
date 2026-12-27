@@ -4,7 +4,8 @@ description: "a case compares its selector and labels at the widest of them, as 
 input_file: tests/fixtures/dataflow/case_in_context.sv
 ---
 == diagnostics ==
-(none)
+W-CASE-NEVER 18:7 case item '-1' is never chosen, as the selector is from 0 to 7
+W-CASE-NEVER 34:7 case item '2' is never chosen, as the selector is from 0 to 1
 == output ==
 -- signals --
 top.a
@@ -17,17 +18,17 @@ top.s
   comb input
   read by top.sign
 top.carry
-  comb always_comb @10:3 <- (((top.a + top.b) == 4'b1000) ? 1'b1 : 1'b0)
+  comb always_comb @12:3 <- (((top.a + top.b) == 4'b1000) ? 1'b1 : 1'b0)
 top.sign
-  comb always_comb @10:3 <- ((top.s == 32'd4294967295) ? 2'b1 : ((top.s == 3'b111) ? 2'b10 : 2'b11))
+  comb always_comb @12:3 <- ((top.s == 32'd4294967295) ? 2'b1 : ((top.s == 3'b111) ? 2'b10 : 2'b11))
 top.kept
-  comb always_comb @10:3 <- ((top.a[0] == 0) ? 2'b1 : 2'b10)
+  comb always_comb @12:3 <- ((top.a[0] == 0) ? 2'b1 : 2'b10)
 top.constant
-  comb always_comb @10:3 <- 2'b1
+  comb always_comb @12:3 <- 2'b1
 top.partly
-  comb always_comb @10:3 <- ((top.a[0] == 0) ? top.b[0] : ((top.a[0] == 2) ? top.b[1] : top.b[2]))
+  comb always_comb @12:3 <- ((top.a[0] == 0) ? top.b[0] : ((top.a[0] == 2) ? top.b[1] : top.b[2]))
 top.minus
-  comb always_comb @10:3 <- 3'b111
+  comb always_comb @12:3 <- 3'b111
 -- constants --
 top.constant = 2'b1
 top.minus = 3'b111

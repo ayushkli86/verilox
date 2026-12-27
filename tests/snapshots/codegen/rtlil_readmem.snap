@@ -1,11 +1,10 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-assertion_line: 566
 description: $readmemh and $readmemb set the starting contents from a file next to the source
 input_file: tests/fixtures/codegen/rtlil_readmem.sv
 ---
 == diagnostics ==
-N-NONSYNTH 9:3 initial block is kept but ignored by analysis
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
 == output ==
 autoidx 1
 attribute \top 1
@@ -129,7 +128,9 @@ module \top
       update \r $0\r
       update \t $0\t
   end
-  connect \m1 64'0001111100101110001111010100xxxxxxxxxxxxxxxxxxxx01011100xxxxxxxx
-  connect \m2 64'xxxxxxxxxxxxxxxxxxxxxxxx10101010101110111100110011011101xxxxxxxx
-  connect \m4 32'10100110xxxxxxxxxxxxxxxx1z01xxxx
+  connect \m1 [15:8] 8'01011100
+  connect \m1 [63:32] 32'0001111100101110001111010100xxxx
+  connect \m2 [39:8] 32'10101010101110111100110011011101
+  connect \m4 [7:4] 4'1z01
+  connect \m4 [31:24] 8'10100110
 end

@@ -3,7 +3,7 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
-use rowan::{GreenNode, GreenToken, NodeOrToken};
+use rowan::{GreenNode, GreenNodeData, GreenToken, GreenTokenData, NodeOrToken};
 use verilox_diag::{Code, Diagnostic};
 use verilox_span::internal::drop_on_large_stack;
 use verilox_span::{FileId, SourceDb, Span};
@@ -429,24 +429,37 @@ impl Parse {
     }
 }
 
+/// Every green node and token below `node`, in source order.
+pub fn below(
+    node: &GreenNodeData,
+) -> impl Iterator<Item = NodeOrToken<&GreenNodeData, &GreenTokenData>> {
+    let mut open = vec![node.children()];
+    std::iter::from_fn(move || loop {
+        match open.last_mut()?.next() {
+            Some(child) => {
+                if let NodeOrToken::Node(n) = child {
+                    open.push(n.children());
+                }
+                return Some(child);
+            }
+            None => {
+                open.pop();
+            }
+        }
+    })
+}
+
 /// Significant text of a node, tokens separated by single spaces where the
 /// source had whitespace.
 pub fn node_text(node: &SyntaxNode) -> String {
+    green_text(node.green())
+}
+
+/// [`node_text`] of a green node.
+pub fn green_text(node: &GreenNodeData) -> String {
     let mut out = String::new();
     let mut space = false;
-    let mut open = vec![node.green().children()];
-    while let Some(children) = open.last_mut() {
-        let t = match children.next() {
-            None => {
-                open.pop();
-                continue;
-            }
-            Some(NodeOrToken::Node(n)) => {
-                open.push(n.children());
-                continue;
-            }
-            Some(NodeOrToken::Token(t)) => t,
-        };
+    for t in below(node).filter_map(NodeOrToken::into_token) {
         let kind = SyntaxKind::from_raw(t.kind().0);
         if kind.is_trivia() || kind == SyntaxKind::Unknown {
             space = !out.is_empty();

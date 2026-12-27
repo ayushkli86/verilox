@@ -2,6 +2,8 @@
 // @desc: inside and case compare every item at the widest operand, signed only when all are
 // @lrm: VLX-DATAFLOW, 11.4.13, 12.5, 12.5.4
 // @top: top
+// @expect: warning
+// @diag: W-CASE-NEVER
 module top (
     input  logic [3:0]        a,
     input  logic signed [3:0] s,

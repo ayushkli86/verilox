@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "implication and equivalence have one bit, and their operands keep their own width in a wider assignment"
+input_file: tests/fixtures/dataflow/implication_operands.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.z
+top.b
+  comb input
+  read by top.y, top.z
+top.y
+  comb assign @6:10 <- ((top.a + top.b) -> top.b)
+top.z
+  comb assign @7:10 <- (((top.a + top.b) <-> top.b) + 1)
+-- cones --
+fan-out of top.a: top.y, top.z
+fan-out of top.b: top.y, top.z
+fan-in of top.y: top.a, top.b
+fan-in of top.z: top.a, top.b

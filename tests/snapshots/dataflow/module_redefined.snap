@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a module and a package that are defined twice are reported and the last definition is used
+input_file: tests/fixtures/dataflow/module_redefined.sv
+---
+== diagnostics ==
+W-MODULE-REDEFINED 15:8 module 'leaf' is defined again
+  note: 11:8 previous definition, which is not used
+W-MODULE-REDEFINED 19:9 package 'p' is defined again
+  note: 7:9 previous definition, which is not used
+== output ==
+-- signals --
+top.y
+  comb connection @24:11 <- top.u.y
+top.k
+  comb assign @25:10 <- 4'b10
+top.u.y
+  comb assign @16:10 <- 1'b1
+  read by top.y
+-- constants --
+top.k = 4'b10
+top.u.y = 1'b1
+-- cones --
+fan-in of top.y: (none)
+fan-in of top.k: (none)

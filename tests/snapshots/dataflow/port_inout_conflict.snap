@@ -1,0 +1,99 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: modules that always drive one net through their inout ports are reported at the net
+input_file: tests/fixtures/dataflow/port_inout_conflict.sv
+---
+== diagnostics ==
+W-MULTI-DRIVER 20:13 'top.w' has more than one driver
+W-COMB-LOOP 23:13 combinational loop through 'top.loop', 'top.c3.p', 'top.c3.d'
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.c1.d, top.f1.d
+top.b
+  comb input
+  read by top.c2.d, top.f2.d
+top.e
+  comb input
+  read by top.f1.en
+top.f
+  comb input
+  read by top.f2.en
+top.x
+  comb assign @24:10 <- top.w
+top.y
+  comb assign @24:17 <- (top.v ^ top.u)
+top.w
+  comb connection @19:13 <- top.c1.p
+  comb connection @20:13 <- top.c2.p
+  read by top.x, top.c1.p, top.c2.p
+top.v
+  comb connection @21:13 <- top.f1.p
+  comb connection @22:13 <- top.f2.p
+  read by top.y, top.f1.p, top.f2.p
+top.u
+  comb connection @21:16 <- top.f1.o
+  comb connection @22:16 <- top.f2.o
+  read by top.y
+top.loop
+  comb connection @23:13 <- top.c3.p
+  read by top.c3.d
+top.c1.p
+  comb assign @9:10 <- top.c1.d
+  comb connection @19:13 <- top.w
+  read by top.w
+top.c1.d
+  comb connection @19:16 <- top.a
+  read by top.c1.p
+top.c2.p
+  comb assign @9:10 <- top.c2.d
+  comb connection @20:13 <- top.w
+  read by top.w
+top.c2.d
+  comb connection @20:16 <- top.b
+  read by top.c2.p
+top.c3.p
+  comb assign @9:10 <- top.c3.d
+  read by top.loop
+top.c3.d
+  comb connection @23:19 <- ~top.loop
+  read by top.c3.p
+top.f1.p
+  comb assign @13:10 <- (top.f1.en ? top.f1.d : 1'bz)
+  comb connection @21:13 <- top.v
+  read by top.v
+top.f1.o
+  comb assign @14:10 <- (top.f1.en ? top.f1.d : 1'bz)
+  read by top.u
+top.f1.d
+  comb connection @21:19 <- top.a
+  read by top.f1.p, top.f1.o
+top.f1.en
+  comb connection @21:22 <- top.e
+  read by top.f1.p, top.f1.o
+top.f2.p
+  comb assign @13:10 <- (top.f2.en ? top.f2.d : 1'bz)
+  comb connection @22:13 <- top.v
+  read by top.v
+top.f2.o
+  comb assign @14:10 <- (top.f2.en ? top.f2.d : 1'bz)
+  read by top.u
+top.f2.d
+  comb connection @22:19 <- top.b
+  read by top.f2.p, top.f2.o
+top.f2.en
+  comb connection @22:22 <- top.f
+  read by top.f2.p, top.f2.o
+-- tristate --
+top.f1.p <- (top.f1.en ? top.f1.d : 1'bz)
+top.f1.o <- (top.f1.en ? top.f1.d : 1'bz)
+top.f2.p <- (top.f2.en ? top.f2.d : 1'bz)
+top.f2.o <- (top.f2.en ? top.f2.d : 1'bz)
+-- cones --
+fan-out of top.a: top.x, top.y
+fan-out of top.b: top.x, top.y
+fan-out of top.e: top.y
+fan-out of top.f: top.y
+fan-in of top.x: top.a, top.b
+fan-in of top.y: top.a, top.b, top.e, top.f

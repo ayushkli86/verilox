@@ -1,0 +1,42 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a module used with interfaces of two widths, or through two modports, is written once for each in elaborated output"
+input_file: tests/fixtures/codegen/emit_interface_widths.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [15:0] x, output logic [15:0] q0, output logic [15:0] q1, output logic [15:0] q2, output logic [15:0] q3);
+  bus__W_16 i ();
+  bus__W_8 j ();
+  bus__W_8 k ();
+  assign i.d = x, j.d = x[7:0], k.d = x[15:8];
+  widen__b_bus_W_16 u0 (.b(i), .q(q0));
+  widen__b_bus_W_8 u1 (.b(j), .q(q1));
+  widen__b_bus_W_8 u2 (.b(k), .q(q2));
+  widen__b_bus_slave_W_8 u3 (.b(k.slave), .q(q3));
+endmodule
+
+interface bus__W_16 ();
+  localparam int W = 16;
+  logic [15:0] d;
+  modport slave (input d);
+endinterface
+
+interface bus__W_8 ();
+  localparam int W = 8;
+  logic [7:0] d;
+  modport slave (input d);
+endinterface
+
+module widen__b_bus_W_16 (bus__W_16 b, output logic [15:0] q);
+  assign q = b.d;
+endmodule
+
+module widen__b_bus_W_8 (bus__W_8 b, output logic [15:0] q);
+  assign q = {b.d, 8'hff};
+endmodule
+
+module widen__b_bus_slave_W_8 (bus__W_8.slave b, output logic [15:0] q);
+  assign q = {b.d, 8'hff};
+endmodule

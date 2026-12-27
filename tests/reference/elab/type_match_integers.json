@@ -1,0 +1,27 @@
+{
+  "fixture": "elab/type_match_integers",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "INT": "1'b1",
+        "INTEGER": "1'b1",
+        "KEYS": "130'h400000008000000000000000c",
+        "RANGE": "1'b0",
+        "SIGN": "1'b0",
+        "STATES": "1'b0",
+        "TIME": "1'b1",
+        "UNSIGNED": "1'b1"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

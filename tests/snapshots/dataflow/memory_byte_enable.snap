@@ -26,8 +26,8 @@ top.mem
   read by top.high
 -- memories --
 top.mem: 16 x 16
-  write: clock posedge top.clk, enable top.be[0], address top.addr, data top.wdata[7:0]
-  write: clock posedge top.clk, enable top.be[1], address top.addr, data top.wdata[15:8]
+  write: clock posedge top.clk, enable top.be[0], address top.addr, element top.mem[top.addr][7:0], data top.wdata[7:0]
+  write: clock posedge top.clk, enable top.be[1], address top.addr, element top.mem[top.addr][15:8], data top.wdata[15:8]
   read: address top.addr to top.high, asynchronous
 -- cones --
 fan-out of top.clk: top.mem

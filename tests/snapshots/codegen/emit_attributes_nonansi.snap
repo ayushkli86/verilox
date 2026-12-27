@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: normalized output keeps each attribute with what it was written for when ports move into the header
+input_file: tests/fixtures/codegen/emit_attributes_nonansi.v
+---
+== diagnostics ==
+(none)
+== output ==
+(* first *) module m ((* mark = "a" *) input a, (* mark = "a" *) input b, (* pad *) (* keep *) output reg y, output z);
+  (* wide *) wire t;
+  (* driver *) assign t = a & b;
+  (* clocked *) always @* y = t;
+  assign z = ~t;
+endmodule

@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a let used in another let reads the signals around its own declaration, not the arguments of the other"
+input_file: tests/fixtures/dataflow/let_scope.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y
+top.b
+  comb input
+  read by top.y
+top.y
+  comb assign @8:10 <- (top.a + top.b)
+-- cones --
+fan-out of top.a: top.y
+fan-out of top.b: top.y
+fan-in of top.y: top.a, top.b

@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a name imported from two packages, or imported and declared in one scope, and an export of a name that the package does not import"
+input_file: tests/fixtures/elab/error_import_redeclared.sv
+---
+== diagnostics ==
+E-UNDECLARED 16:10 exported name 'pa::B' is not imported
+E-REDECLARED 21:10 'A' is imported from 'pb' and another package
+E-REDECLARED 23:10 't' is imported from 'pa' and declared in one scope
+E-UNDECLARED 27:24 undeclared identifier 'pb::B'
+== output ==
+top (module top)
+  scope g
+-- specializations --
+top: 1

@@ -1,0 +1,41 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a unary operator or a select of the result of another unary operator is written with parentheses
+input_file: tests/fixtures/dataflow/unary_operands.sv
+---
+== diagnostics ==
+N-UNUSED 7:15 'top.negative' is driven but never read
+== output ==
+-- signals --
+top.x
+  comb input
+  read by top.part, top.inverted, top.reduced, top.bit_i, top.odd, top.both, top.minus, top.negative
+top.i
+  comb input
+  read by top.bit_i
+top.part
+  comb always_comb @9:3 <- (-top.x)[7:4]
+top.inverted
+  comb assign @15:10 <- ~|top.x
+top.reduced
+  comb assign @16:10 <- ~(|top.x)
+top.bit_i
+  comb always_comb @9:3 <- (-top.x)[top.i]
+top.odd
+  comb assign @17:10 <- ^(~top.x[1:0])
+top.both
+  comb assign @18:10 <- (top.x[0] & &top.x)
+top.minus
+  comb assign @19:10 <- !(-top.x)
+top.negative
+  comb assign @8:10 <- -top.x
+-- cones --
+fan-out of top.x: top.part, top.inverted, top.reduced, top.bit_i, top.odd, top.both, top.minus
+fan-out of top.i: top.bit_i
+fan-in of top.part: top.x
+fan-in of top.inverted: top.x
+fan-in of top.reduced: top.x
+fan-in of top.bit_i: top.x, top.i
+fan-in of top.odd: top.x
+fan-in of top.both: top.x
+fan-in of top.minus: top.x

@@ -1,0 +1,53 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an arbiter reads and drives the elements of an array of interface ports, connected by position"
+input_file: tests/fixtures/dataflow/interface_port_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by top.c[8].clk, top.c[7].clk
+top.a
+  comb input
+  read by top.c[8].req
+top.b
+  comb input
+  read by top.c[7].req
+top.x
+  comb assign @19:10 <- top.c[8].gnt
+top.y
+  comb assign @19:24 <- top.c[7].gnt
+top.busy
+  comb connection @20:21 <- top.u.busy
+top.c[7].clk
+  comb connection @17:17 <- top.clk
+  read by event control
+top.c[7].req
+  comb assign @18:24 <- top.b
+  read by top.c[7].gnt
+top.c[7].gnt
+  register always_ff @12:3 <- (top.c[7].req & ~top.c[8].req)
+  read by top.y, top.u.busy
+top.c[8].clk
+  comb connection @17:17 <- top.clk
+top.c[8].req
+  comb assign @18:10 <- top.a
+  read by top.c[8].gnt, top.c[7].gnt
+top.c[8].gnt
+  comb assign @11:10 <- top.c[8].req
+  read by top.x, top.u.busy
+top.u.busy
+  comb assign @13:10 <- (top.c[8].gnt | top.c[7].gnt)
+  read by top.busy
+-- registers --
+top.c[7].gnt: clock posedge top.c[7].clk, next (top.c[7].req & ~top.c[8].req)
+-- cones --
+fan-out of top.clk: top.c[7].gnt
+fan-out of top.a: top.x, top.busy, top.c[7].gnt
+fan-out of top.b: top.c[7].gnt
+fan-in of top.x: top.a
+fan-in of top.y: top.c[7].gnt
+fan-in of top.busy: top.a, top.c[7].gnt

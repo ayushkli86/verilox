@@ -1,0 +1,60 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "ref, const ref and ref static arguments in an argument list and in a task body"
+input_file: tests/fixtures/parse/reference_arguments.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  ModuleDecl
+    Name `m`
+    FunctionDecl
+      DataType `int`
+      Name `first`
+      TfPortList `(const ref int a [4], ref static int n, input int k)`
+        TfPort `const ref int a [4]`
+          DataType `int`
+          Name `a`
+          UnpackedDim `[4]`
+            LiteralExpr `4`
+        TfPort `ref static int n`
+          DataType `int`
+          Name `n`
+        TfPort `input int k`
+          DataType `int`
+          Name `k`
+      ReturnStmt `return a[0] + k;`
+        BinaryExpr `a[0] + k`
+          SelectExpr `a[0]`
+            NameExpr `a`
+            LiteralExpr `0`
+          NameExpr `k`
+    TaskDecl
+      Name `t`
+      PortDecl `const ref logic [3:0] a;`
+        DataType `logic [3:0]`
+          PackedDim `[3:0]`
+            LiteralExpr `3`
+            LiteralExpr `0`
+        Declarator `a`
+          Name `a`
+      PortDecl `ref logic [3:0] b, c;`
+        DataType `logic [3:0]`
+          PackedDim `[3:0]`
+            LiteralExpr `3`
+            LiteralExpr `0`
+        Declarator `b`
+          Name `b`
+        Declarator `c`
+          Name `c`
+      DataDecl `const int k = 1;`
+        DataType `int`
+        Declarator `k = 1`
+          Name `k`
+          LiteralExpr `1`
+      AssignStmt `b = a + k;`
+        NameExpr `b`
+        BinaryExpr `a + k`
+          NameExpr `a`
+          NameExpr `k`

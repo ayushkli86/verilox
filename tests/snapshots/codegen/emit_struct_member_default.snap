@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output keeps the defaults of structure members
+input_file: tests/fixtures/codegen/emit_struct_member_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic clk, input logic [3:0] d, output logic [3:0] y, output logic [3:0] z);
+  localparam int N = 3;
+  typedef struct { logic [3:0] a = N + 1; logic b [2] = '{0, 1}; } s_t;
+  s_t v;
+  always_ff @(posedge clk) v.a <= d;
+  assign z = v.a;
+  leaf u (.clk, .d, .y);
+endmodule
+
+module leaf (input logic clk, input logic [3:0] d, output logic [3:0] y);
+  localparam type T = struct { logic [3:0] a = 4'b100; logic b[0:1] = '{1'b0, 1'b1}; };
+  struct { logic [3:0] a = 4'b100; logic b[0:1] = '{1'b0, 1'b1}; } x;
+  always_ff @(posedge clk) x.a <= d;
+  assign y = x.a;
+endmodule

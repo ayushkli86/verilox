@@ -272,7 +272,7 @@ impl<'r> Printer<'r> {
             self.push(text, kind, NameExpr);
             return;
         }
-        let sub = ast::exprs(e);
+        let sub: Vec<SyntaxNode> = ast::exprs(e).collect();
         match e.kind() {
             ParenExpr => match sub.first() {
                 Some(inner) if !matches!(inner.kind(), MinTypMaxExpr | AssignExpr | IncDecExpr) => {
@@ -295,6 +295,9 @@ impl<'r> Printer<'r> {
                         rowan::NodeOrToken::Node(c) if ast::is_expr(c.kind()) => {
                             let c_ctx = match (first, right) {
                                 _ if op == AmpAmpAmp => p,
+                                // Some readers bind `?:` more loosely than
+                                // `->`, against LRM Table 11-2.
+                                _ if right && is_conditional(&c) => CONDITIONAL + 1,
                                 (true, false) | (false, true) => p,
                                 _ => p + 1,
                             };
@@ -400,8 +403,12 @@ impl<'r> Printer<'r> {
                             self.token(&t, e.kind());
                         }
                         rowan::NodeOrToken::Node(c) if ast::is_expr(c.kind()) => {
+                            let start = self.toks.len();
                             self.expr(&c, if first { PRIMARY } else { 0 });
                             first = false;
+                            if let Some(t) = self.toks.get_mut(start) {
+                                t.glue_prev |= t.kind == ApostropheBrace;
+                            }
                         }
                         rowan::NodeOrToken::Node(c) if c.kind() == Name => self.name(&c),
                         rowan::NodeOrToken::Node(c) => self.node(&c),
@@ -436,6 +443,16 @@ impl<'r> Printer<'r> {
             }
         }
     }
+}
+
+fn is_conditional(e: &SyntaxNode) -> bool {
+    let inner = std::iter::successors(Some(e.clone()), |e| match e.kind() {
+        SyntaxKind::ParenExpr => ast::first_expr(e),
+        _ => None,
+    });
+    inner
+        .last()
+        .is_some_and(|e| e.kind() == SyntaxKind::ConditionalExpr)
 }
 
 fn is_closer(k: SyntaxKind) -> bool {

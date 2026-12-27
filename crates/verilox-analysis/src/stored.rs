@@ -3,7 +3,9 @@
 //! the flip-flops of a library.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use verilox_elab::{Design, InstanceId};
 use verilox_span::internal::on_large_stack;
@@ -11,6 +13,7 @@ use verilox_span::internal::on_large_stack;
 use crate::cone::{driven, ByBits};
 use crate::dataflow::{Dataflow, Driver, DriverKind, Origin, Register};
 use crate::exec::{cut, exact, MAX_DEPTH};
+use crate::gating::Bit;
 use crate::node::{is_replication, signal_name, BySignal, Node, NodeRef};
 use crate::select::SignalBits;
 
@@ -358,6 +361,58 @@ impl Step<'_> {
     }
 }
 
+/// Registers by their drivers, and the nets that hold them.
+pub(crate) struct Registers<'a> {
+    pub df: &'a Dataflow,
+    of_driver: HashMap<usize, usize>,
+    nets: RefCell<HashMap<usize, Rc<[Net]>>>,
+}
+
+impl<'a> Registers<'a> {
+    pub fn new(df: &'a Dataflow) -> Registers<'a> {
+        let all = df.registers.iter().enumerate();
+        Registers {
+            df,
+            of_driver: all.map(|(i, r)| (r.driver, i)).collect(),
+            nets: RefCell::default(),
+        }
+    }
+
+    pub fn index(&self, driver: usize) -> Option<usize> {
+        self.of_driver.get(&driver).copied()
+    }
+
+    pub fn get(&self, driver: usize) -> Option<&'a Register> {
+        self.df.registers.get(self.index(driver)?)
+    }
+
+    /// What the design calls a bit of a register: that of each net that
+    /// holds it, or the bit itself.
+    pub fn names(&self, driver: usize, bit: Bit) -> Vec<Bit> {
+        let (Some(r), Some(d)) = (self.get(driver), self.df.drivers.get(driver)) else {
+            return vec![bit];
+        };
+        let mut nets = self.nets.borrow_mut();
+        let nets = nets.entry(driver).or_insert_with(|| self.df.held(r).into());
+        let at = bit.1 - d.lsb;
+        let here = nets
+            .iter()
+            .filter(|n| n.at <= at && at - n.at < n.bits.width);
+        let mut names: Vec<Bit> = here
+            .map(|n| (n.bits.signal, n.bits.lsb + (at - n.at)))
+            .collect();
+        if names.is_empty() {
+            names.push(bit);
+        }
+        names
+    }
+
+    /// The first of [`Registers::names`].
+    pub fn name(&self, driver: usize, bit: Bit) -> Bit {
+        self.names(driver, bit).first().copied().unwrap_or(bit)
+    }
+}
+
 fn part_of(d: &Driver, bits: SignalBits) -> NodeRef {
     let value = cut(d.value.clone(), bits.lsb - d.lsb, bits.width, d.width);
     exact(value, bits.width)
@@ -451,17 +506,19 @@ impl Dataflow {
     /// it, such as a flip-flop of a library, the nets of the parent. Lowest
     /// bits first; bits that the parent does not connect have no net.
     pub fn nets(&self, register: &Register) -> Vec<SignalBits> {
-        match self
-            .on_any_stack(|most| self.stored(register, most))
-            .flatten()
-        {
-            Some(stored) => stored.nets.iter().map(|n| n.bits).collect(),
-            None => {
+        self.held(register).iter().map(|n| n.bits).collect()
+    }
+
+    fn held(&self, register: &Register) -> Vec<Net> {
+        let stored = self.on_any_stack(|most| self.stored(register, most));
+        stored.flatten().map_or_else(
+            || {
                 let d = self.drivers.get(register.driver);
                 let bits = d.map(|d| SignalBits::new(d.signal, d.lsb, d.width));
-                bits.into_iter().collect()
-            }
-        }
+                bits.map(|bits| Net { at: 0, bits }).into_iter().collect()
+            },
+            |stored| stored.nets,
+        )
     }
 
     /// [`Dataflow::stored`] of each register.

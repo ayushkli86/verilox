@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a header is read again when its guard is undefined, however often it was skipped before"
+input_file: tests/fixtures/preprocess/include_guard_undefined.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module a;
+initial $display("inside");
+endmodule
+module b;
+initial $display("inside");
+endmodule
+-- directives --
+6:1 include preprocess/inc/guard_undefined.svh; applies from 'initial' at preprocess/inc/guard_undefined.svh:3:1
+7:1 include preprocess/inc/guard_undefined.svh; applies from 'endmodule' at 9:1
+8:1 include preprocess/inc/guard_undefined.svh; applies from 'endmodule' at 9:1
+12:1 include preprocess/inc/guard_undefined.svh; applies from 'initial' at preprocess/inc/guard_undefined.svh:3:1
+13:1 include preprocess/inc/guard_undefined.svh; applies from 'endmodule' at 14:1

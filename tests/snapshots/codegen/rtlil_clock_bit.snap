@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the edge of a vector is the edge of its least significant bit
+input_file: tests/fixtures/codegen/rtlil_clock_bit.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \c
+  wire width 2 input 2 \v
+  wire input 3 \a
+  wire input 4 \b
+  wire input 5 \d
+  wire output 6 \x
+  wire output 7 \y
+  wire output 8 \z
+  wire $0\x
+  wire $0\y
+  wire $0\z
+  process $proc$1
+    assign $0\x \d
+    sync posedge \c [0]
+      update \x $0\x
+  end
+  process $proc$2
+    assign $0\y \d
+    sync negedge \v [0]
+      update \y $0\y
+  end
+  process $proc$3
+    assign $0\z \d
+    sync posedge \b
+      update \z $0\z
+  end
+end

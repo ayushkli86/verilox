@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an unpacked array in the set of a constant inside stands for its elements at every depth, also a slice of one"
+input_file: tests/fixtures/elab/inside_array_constant.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam A = [1,2,3]
+  localparam M = [[4'b1,4'b10],[4'b11,4'b1x00]]
+  localparam N = [-9'sd1,9'sd5]
+  localparam HAS2 = 1'b1
+  localparam HAS5 = 1'b0
+  localparam ALSO = 1'b1
+  localparam PART = 1'b0
+  localparam WILD = 1'b1
+  localparam ROW = 1'b0
+  localparam SIGN = 1'b1
+  localparam K3 = 1
+  localparam K4 = 2
+  localparam K10 = 0
+-- specializations --
+top: 1

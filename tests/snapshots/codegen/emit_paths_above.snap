@@ -1,0 +1,51 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output names a signal, a constant and a function of a generate block of an instance above, and an instance above by the module that is written"
+input_file: tests/fixtures/codegen/emit_paths_above.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic a, output logic [1:0] y, output logic [1:0] z, output logic [3:0] c [0:1]);
+  function automatic logic flip(input logic x);
+    return x;
+  endfunction
+  logic \g[0].s ;
+  logic \g[1].s ;
+  assign \g[0].s = 0 == 1 ? a : ~a;
+  mid__W_1 \g[0].m (.a, .y(y[0]), .z(z[0]), .c(c[0]));
+  assign \g[1].s = 1 == 1 ? a : ~a;
+  mid__W_2 \g[1].m (.a, .y(y[1]), .z(z[1]), .c(c[1]));
+endmodule
+
+module mid__W_1 (input logic a, output logic y, output logic z, output logic [3:0] c);
+  localparam int W = 1;
+  logic k;
+  function automatic logic \f.flip (input logic x);
+    return ~x;
+  endfunction
+  assign k = ^W;
+  leaf \f.u (.*);
+endmodule
+
+module leaf (input logic a, output logic y, output logic z, output logic [3:0] c);
+  assign y = top.\g[1].s ^ a;
+  assign z = \f.flip (a) ^ mid__W_1.k;
+  assign c = 4'b101;
+endmodule
+
+module mid__W_2 (input logic a, output logic y, output logic z, output logic [3:0] c);
+  localparam int W = 2;
+  logic k;
+  function automatic logic \f.flip (input logic x);
+    return ~x;
+  endfunction
+  assign k = ^W;
+  leaf_2 \f.u (.*);
+endmodule
+
+module leaf_2 (input logic a, output logic y, output logic z, output logic [3:0] c);
+  assign y = top.\g[1].s ^ a;
+  assign z = \f.flip (a) ^ mid__W_2.k;
+  assign c = 4'b101;
+endmodule

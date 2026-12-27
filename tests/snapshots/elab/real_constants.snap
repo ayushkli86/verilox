@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "real numbers in constants: comparisons, logical and conditional operators, math functions, constant functions and conversions to integers"
+input_file: tests/fixtures/elab/real_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param MHZ = 100
+  param CLK = 50000000
+  param BAUD = 115200
+  localparam GT = 1'b1
+  localparam EQ = 1'b1
+  localparam AND = 1'b1
+  localparam PICK = 3
+  localparam MIXED = 0.5
+  localparam DIV = 435
+  localparam DIV2 = 434
+  localparam POW = 1024
+  localparam ROOT = 12
+  localparam LOG = 6
+  localparam LOG10 = 3
+  localparam BITS = 64'h3ff8000000000000
+  localparam BACK = 1.5
+  localparam UP = 3
+  localparam DOWN = -3
+  localparam CUT = -2
+  localparam LARGE = 64'shde0b6b3a7640000
+  localparam LARGER = 100'h845951614014880000000
+  localparam FROM_X = 8
+  localparam IN = 1'b1
+  localparam HALF = 2.5
+  localparam SUM = 3
+  scope fast
+  var fast.q: logic width 1
+-- specializations --
+top MHZ=100 CLK=50000000 BAUD=115200: 1

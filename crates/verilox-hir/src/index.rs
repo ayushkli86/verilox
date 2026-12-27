@@ -7,7 +7,7 @@ use verilox_span::{FileId, Span};
 use verilox_syntax::internal::{deep, green, DeepTree, GreenNode};
 use verilox_syntax::{EventKind, Expansion, Preprocessed, SyntaxKind, SyntaxNode};
 
-use crate::internal::{name_of, Input};
+use crate::internal::{child, name_of, Input, PARAMETERS};
 use crate::{DefKind, Definition, Library, Unit};
 
 /// Where the tokens of a file come from. Tree tokens are the preprocessed
@@ -124,6 +124,10 @@ impl Index {
                 let Some(name) = name_of(&node) else {
                     continue;
                 };
+                if name == PARAMETERS {
+                    lib.parameters = child(&node, SyntaxKind::Instantiation);
+                    continue;
+                }
                 let start = u32::from(node.text_range().start());
                 let (default_nettype, celldefine) = f
                     .states
@@ -139,11 +143,21 @@ impl Index {
                     celldefine,
                     library: f.library,
                 };
-                match lib.by_name.get(&name) {
+                let names = match kind {
+                    DefKind::Package => &mut lib.packages,
+                    _ => &mut lib.by_name,
+                };
+                match names.get(&name) {
                     Some(&i) if !lib.definitions[i].library && f.library => {}
-                    Some(&i) => lib.definitions[i] = def,
+                    Some(&i) => {
+                        let old = std::mem::replace(&mut lib.definitions[i], def);
+                        if !old.library {
+                            let new = lib.definitions[i].clone();
+                            lib.redefined.push((old, new));
+                        }
+                    }
                     None => {
-                        lib.by_name.insert(name, lib.definitions.len());
+                        names.insert(name, lib.definitions.len());
                         lib.definitions.push(def);
                     }
                 }
@@ -164,10 +178,16 @@ impl Index {
 pub fn with_stack<T: Send>(lib: &Library, f: impl Fn(&Library) -> T + Sync) -> T {
     let index = &lib.index;
     if index.files.iter().any(|f| f.deep.is_deep()) {
-        on_large_stack(|| f(&index.library()))
+        with_large_stack(lib, f)
     } else {
         f(lib)
     }
+}
+
+/// Runs `f` on a large stack with the library opened again.
+pub fn with_large_stack<T: Send>(lib: &Library, f: impl Fn(&Library) -> T + Sync) -> T {
+    let index = &lib.index;
+    on_large_stack(|| f(&index.library()))
 }
 
 /// `` `default_nettype`` and `` `celldefine`` state at the first token of

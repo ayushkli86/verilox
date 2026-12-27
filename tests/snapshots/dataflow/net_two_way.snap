@@ -31,8 +31,10 @@ top.n
   comb assign @12:14 <- {top.a, top.en}
   read by top.joined
 top.charge
-  comb assign @15:8 <- unknown(top.a, top.en)
+  comb assign @15:8 <- (top.en ? top.a : 1'bz)
   read by top.held
+-- tristate --
+top.charge <- (top.en ? top.a : 1'bz)
 -- cones --
 fan-out of top.a: top.y, top.z, top.joined, top.held
 fan-out of top.en: top.z, top.joined, top.held

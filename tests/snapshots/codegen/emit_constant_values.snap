@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output writes each x and z bit of a constant, large reals and the blanks in strings, and one module for each pattern"
+input_file: tests/fixtures/codegen/emit_constant_values.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [31:0] code, output logic load, output logic first, output logic second, output logic [39:0] wide);
+  localparam logic [31:0] LOAD = 32'b0zzzzzzzzzz000zzzzz0000011;
+  localparam logic [39:0] DIGIT = 40'b0xxxx0011;
+  localparam logic [7:0] ALL = 8'dx;
+  localparam logic [3:0] LEADING = 4'b0x01;
+  localparam int LOWEST = 32'sh80000000;
+  localparam real RATE = 5000000000.0;
+  localparam string TEXT = "a  b ; { c }";
+  assign load = code ==? LOAD;
+  assign wide = DIGIT;
+  match__PATTERN_8_b1z0z u_first (.code(code[7:0]), .hit(first));
+  match__PATTERN_8_b0z1z u_second (.code(code[7:0]), .hit(second));
+endmodule
+
+module match__PATTERN_8_b1z0z (input logic [7:0] code, output logic hit);
+  localparam logic [7:0] PATTERN = 8'b1z0z;
+  assign hit = code ==? PATTERN;
+endmodule
+
+module match__PATTERN_8_b0z1z (input logic [7:0] code, output logic hit);
+  localparam logic [7:0] PATTERN = 8'b0z1z;
+  assign hit = code ==? PATTERN;
+endmodule

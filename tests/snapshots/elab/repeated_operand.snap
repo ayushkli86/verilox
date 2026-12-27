@@ -1,0 +1,36 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an operator with the same operand twice, as it is written, is reported, also in a chain of one operator; operands that only a parameter, a loop or a macro makes equal are not"
+input_file: tests/fixtures/elab/repeated_operand.sv
+---
+== diagnostics ==
+W-SAME-OPERANDS 17:22 'p' is an operand of '&&' more than once
+W-SAME-OPERANDS 19:52 'a[1]&b[1]' is an operand of '|' more than once
+W-SAME-OPERANDS 20:27 'tag' is an operand of '==' more than once
+W-SAME-OPERANDS 24:32 'sum[0]' is an operand of '^' more than once
+W-SAME-OPERANDS 26:27 'a[1]' is an operand of '^' more than once
+== output ==
+top (module top)
+  param N = 0
+  port input a: logic[7:0]
+  port input b: logic[7:0]
+  port input tag: logic[7:0]
+  port output bad: logic[4:0]
+  port output good: logic[9:0]
+  scope g[0]
+  scope g[1]
+  scope g[2]
+  scope g[3]
+  net a: logic[7:0] width 8
+  net b: logic[7:0] width 8
+  net tag: logic[7:0] width 8
+  var bad: logic[4:0] width 5
+  var good: logic[9:0] width 10
+top.u (module inv)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  var y: logic width 1
+-- specializations --
+top N=0: 1
+inv: 1

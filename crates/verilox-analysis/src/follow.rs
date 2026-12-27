@@ -6,7 +6,7 @@ use verilox_const::Bit;
 use verilox_elab::SignalId;
 
 use crate::cone::is_state;
-use crate::dataflow::{Dataflow, DriverKind, Origin};
+use crate::dataflow::{Dataflow, DriverKind, Origin, Register};
 use crate::node::{is_replication, Mix, Node, NodeRef};
 
 /// What one bit of a value is.
@@ -250,6 +250,66 @@ pub(crate) struct Root {
 }
 
 impl Dataflow {
+    /// Whether a black box without a known output may read or drive a bit.
+    pub(crate) fn is_on_unknown_pin(&self, signal: SignalId, bit: u32) -> bool {
+        let pins = self.unknown_pins.get(&signal);
+        pins.is_some_and(|r| r.contains(bit, bit.saturating_add(1)))
+    }
+
+    /// Whether a condition holds when constants alone decide it, also those
+    /// that ports pass on, such as an enable that an instance ties high.
+    pub(crate) fn settled(&self, n: &NodeRef) -> Option<bool> {
+        const LARGE: u32 = 256;
+        match Bits::default().truth(n) {
+            Term::Const(b) => return Some(b),
+            Term::Copy {
+                signal,
+                bit,
+                inverted,
+            } => {
+                return match self.root(signal, bit).end {
+                    End::Const(b) => Some(b != inverted),
+                    _ => None,
+                }
+            }
+            Term::Logic => {}
+        }
+        let Node::Op { op, args, .. } = &**n else {
+            return None;
+        };
+        let [a, b] = args.as_slice() else {
+            return None;
+        };
+        let single = a.width() == Some(1) && b.width() == Some(1);
+        let and = match &**op {
+            "&&" => true,
+            "||" => false,
+            "&" if single => true,
+            "|" if single => false,
+            _ => return None,
+        };
+        if n.size() > LARGE {
+            return None;
+        }
+        match (self.settled(a), self.settled(b)) {
+            (Some(v), _) | (_, Some(v)) if v != and => Some(v),
+            (Some(_), Some(_)) => Some(and),
+            _ => None,
+        }
+    }
+
+    /// Conditions that decide whether and with what a register is loaded,
+    /// apart from the data and the asynchronous reset. Those that always let
+    /// it load are left out.
+    pub(crate) fn controls<'a>(
+        &'a self,
+        r: &'a Register,
+    ) -> impl Iterator<Item = &'a NodeRef> + 'a {
+        let enables = r.enables.iter().filter(|n| self.settled(n) != Some(true));
+        let reset = r.sync_reset.iter().map(|s| &s.when);
+        enables.chain(reset.filter(|n| self.settled(n) != Some(false)))
+    }
+
     /// Follows a bit through plain copies and inverters.
     pub(crate) fn root(&self, mut signal: SignalId, mut bit: u32) -> Root {
         let mut inverted = false;

@@ -17,9 +17,9 @@ module \top
   wire width 2 output 6 \q
   wire $not$1_Y
   wire $and$2_Y
-  wire width 2 $3\q
+  wire $3\q
   wire $0\q
-  wire width 2 $5\q
+  wire $5\q
   wire $0\q$6
   wire $8\l
   wire $0\l
@@ -41,13 +41,13 @@ module \top
     connect \Y $and$2_Y
   end
   process $proc$4
-    assign $3\q \q
-    assign $0\q $3\q [1]
+    assign $3\q \q [1]
+    assign $0\q $3\q
     switch \rst
       case 1'1
-        assign $3\q [1] 1'0
+        assign $3\q 1'0
       case 
-        assign $3\q [1] \d [1]
+        assign $3\q \d [1]
     end
     sync posedge \clk
       update \q [1] $0\q
@@ -55,13 +55,13 @@ module \top
       update \q [1] $0\q
   end
   process $proc$7
-    assign $5\q \q
-    assign $0\q$6 $5\q [0]
+    assign $5\q \q [0]
+    assign $0\q$6 $5\q
     switch \rst
       case 1'1
-        assign $5\q [0] 1'0
+        assign $5\q 1'0
       case 
-        assign $5\q [0] \d [0]
+        assign $5\q \d [0]
     end
     sync posedge \clk
       update \q [0] $0\q$6

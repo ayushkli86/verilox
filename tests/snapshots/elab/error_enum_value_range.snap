@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "enum values that the base type cannot hold, given or counted up, are errors; cut off zeros and signs are not"
+input_file: tests/fixtures/elab/error_enum_value_range.sv
+---
+== diagnostics ==
+E-ENUM-VALUE 8:36 enum value of 'B' does not fit in 2 bits
+E-ENUM-VALUE 9:29 enum value of 'C' does not fit in 2 bits
+E-ENUM-VALUE 10:29 enum value of 'E' does not fit in 2 bits
+E-ENUM-VALUE 11:43 enum value of 'G' does not fit in 2 bits
+== output ==
+top (module top)
+  port output y: logic[1:0]
+  var y: logic[1:0] width 2
+-- specializations --
+top: 1

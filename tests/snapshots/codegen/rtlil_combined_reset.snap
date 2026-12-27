@@ -1,0 +1,169 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil makes one reset of the edges that a condition such as !a || !b tests, also in front of another reset"
+input_file: tests/fixtures/codegen/rtlil_combined_reset.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \a_n
+  wire input 3 \b_n
+  wire input 4 \clear
+  wire width 2 input 5 \d
+  wire width 2 output 6 \either
+  wire width 2 output 7 \nand_form
+  wire width 2 output 8 \both
+  wire $logic_not$1_Y
+  wire $logic_not$2_Y
+  wire $logic_or$3_Y
+  wire width 2 $4\either
+  wire width 2 $0\either
+  wire $eq$6_Y
+  wire $and$7_Y
+  wire $not$8_Y
+  wire width 2 $9\nand_form
+  wire width 2 $10\nand_form
+  wire width 2 $not$11_Y
+  wire width 2 $0\nand_form
+  wire $logic_and$13_Y
+  wire $logic_not$14_Y
+  wire width 2 $15\both
+  wire width 2 $16\both
+  wire width 2 $0\both
+  cell $logic_not $logic_not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a_n
+    connect \Y $logic_not$1_Y
+  end
+  cell $logic_not $logic_not$2
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \b_n
+    connect \Y $logic_not$2_Y
+  end
+  cell $logic_or $logic_or$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $logic_not$1_Y
+    connect \B $logic_not$2_Y
+    connect \Y $logic_or$3_Y
+  end
+  cell $eq $eq$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \clear
+    connect \B 1'0
+    connect \Y $eq$6_Y
+  end
+  cell $and $and$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a_n
+    connect \B $eq$6_Y
+    connect \Y $and$7_Y
+  end
+  cell $not $not$8
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $and$7_Y
+    connect \Y $not$8_Y
+  end
+  cell $not $not$11
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A \d
+    connect \Y $not$11_Y
+  end
+  cell $logic_and $logic_and$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a_n
+    connect \B \b_n
+    connect \Y $logic_and$13_Y
+  end
+  cell $logic_not $logic_not$14
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $logic_and$13_Y
+    connect \Y $logic_not$14_Y
+  end
+  process $proc$5
+    assign $4\either \either
+    assign $0\either $4\either
+    switch $logic_or$3_Y
+      case 1'1
+        assign $4\either 2'01
+      case 
+        assign $4\either \d
+    end
+    sync posedge \clk
+      update \either $0\either
+    sync posedge $logic_or$3_Y
+      update \either $0\either
+  end
+  process $proc$12
+    assign $9\nand_form \nand_form
+    assign $0\nand_form $9\nand_form
+    switch $not$8_Y
+      case 1'1
+        assign $9\nand_form 2'10
+      case 
+        assign $10\nand_form \nand_form
+        assign $9\nand_form $10\nand_form
+        switch \d [0]
+          case 1'1
+            assign $10\nand_form $not$11_Y
+          case 
+        end
+    end
+    sync posedge \clk
+      update \nand_form $0\nand_form
+    sync posedge $not$8_Y
+      update \nand_form $0\nand_form
+  end
+  process $proc$17
+    assign $15\both \both
+    assign $0\both $15\both
+    switch $logic_not$14_Y
+      case 1'1
+        assign $15\both 2'01
+      case 
+        assign $16\both \both
+        assign $15\both $16\both
+        switch \clear
+          case 1'1
+            assign $16\both 2'10
+          case 
+            assign $16\both \d
+        end
+    end
+    sync posedge \clk
+      update \both $0\both
+    sync posedge $logic_not$14_Y
+      update \both $0\both
+    sync posedge \clear
+      update \both $0\both
+  end
+end

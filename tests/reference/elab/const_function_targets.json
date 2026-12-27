@@ -1,0 +1,24 @@
+{
+  "fixture": "elab/const_function_targets",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ENDS": "8'd233",
+        "NAMES": "\"abc\"",
+        "PARTS": "8'd94",
+        "SLICES": "1567",
+        "SWAP": "16'd13330"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

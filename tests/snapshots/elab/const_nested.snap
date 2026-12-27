@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "nested constant indexes, counts, bounds and widths are evaluated once for each level"
+input_file: tests/fixtures/elab/const_nested.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam T = [1,2,3,0]
+  localparam V = 8'd1
+  localparam INDEX = 0
+  localparam BOUND = 1
+  localparam COUNT = 1
+-- specializations --
+top: 1

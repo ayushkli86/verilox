@@ -1,0 +1,45 @@
+{
+  "fixture": "elab/streaming_constants",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ARRAY": "32'd67305985",
+        "B": "[8'd1,8'd2,8'd3,8'd4]",
+        "BACK": "32'd16909060",
+        "BITS": "32'd583812232",
+        "BYTES": "32'd1144201745",
+        "FROM": "[8'd17,8'd34,8'd51,8'd68]",
+        "LEFT": "40'h4433221100",
+        "NESTED": "32'd287454020",
+        "ONE": "[16'd1286]",
+        "S": "\"abc\"",
+        "SAME": "32'd287454020",
+        "SPREAD": "[8'd68,8'd51,8'd34,8'd17]",
+        "TAIL": "[16'd772,16'd1286]",
+        "TEXT": "24'd6513249",
+        "UNEVEN": "32'd2308456593",
+        "W": "32'd287454020"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [
+        "good"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "good.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

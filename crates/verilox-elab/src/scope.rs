@@ -55,7 +55,7 @@ pub(crate) enum Sym {
     /// Parameter, localparam, genvar, enum constant, or constant function local.
     /// The constants of one enum share its type.
     Const {
-        value: Value,
+        value: Rc<Value>,
         ty: Rc<Ty>,
     },
     Type(Ty),
@@ -81,11 +81,28 @@ pub(crate) enum Sym {
         iface: Option<InstanceId>,
         modport: Option<String>,
     },
+    /// Array of interface ports.
+    IfaceArray {
+        elements: Vec<(Vec<i64>, InstanceId)>,
+        modport: Option<String>,
+    },
     /// Named generate block and its frame.
     GenBlock(FrameId),
     /// Generate loop: one block per index.
     GenArray(Vec<(i64, FrameId, String)>),
-    Modport,
+    /// Modport with the expressions of its `.name(expression)` ports.
+    Modport(Rc<Vec<PortExpr>>),
+}
+
+/// A modport port and the expression it stands for, if any (LRM 25.5.4).
+pub(crate) type PortExpr = (String, Option<SyntaxNode>);
+impl Sym {
+    pub fn constant(value: Value, ty: impl Into<Rc<Ty>>) -> Sym {
+        Sym::Const {
+            value: Rc::new(value),
+            ty: ty.into(),
+        }
+    }
 }
 
 /// One lexical scope.
@@ -93,6 +110,14 @@ pub(crate) enum Sym {
 pub(crate) struct Frame {
     pub names: Names<Sym>,
     pub wildcard: Vec<String>,
+    /// The names that an import of one name brought here, with the scopes that
+    /// declare them.
+    pub imported: Vec<(String, FrameId)>,
+    /// The locals that are automatic variables.
+    pub automatic: Vec<String>,
+    /// The locals that share their name with one of a block before this one,
+    /// and their number.
+    numbers: Vec<(String, u32)>,
 }
 
 /// Where name lookup starts: arena frames, innermost last, then constant
@@ -107,10 +132,15 @@ pub(crate) struct Env {
     pub type_prefix: String,
     /// Prefix of the locals of an expanded function or task, or empty.
     pub prefix: String,
-    /// Arguments of the `let` being expanded, innermost last.
+    /// Arguments of the `let` being expanded.
     pub lets: Rc<Vec<LetArg>>,
+    /// The `let` declarations and default arguments that the text read here
+    /// comes from, which it must not use again.
+    pub open: Rc<Vec<SyntaxNode>>,
     /// Iterators of the `with` clauses being evaluated, innermost last.
     pub items: Rc<Vec<ItemArg>>,
+    /// Modport port expressions this one is part of.
+    pub port_exprs: usize,
 }
 
 /// The iterator of an array method's `with` clause, bound to one element
@@ -155,7 +185,7 @@ pub(crate) fn item_use(env: &Env, e: &SyntaxNode) -> Option<ItemUse> {
     match e.kind() {
         SyntaxKind::NameExpr => find(e).map(ItemUse::Elem),
         SyntaxKind::MemberExpr if ast::name_of(e).as_deref() == Some("index") => {
-            let base = ast::exprs(e).into_iter().next()?;
+            let base = ast::first_expr(e)?;
             find(&base).map(|a| ItemUse::Index(a.index))
         }
         _ => None,
@@ -174,6 +204,16 @@ pub(crate) struct LetArg {
 }
 
 impl Env {
+    /// Where the text of `node`, declared in `frames` and used here, is read.
+    pub fn inside(&self, frames: &[FrameId], node: &SyntaxNode) -> Env {
+        let open = self.open.iter().chain([node]).cloned().collect();
+        Env {
+            frames: frames.to_vec(),
+            open: Rc::new(open),
+            ..Env::default()
+        }
+    }
+
     /// Relative name of `name` declared in the current generate scope.
     pub fn qualify(&self, name: &str) -> String {
         if self.scope.is_empty() {
@@ -188,12 +228,31 @@ impl Env {
     }
 
     /// Name of the procedural local `name` in the IR, numbered when a block
-    /// around its own has another local of that name.
+    /// around its own or before it has another local of that name.
     pub fn local_name(&self, name: &str) -> String {
         let local = |f: &&Frame| matches!(f.names.get(name), Some(Sym::Signal { id: None, .. }));
-        match self.locals.iter().filter(local).count() {
+        let mut out = match self.locals.iter().filter(local).count() {
             0 | 1 => format!("{}{name}", self.prefix),
             n => format!("{}{name}#{n}", self.prefix),
+        };
+        let numbers = self.locals.iter().rfind(local).map(|f| &f.numbers);
+        if let Some((_, n)) = numbers.into_iter().flatten().find(|(n, _)| n == name) {
+            out += &format!("##{n}");
+        }
+        out
+    }
+
+    /// Whether `name` is a local variable that is automatic.
+    pub fn is_automatic(&self, name: &str) -> bool {
+        let frame = self.locals.iter().rfind(|f| f.names.contains_key(name));
+        frame.is_some_and(|f| f.automatic.iter().any(|n| n == name))
+    }
+
+    /// Gives the local `name` of the innermost block a number, 1 for the
+    /// first one of that name.
+    pub fn renumber(&mut self, name: &str, number: u32) {
+        if let Some(f) = self.locals.last_mut().filter(|_| number > 1) {
+            f.numbers.push((name.to_string(), number));
         }
     }
 }

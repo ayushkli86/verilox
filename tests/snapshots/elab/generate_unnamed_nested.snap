@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an unnamed block in another one is named apart from the signals of the module, and from those of the block around it"
+input_file: tests/fixtures/elab/generate_unnamed_nested.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input genblk2: logic
+  port output y: logic
+  port output z: logic
+  scope genblk01
+  scope genblk01.genblk1
+  scope genblk02[0]
+  scope genblk02[0].genblk01
+  net genblk2: logic width 1
+  var y: logic width 1
+  var z: logic width 1
+  net genblk1: logic width 1
+  var genblk01.genblk1.inner: logic width 1
+  var genblk02[0].genblk1: logic width 1
+  var genblk02[0].genblk01.inner: logic width 1
+-- specializations --
+top: 1

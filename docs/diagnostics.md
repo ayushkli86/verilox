@@ -413,7 +413,7 @@ E-VERIF-SKIP 7:1 class declaration is not allowed in strict mode
 
 ## `N-NONSYNTH`
 
-Non-synthesizable construct kept but ignored by analysis, note.
+Non-synthesizable construct that analysis ignores or uses only in part, note.
 
 Example, `tests/fixtures/parse/cell_library_module.v`:
 
@@ -449,6 +449,44 @@ Reports:
 N-NONSYNTH 11:3 specify block is kept but ignored by analysis
 ```
 
+## `W-MODULE-REDEFINED`
+
+Module, interface, primitive or package defined twice; last definition wins, warning.
+
+Example, `tests/fixtures/dataflow/module_redefined.sv`:
+
+```systemverilog
+package p;
+  localparam logic [3:0] K = 4'd1;
+endpackage
+
+module leaf (output logic y);
+  assign y = 1'b0;
+endmodule
+
+module leaf (output logic y);
+  assign y = 1'b1;
+endmodule
+
+package p;
+  localparam logic [3:0] K = 4'd2;
+endpackage
+
+module top (output logic y, output logic [3:0] k);
+  leaf u (.y);
+  assign k = p::K;
+endmodule
+```
+
+Reports:
+
+```text
+W-MODULE-REDEFINED 15:8 module 'leaf' is defined again
+  note: 11:8 previous definition, which is not used
+W-MODULE-REDEFINED 19:9 package 'p' is defined again
+  note: 7:9 previous definition, which is not used
+```
+
 ## `E-UNDECLARED`
 
 Undeclared identifier, error.
@@ -469,6 +507,140 @@ Reports:
 ```text
 E-UNDECLARED 9:10 undeclared identifier 't'
 E-UNDECLARED 10:14 undeclared identifier 't'
+```
+
+## `E-AMBIGUOUS-IMPORT`
+
+Name that wildcard imports of two packages offer, error.
+
+Example, `tests/fixtures/elab/error_ambiguous_import.sv`:
+
+```systemverilog
+package base;
+  localparam int B = 5;
+endpackage
+
+package one;
+  import base::B;
+  export base::B;
+  localparam int S = 1;
+  typedef logic [3:0] nib_t;
+  function automatic int inc(input int n);
+    return n + 1;
+  endfunction
+endpackage
+
+package two;
+  import base::B;
+  export base::B;
+  localparam int S = 2;
+  typedef logic [3:0] nib_t;
+  function automatic int inc(input int n);
+    return n + 1;
+  endfunction
+endpackage
+
+module leaf (input int i);
+endmodule
+
+module top (input int i, output int y, z, output logic [4:0] b);
+  import one::*;
+  import two::*;
+// ...
+```
+
+Reports:
+
+```text
+E-AMBIGUOUS-IMPORT 37:10 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 39:3 'nib_t' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 40:14 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 41:14 'inc' is in both of the packages 'one' and 'two'
+```
+
+## `E-NOT-CONST`
+
+Signal in an expression that has to be constant, error.
+
+Example, `tests/fixtures/elab/error_not_constant.sv`:
+
+```systemverilog
+module leaf #(parameter int P = 1) (input logic i);
+endmodule
+module top (input logic [7:0] a, input logic s, output logic [7:0] w, x, y, z);
+  localparam int VALUE = a + a;
+  logic [s:0] range;
+  if (s) begin : g logic q; end
+  case (a) 0: begin : h logic q; end endcase
+  for (genvar i = 0; i < a; i++) begin : l logic q; end
+  leaf #(.P(s)) u (.i(s));
+  typedef enum logic [7:0] {A, B = a} e_t;
+  assign w = {s{1'b1}};
+  assign x = a[s:0];
+  assign y = a[1 +: s];
+  assign z = s'(a);
+  function automatic int f(int n);
+    return n + s;
+  endfunction
+  function automatic int g2(int n);
+    return f(n) + f(n);
+  endfunction
+  localparam int CALL = g2(3);
+  localparam int SIZE = $bits(a);
+  localparam int TAKEN = SIZE == 8 ? 1 : a;
+endmodule
+```
+
+Reports:
+
+```text
+E-NOT-CONST 10:26 'a' is not constant
+E-NOT-CONST 11:10 's' is not constant
+E-NOT-CONST 12:7 's' is not constant
+E-NOT-CONST 13:9 'a' is not constant
+E-NOT-CONST 14:26 'a' is not constant
+E-NOT-CONST 15:13 's' is not constant
+E-NOT-CONST 16:36 'a' is not constant
+E-NOT-CONST 17:15 's' is not constant
+E-NOT-CONST 18:16 's' is not constant
+E-NOT-CONST 19:21 's' is not constant
+E-NOT-CONST 20:14 's' is not constant
+E-NOT-CONST 27:25 's' in function 'f' is not constant
+```
+
+## `W-CONST-UNKNOWN`
+
+Constant expression with a part that is not evaluated, warning.
+
+Example, `tests/fixtures/dataflow/constant_unknown.sv`:
+
+```systemverilog
+module top (output logic [7:0] y);
+  localparam int A = ($typename(int) == "int") + 1;
+  localparam time T = 10ns;
+  if ($sformatf("%0d", A) == "2") begin : g logic q; end
+  function automatic int f(int n);
+    if (n > 3) return $sformatf("%0d", n) == "4";
+    return n;
+  endfunction
+  localparam int F3 = f(3);
+  localparam int F4 = f(4);
+  localparam int AGAIN = A + F4;
+  localparam logic [3:0] X = 'x;
+  localparam int FROM_X = X;
+  localparam int NOT_TAKEN = F3 == 3 ? 7 : $typename(int) == "int";
+  localparam bit NOT_NEEDED = F3 != 3 && $typename(int) == "int";
+  assign y = FROM_X + NOT_TAKEN + NOT_NEEDED;
+endmodule
+```
+
+Reports:
+
+```text
+W-CONST-UNKNOWN 8:23 '$typename(int)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 9:23 '10ns' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 10:7 '$sformatf("%0d", A)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 16:23 '$sformatf("%0d", n)' in function 'f' is not evaluated, so the constant is unknown
 ```
 
 ## `E-UNKNOWN-MODULE`
@@ -546,6 +718,48 @@ Reports:
 
 ```text
 E-MODPORT-DIR 13:10 'valid' is an input of modport 'dst' and cannot be driven
+```
+
+## `E-INTERFACE-PORT`
+
+Interface port left open, or connected to something that does not fit it, error.
+
+Example, `tests/fixtures/elab/error_interface_connection.sv`:
+
+```systemverilog
+interface bus;
+  logic d;
+  modport m (output d);
+  modport s (input d);
+endinterface
+
+interface other;
+  logic d;
+endinterface
+
+module sink (bus.s b, output logic q);
+  assign q = b.d;
+endmodule
+
+module top (input logic n, output logic [4:0] q);
+  bus x ();
+  other o ();
+  assign x.d = n, o.d = n;
+  sink u0 (.b(x.s), .q(q[0]));
+  sink u1 (.q(q[1]));
+  sink u2 (.b(n), .q(q[2]));
+  sink u3 (.b(o), .q(q[3]));
+  sink u4 (.b(x.m), .q(q[4]));
+endmodule
+```
+
+Reports:
+
+```text
+E-INTERFACE-PORT 26:8 interface port 'b' of 'u1' is not connected
+E-INTERFACE-PORT 27:12 interface port 'b' of 'u2' is not connected to an interface
+E-INTERFACE-PORT 28:12 interface port 'b' of 'u3' is connected to a 'other', not a 'bus'
+E-INTERFACE-PORT 29:12 interface port 'b' of 'u4' uses modport 's' but is connected through modport 'm'
 ```
 
 ## `E-PARAM-LOCAL`
@@ -641,7 +855,7 @@ E-ENUM-DUP 8:48 enum value of 'BLUE' duplicates 'GREEN'
 
 ## `E-ENUM-VALUE`
 
-Sized enum value whose size differs from the enum base type, error.
+Enum value that the base type cannot hold, or a sized one of another width, error.
 
 Example, `tests/fixtures/elab/error_enum_value.sv`:
 
@@ -696,27 +910,31 @@ E-ENUM-ASSIGN 18:5 value assigned to a variable of type 'top.abc_t' is not of th
 
 Type name that nothing declares, or a forward typedef that is never completed, error.
 
-Example, `tests/fixtures/elab/error_unknown_type.sv`:
+Example, `tests/fixtures/elab/error_typedef_interface_type.sv`:
 
 ```systemverilog
-module top (input logic [3:0] a, output logic [3:0] y);
-  typedef missing_t alias_t;
-  typedef never_t;
-  typedef later_t;
-  typedef logic [3:0] later_t;
-  other_t v;
-  later_t w;
-  assign w = a;
-  assign y = w;
+interface bus;
+  logic d;
+endinterface
+
+module user (bus b);
+  typedef b.word_t word_t;
+  typedef b.d d_t;
+  word_t w;
+  d_t d;
+endmodule
+
+module top;
+  bus b ();
+  user u (.b(b));
 endmodule
 ```
 
 Reports:
 
 ```text
-E-UNKNOWN-TYPE 8:11 unknown type 'missing_t'
-E-UNKNOWN-TYPE 9:3 forward typedef 'never_t' is never completed
-E-UNKNOWN-TYPE 12:3 unknown type 'other_t'
+E-UNKNOWN-TYPE 12:11 unknown type 'b.word_t'
+E-UNKNOWN-TYPE 13:11 unknown type 'b.d'
 ```
 
 ## `E-SPECPARAM`
@@ -797,6 +1015,37 @@ E-SELECT-WIDTH 10:25 width of an indexed part-select is 0, it must be positive
 E-SELECT-WIDTH 11:24 width of an indexed part-select is -2, it must be positive
 ```
 
+## `E-REPLICATION-COUNT`
+
+Replication count that is negative, unknown, or 0 outside a concatenation, error.
+
+Example, `tests/fixtures/elab/error_replication_count.sv`:
+
+```systemverilog
+module top #(parameter int W = 8) (input logic [7:0] a, output logic [7:0] y1, y2, y3, y4, y5);
+  localparam logic [7:0] NONE = {(W - 8){1'b1}};
+  localparam logic [7:0] SOME = {{(W - 8){1'b1}}, 4'd5};
+  assign y1 = {(W - 8){1'b0}} >>> 1;
+  assign y2 = {{(W - 8){1'b0}}, a};
+  assign y3 = {(W - 9){a[0]}};
+  assign y4 = {2'bx1{a[0]}};
+  if (W > 8) begin : g
+    assign y5 = {(W - 8){1'b0}};
+  end else begin : h
+    assign y5 = W > 8 ? {(W - 8){1'b0}} : a;
+  end
+endmodule
+```
+
+Reports:
+
+```text
+E-REPLICATION-COUNT 8:33 replication count is 0 outside a concatenation
+E-REPLICATION-COUNT 10:15 replication count is 0 outside a concatenation
+E-REPLICATION-COUNT 12:15 replication count is -1, it must not be negative
+E-REPLICATION-COUNT 13:15 replication count is unknown
+```
+
 ## `E-STREAM-WIDTH`
 
 Stream wider than the value it is assigned to, error.
@@ -823,7 +1072,7 @@ E-STREAM-WIDTH 11:15 stream of 16 bits does not fit the 8-bit value it is assign
 
 ## `E-PATTERN-COUNT`
 
-Positional assignment pattern with the wrong number of values, error.
+Assignment pattern or array concatenation that does not give each element or member one value, error.
 
 Example, `tests/fixtures/elab/error_pattern_count.sv`:
 
@@ -932,6 +1181,119 @@ E-PROC-NET 12:5 net 'c' is assigned in procedural code
 E-PROC-NET 14:11 net 'c' is assigned in procedural code
 ```
 
+## `E-CALL-ARGS`
+
+Call that leaves out an argument without a default, or gives one that does not exist, error.
+
+Example, `tests/fixtures/elab/error_call_arguments.sv`:
+
+```systemverilog
+module top (input logic a, output logic w, x, y, z);
+  function automatic logic f(input logic p, q, r = 1'b0);
+    return p & q & r;
+  endfunction
+  assign w = f(a, a);
+  assign x = f(a);
+  assign y = f(a, a, a, a);
+  assign z = f(.p(a), .q(a), .s(a));
+endmodule
+```
+
+Reports:
+
+```text
+E-CALL-ARGS 12:14 call has no value for argument 'q'
+E-CALL-ARGS 13:14 call has more than 3 arguments
+E-CALL-ARGS 14:14 call names 's', which is not an argument
+```
+
+## `E-AUTOMATIC-NONBLOCKING`
+
+Nonblocking assignment to an automatic variable, error.
+
+Example, `tests/fixtures/elab/error_nonblocking_automatic.sv`:
+
+```systemverilog
+module top (input logic clk, d, output logic q, r, s);
+  task automatic load(input logic x, output logic y);
+    y <= x;
+  endtask
+  always_ff @(posedge clk) begin
+    automatic logic t;
+    t <= d;
+    q <= t;
+  end
+  always_ff @(posedge clk) begin
+    static logic t;
+    t <= d;
+    r <= t;
+  end
+  always_ff @(posedge clk) load(d, s);
+endmodule
+```
+
+Reports:
+
+```text
+E-AUTOMATIC-NONBLOCKING 9:5 nonblocking assignment to the automatic variable 'y'
+E-AUTOMATIC-NONBLOCKING 13:5 nonblocking assignment to the automatic variable 't'
+```
+
+## `E-CONST-ASSIGN`
+
+Assignment to a parameter, genvar or enum constant, error.
+
+Example, `tests/fixtures/elab/error_const_assign.sv`:
+
+```systemverilog
+module child (output logic [3:0] o);
+  assign o = 4'd1;
+endmodule
+module top #(parameter P = 1) (input logic a, output logic y, z, z2, output logic [1:0] w);
+  localparam logic [3:0] L = 2;
+  enum logic {IDLE, RUN} state;
+  function logic f(input logic x);
+    L = 4'd3;
+    return x;
+  endfunction
+  task set(output logic [3:0] o);
+    o = 4'd1;
+  endtask
+  assign L[0] = a;
+  always_comb begin
+    P = a;
+    y = f(a);
+  end
+  always_comb {IDLE, state} = {a, a};
+  always_comb set(L);
+  child u (.o(L));
+  buf (P, a);
+  initial P++;
+  always_comb for (L = 0; L < 2; L++) z = a;
+  for (genvar g = 0; g < 2; g++) begin : b
+    always_comb begin
+      w[g] = a;
+      g = 3;
+    end
+  end
+// ...
+```
+
+Reports:
+
+```text
+E-CONST-ASSIGN 14:5 assignment to constant 'L'
+E-CONST-ASSIGN 20:10 assignment to constant 'L'
+E-CONST-ASSIGN 22:5 assignment to constant 'P'
+E-CONST-ASSIGN 25:16 assignment to constant 'IDLE'
+E-CONST-ASSIGN 26:19 assignment to constant 'L'
+E-CONST-ASSIGN 27:15 assignment to constant 'L'
+E-CONST-ASSIGN 28:8 assignment to constant 'P'
+E-CONST-ASSIGN 29:11 assignment to constant 'P'
+E-CONST-ASSIGN 30:20 assignment to constant 'L'
+E-CONST-ASSIGN 34:7 assignment to constant 'g'
+```
+
 ## `E-VOID-RETURN`
 
 Return with a value from a void function, error.
@@ -959,7 +1321,7 @@ E-VOID-RETURN 10:5 void function 'show' returns a value
 
 ## `E-WIDTH-LIMIT`
 
-Dimension or packed type wider than 2^24 - 1 bits, error.
+Dimension, packed type or replication wider than 2^24 - 1 bits, error.
 
 Example, `tests/fixtures/elab/error_width_limit.sv`:
 
@@ -985,32 +1347,26 @@ E-WIDTH-LIMIT 10:11 packed type is wider than 16777215 bits
 
 ## `E-ELAB-LIMIT`
 
-Instance array, generate loop, design or constant function over the supported size, error.
+Instance array, generate loop, structure, let, constant array, constant function or design over the supported size, error.
 
-Example, `tests/fixtures/elab/error_const_function_nested_steps.sv`:
+Example, `tests/fixtures/elab/error_const_function_array_limit.sv`:
 
 ```systemverilog
-module top (output logic [7:0] y);
-  function automatic int spin(input int n);
-    while (n > 0) n++;
-    return n;
+module top;
+  function automatic logic [7:0] last(int n);
+    logic [7:0] m [0:n];
+    for (int i = 0; i <= n; i++) m[i] = i[7:0];
+    return m[n];
   endfunction
-
-  function automatic int many(input int k);
-    int s = 0;
-    for (int i = 0; i < k; i++) s += spin(i + 1);
-    return s;
-  endfunction
-
-  localparam int A = many(1000);
-  assign y = 8'(A);
+  localparam logic [7:0] FITS = last(4999);
+  localparam logic [7:0] OVER = last(70000);
 endmodule
 ```
 
 Reports:
 
 ```text
-E-ELAB-LIMIT 19:22 constant function 'many' does not finish within 100000 steps
+E-ELAB-LIMIT 9:17 array 'm' of a constant function has 70001 elements, more than 65536
 ```
 
 ## `E-GENVAR-REPEAT`
@@ -1067,6 +1423,46 @@ Reports:
 
 ```text
 E-RECURSIVE-INST 16:13 instantiation of 'self_inst' recurses without end
+```
+
+## `E-RECURSIVE-DEF`
+
+Let, default argument or type in a function header that needs itself, error.
+
+Example, `tests/fixtures/elab/error_recursive_definitions.sv`:
+
+```systemverilog
+module top (input logic a, output logic [6:0] y);
+  let own = own;
+  let twice(x) = other(x) ^ other(x);
+  let other(x) = twice(x) ^ twice(x);
+  let flip(x) = ~x;
+  function logic [size(1):0] size(int x);
+    return x;
+  endfunction
+  function logic wide(logic [wide(0) + wide(1):0] x);
+    return x[0];
+  endfunction
+  function logic again(logic x = again() ^ again());
+    return x ^ a;
+  endfunction
+  assign y[0] = own;
+  assign y[1] = twice(a);
+  assign y[2] = flip(flip(flip(a)));
+  assign y[4:3] = size(1);
+  assign y[5] = wide(1);
+  always_comb y[6] = again();
+endmodule
+```
+
+Reports:
+
+```text
+E-RECURSIVE-DEF 9:3 let 'own' uses itself
+E-RECURSIVE-DEF 10:3 let 'twice' uses itself
+E-RECURSIVE-DEF 13:3 result type of 'size' depends on itself
+E-RECURSIVE-DEF 16:3 argument types of 'wide' depend on themselves
+E-RECURSIVE-DEF 19:34 default value of argument 'x' uses itself
 ```
 
 ## `E-NOT-EXPANDED`
@@ -1234,52 +1630,189 @@ W-SELECT-RANGE 26:5 'w[8]' is outside [7:0]
 
 Comparison with a constant that has the same result for every value, warning.
 
-Example, `tests/fixtures/elab/comparison_constant.sv`:
+Example, `tests/fixtures/elab/comparison_unknown.sv`:
 
 ```systemverilog
-module top #(parameter int MAX = 256, N = 4) (
-  input logic [7:0] a, input logic signed [3:0] s, input logic [2:0] st, input logic [63:0] wide,
-  input logic en, output logic [10:0] bad, output logic [9:0] good
-);
-  localparam logic [3:0] ERR = 4'd9;
-  assign bad[0] = a > 8'd255;
-  assign bad[1] = a >= 0;
-  assign bad[2] = a < 0;
-  assign bad[3] = st == ERR;
-  assign bad[4] = st != 4'd8;
-  assign bad[5] = s < 8;
-  assign bad[6] = 16 > {1'b0, st};
-  assign bad[7] = (a & 8'hf0) == 8'h0f;
-  assign bad[8] = wide >= 0;
-  assign bad[9] = a == -1;
-  assign bad[10] = ~en == 1;
-  assign good[0] = a < MAX;
-  assign good[1] = s == -8;
-  assign good[2] = a + 1 > 255;
-  assign good[3] = N > 8 ? st == 4'd8 : st == 4'd7;
-  assign good[4] = a == 8'd255;
-  assign good[5] = s < 7;
-  assign good[6] = s < a;
-  assign good[7] = wide > 64'h7fff_ffff_ffff_ffff;
-  assign good[8] = ~en == 8'hff;
-  assign good[9] = (en - st[0]) == 2'd3;
+module top (input logic [3:0] a, input logic en, output logic [2:0] bad, output logic [3:0] good);
+  localparam logic [3:0] ANY = 4'b1??0;
+  assign bad[0] = a == 4'b1x00;
+  assign bad[1] = ANY != a;
+  assign bad[2] = en && a == 'z;
+  assign good[0] = a ==? 4'b1x00;
+  assign good[1] = a inside {4'b1?0?};
+  assign good[2] = a === 4'bzzzz;
+  assign good[3] = 1'b0 && a == 'x;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-CONST-COMPARE 12:19 comparison is always false, as one side is from 0 to 255
-W-CONST-COMPARE 13:19 comparison is always true, as one side is from 0 to 255
-W-CONST-COMPARE 14:19 comparison is always false, as one side is from 0 to 255
-W-CONST-COMPARE 15:19 comparison is always false, as one side is from 0 to 7
-W-CONST-COMPARE 16:19 comparison is always true, as one side is from 0 to 7
-W-CONST-COMPARE 17:19 comparison is always true, as one side is from -8 to 7
-W-CONST-COMPARE 18:19 comparison is always true, as one side is from 0 to 7
-W-CONST-COMPARE 19:19 comparison is always false, as one side is from 0 to 240
-W-CONST-COMPARE 20:19 comparison is always true, as one side is at least 0
-W-CONST-COMPARE 21:19 comparison is always false, as one side is from 0 to 255
-W-CONST-COMPARE 22:20 comparison is always false, as one side is from 4294967294 to 4294967295
+W-CONST-COMPARE 9:19 comparison is never true, as '4'b1x00' has x or z bits
+W-CONST-COMPARE 10:19 comparison is never false, as 'ANY' has x or z bits
+W-CONST-COMPARE 11:25 comparison is never true, as ''z' has x or z bits
+```
+
+## `W-CASE-NEVER`
+
+Case item that no value of the selector matches, warning.
+
+Example, `tests/fixtures/elab/case_item_never.sv`:
+
+```systemverilog
+module top #(parameter bit BIG = 0) (
+  input logic [1:0] sel, input logic signed [1:0] s, input logic [3:0] v, input logic a,
+  output logic [7:0] y
+);
+  localparam logic [3:0] FAR = 4'd9, LOAD = 4'b1??0;
+  always_comb
+    case (sel)
+      00: y[0] = 1'b0;
+      01: y[0] = a;
+      10: y[0] = 1'b1;
+      default: y[0] = !a;
+    endcase
+  always_comb case (v) 4'b1?0?: y[1] = a; LOAD: y[1] = 1'b1; default: y[1] = 1'b0; endcase
+  always_comb casez (v) 4'b1?0?: y[2] = a; 4'b0x0?: y[2] = 1'b1; default: y[2] = 1'b0; endcase
+  always_comb case (s) -1: y[3] = a; 2: y[3] = 1'b1; default: y[3] = 1'b0; endcase
+  always_comb case (sel) -1: y[4] = a; default: y[4] = 1'b0; endcase
+  always_comb casex (v) 4'b1x0?: y[5] = a; default: y[5] = 1'b0; endcase
+  always_comb case (v) 4'b1x0?: y[7] = a; default: y[7] = 1'b0; endcase
+  always_comb
+    case (sel)
+      FAR: y[6] = a;
+      2'bxx: y[6] = 1'bx;
+      default: if (BIG) case (sel) 7: y[6] = a; endcase else y[6] = 1'b0;
+    endcase
+endmodule
+```
+
+Reports:
+
+```text
+W-CASE-NEVER 16:7 case item '10' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 19:24 case item '4'b1?0?' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 19:43 case item 'LOAD' is never chosen, as only 'casez' lets its x or z bits match any value
+W-CASE-NEVER 20:44 case item '4'b0x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+W-CASE-NEVER 21:38 case item '2' is never chosen, as the selector is from -2 to 1
+W-CASE-NEVER 22:26 case item '-1' is never chosen, as the selector is from 0 to 3
+W-CASE-NEVER 24:24 case item '4'b1x0?' is never chosen, as only 'casex' lets its x or z bits match any value
+```
+
+## `W-COND-COVERED`
+
+Condition of an else if or ?: chain that repeats an earlier one, warning.
+
+Example, `tests/fixtures/elab/repeated_condition.sv`:
+
+```systemverilog
+module top (
+  input logic a, b, c, input logic [3:0] w, x, y, z,
+  output logic [3:0] q, r, s, t
+);
+  always_comb
+    if (a) q = w;
+    else if (b && c) q = x;
+    else if ((a)) q = y;
+    else q = z;
+  assign r = a ? w : b ? x : ((b) ? y : z);
+  always_comb
+    case (1'b1)
+      a: s = w;
+      b: s = x;
+      a, c: s = y;
+      default: s = z;
+    endcase
+  always_comb begin
+    if (a) t = w;
+    else if (b) begin
+      if (a) t = x;
+      else t = y;
+    end else t = !a ? z : x;
+    if (a) t = t + 4'd1;
+  end
+endmodule
+```
+
+Reports:
+
+```text
+W-COND-COVERED 15:15 condition 'a' is never true here, as an earlier one is the same
+W-COND-COVERED 17:32 condition 'b' is never true here, as an earlier one is the same
+```
+
+## `W-SAME-OPERANDS`
+
+Operator with the same operand twice, warning.
+
+Example, `tests/fixtures/elab/repeated_operand.sv`:
+
+```systemverilog
+`define MAX(a, b) ((a) > (b) ? (a) : (b))
+`define LOW 8'h0f
+`define ALSO 8'h0f
+module inv (input logic a, output logic y);
+  assign y = !a;
+endmodule
+module top #(parameter int N = 0) (
+  input logic [7:0] a, b, tag, output logic [4:0] bad, output logic [9:0] good
+);
+  function logic f(input logic p, q);
+    return p && q && p;
+  endfunction
+  assign bad[0] = (a[0] & b[0]) | (a[1] & b[1]) | (a[1]&b[1] /* a[2] */);
+  assign bad[1] = tag == (tag);
+  assign bad[2] = f(a[0], b[0]);
+  always_comb begin
+    automatic logic [7:0] sum = a + b;
+    bad[4] = sum[0] ^ sum[1] ^ sum[0];
+  end
+  inv u (.a(a[1] ^ b[1] ^ a[1]), .y(bad[3]));
+  for (genvar i = 0; i < 4; i++) begin : g
+    assign good[i] = a[i] ^ a[N];
+  end
+  assign good[4] = N == N;
+  assign good[5] = `MAX(a, a) == b;
+  assign good[6] = (a & `LOW) == 0 || (a & `ALSO) == 0;
+  assign good[7] = a[0] & b[0] | a[0] & b[1];
+  assign good[8] = f(a[0], 1'b1) ^ f(a[0], 1'b1);
+  assign good[9] = a - b == b - a;
+endmodule
+```
+
+Reports:
+
+```text
+W-SAME-OPERANDS 17:22 'p' is an operand of '&&' more than once
+W-SAME-OPERANDS 19:52 'a[1]&b[1]' is an operand of '|' more than once
+W-SAME-OPERANDS 20:27 'tag' is an operand of '==' more than once
+W-SAME-OPERANDS 24:32 'sum[0]' is an operand of '^' more than once
+W-SAME-OPERANDS 26:27 'a[1]' is an operand of '^' more than once
+```
+
+## `W-SIGN-LOST`
+
+Signed operand that an unsigned one keeps from being extended or compared with its sign, warning.
+
+Example, `tests/fixtures/elab/signed_unsigned_mix.sv`:
+
+```systemverilog
+module top (
+  input  logic signed [7:0]  s,
+  input  logic        [7:0]  u,
+  output logic               lt_mixed, lt_signed,
+  output logic signed [15:0] ext
+);
+  assign lt_mixed  = s < u;
+  assign lt_signed = s < $signed(u);
+  assign ext       = s;
+endmodule
+```
+
+Reports:
+
+```text
+W-SIGN-LOST 13:22 's' loses its sign in an unsigned expression
 ```
 
 ## `N-IMPLICIT-NET`
@@ -1361,57 +1894,46 @@ N-UNCONNECTED 12:8 input 'en' of 'u_missing' is unconnected
 
 Same bits driven by more than one driver, warning.
 
-Example, `tests/fixtures/dataflow/force_release.sv`:
+Example, `tests/fixtures/dataflow/multiple_drivers.sv`:
 
 ```systemverilog
-module cell_ff (input logic clk, d, output logic q);
-  always_ff @(posedge clk) q <= d;
-endmodule
-
-module top (input logic clk, d, test, output logic q, r);
-  cell_ff u_ff (.*);
-  always @(test)
-    if (test) force u_ff.q = 1'b0;
-    else release u_ff.q;
-  always @(test, d)
-    if (test) assign r = d;
-    else deassign r;
+module top (input logic a, b, output wire y);
+  assign y = a;
+  assign y = b;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-MULTI-DRIVER 10:3 'top.u_ff.q' has more than one driver
+W-MULTI-DRIVER 9:10 'top.y' has more than one driver
 ```
 
 ## `W-LATCH-INFERRED`
 
 Latch inferred from incomplete assignment, warning.
 
-Example, `tests/fixtures/dataflow/force_release.sv`:
+Example, `tests/fixtures/dataflow/case_attribute_off.sv`:
 
 ```systemverilog
-module cell_ff (input logic clk, d, output logic q);
-  always_ff @(posedge clk) q <= d;
-endmodule
-
-module top (input logic clk, d, test, output logic q, r);
-  cell_ff u_ff (.*);
-  always @(test)
-    if (test) force u_ff.q = 1'b0;
-    else release u_ff.q;
-  always @(test, d)
-    if (test) assign r = d;
-    else deassign r;
+module top (input logic [1:0] s, input logic a, b, output logic x, y);
+  always @*
+    (* full_case = 0 *) case (s)
+      2'd0: x = a;
+      2'd1: x = b;
+    endcase
+  always @*
+    (* full_case = 1, parallel_case *) case (s)
+      2'd0: y = a;
+      2'd1: y = b;
+    endcase
 endmodule
 ```
 
 Reports:
 
 ```text
-W-LATCH-INFERRED 15:3 latch inferred for 'top.u_ff.q'
-W-LATCH-INFERRED 18:3 latch inferred for 'top.r'
+W-LATCH-INFERRED 8:3 latch inferred for 'top.x'
 ```
 
 ## `W-COMB-LOOP`
@@ -1487,35 +2009,74 @@ W-CASE-COVERED 33:7 an earlier case item covers '2'b11'
 
 Sensitivity list without a signal that the block reads, warning.
 
-Example, `tests/fixtures/dataflow/sensitivity_incomplete.sv`:
+Example, `tests/fixtures/dataflow/sensitivity_list_expression.sv`:
 
 ```systemverilog
 module top (
-  input logic a, b, en, input logic [3:0] v, input logic [1:0] i,
-  output logic x, y, z, w, q, m
+  input logic a, b, input logic [3:0] v,
+  output logic either, both, same, joined, other
 );
-  logic [3:0] mem [0:3];
-  logic limit = 1'b1;
-  always @(a) x = a & b;
-  always @(v[3:2]) y = ^v;
-  always @(a, b, en) if (en) z = a & limit; else z = b;
-  always @(a or v) begin
-    w = a;
-    w = w ^ v[0];
-  end
-  always @(en) if (en) q = a;
-  always @(v) mem[v[1:0]] = v;
-  always @(i) m = mem[i][0];
+  always @(a | b) either = a ^ b;
+  always @(a or b) both = a ^ b;
+  always @(a | b) same = !(a | b);
+  always @({a, b}, ~v[0]) joined = a ^ b ^ v[0];
+  always @(v == 4'd3 or a) other = v == 4'd3 ? a : v[0];
 endmodule
 ```
 
 Reports:
 
 ```text
-W-SENSITIVITY 14:3 sensitivity list lacks 'b'
-W-SENSITIVITY 15:3 sensitivity list lacks 'v[1:0]'
-W-SENSITIVITY 21:3 sensitivity list lacks 'a'
-W-SENSITIVITY 23:3 sensitivity list lacks 'mem'
+W-SENSITIVITY 11:3 sensitivity list has 'a', 'b' only in an expression, which may not change with it
+W-SENSITIVITY 15:3 sensitivity list has 'v' only in an expression, which may not change with it
+```
+
+## `W-READ-FIRST`
+
+Combinational block that reads bits before it assigns them, warning.
+
+Example, `tests/fixtures/dataflow/read_before_write.sv`:
+
+```systemverilog
+module top (
+  input  logic a, b, s, input logic [3:0] w,
+  output logic x, y, z, late, tail, held, nba, out, output logic [3:0] chain, sum, moved
+);
+  logic early, kept, next, last, only;
+  always_comb begin
+    early = ~b;
+    x = a & early;
+    y = a & late;
+    late = ~b;
+  end
+  always @* begin
+    sum = {3'b0, tail} + w;
+    tail = ^w;
+  end
+  always_comb begin
+    chain[0] = a;
+    for (int i = 1; i < 4; i++) chain[i] = chain[i-1] & w[i];
+  end
+  always_comb begin
+    if (s) kept = a;
+    held = kept;
+  end
+  always @* begin
+    nba <= last;
+    last <= a;
+  end
+  always_comb begin
+    next = b;
+    if (s) next = a;
+// ...
+```
+
+Reports:
+
+```text
+W-READ-FIRST 13:3 block reads 'late', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 19:3 block reads 'tail', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 45:3 block reads 'moved[2:1]', which it assigns later, so a simulator uses the old value
 ```
 
 ## `W-RACE`
@@ -1554,75 +2115,178 @@ W-RACE 11:5 another block reads 'a' on the clock edge that assigns it with '='
 W-RACE 16:5 another block reads 'mem' on the clock edge that assigns it with '='
 ```
 
-## `W-LOOP-UNROLL`
+## `W-RESET-STYLE`
 
-Loop whose iterations are not known, warning.
+Asynchronous edge that loads a register as its clock does, warning.
 
-Example, `tests/fixtures/dataflow/loop_not_unrolled.sv`:
+Example, `tests/fixtures/dataflow/reset_style.sv`:
 
 ```systemverilog
-module top (input logic [3:0] a, b, n, output logic [3:0] ones, r, s, t);
-  always_comb begin
-    logic [3:0] left;
-    ones = '0;
-    left = a;
-    while (left != 0) begin
-      ones = ones + left[0];
-      left = left >> 1;
+module top (
+  input  logic clk, rst_n, rst, load, d, e,
+  output logic q, outside, opposite, unclear, loaded, last, fixed, both, mixed, beside, step, done
+);
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) q <= 1'b0;
+    else q <= d;
+    outside <= e;
+    fixed <= 1'b1;
+  end
+  always_ff @(posedge clk or negedge rst)
+    if (rst) opposite <= 1'b0;
+    else opposite <= d;
+  always_ff @(posedge clk or posedge rst) unclear <= d;
+  always_ff @(posedge clk or posedge load)
+    if (load) loaded <= e;
+    else loaded <= d;
+  always_ff @(posedge clk or negedge rst_n) begin
+    last <= d;
+    if (rst_n == 1'b0) last <= 1'b0;
+  end
+  always_ff @(posedge clk or posedge rst or posedge load)
+    if (rst & load) both <= 1'b0;
+    else both <= d;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n || e) mixed <= 1'b0;
+    else mixed <= d;
+    beside <= e;
+  end
+  always_ff @(posedge clk or negedge rst_n)
+// ...
+```
+
+Reports:
+
+```text
+W-RESET-STYLE 11:3 negedge 'rst_n' loads 'outside' like the clock
+W-RESET-STYLE 17:3 negedge 'rst' loads 'opposite', which only its other level resets
+W-RESET-STYLE 20:3 each of posedge 'clk', posedge 'rst' loads 'unclear' like a clock
+W-RESET-STYLE 28:3 posedge 'load' loads 'both' like the clock
+W-RESET-STYLE 28:3 posedge 'rst' loads 'both' like the clock
+W-RESET-STYLE 31:3 each of posedge 'clk', negedge 'rst_n' loads 'beside' like a clock
+```
+
+## `W-RESET-HOLD`
+
+Register that the asynchronous reset of its block leaves out, warning.
+
+Example, `tests/fixtures/dataflow/reset_incomplete.sv`:
+
+```systemverilog
+module fifo (
+  input  logic clk, rst_n, push, pop, input logic [7:0] d, output logic [7:0] q
+);
+  logic [7:0] mem [4];
+  logic [1:0] head, tail;
+  logic [7:0] pushed = 0;
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) head <= '0;
+    else begin
+      if (push) begin
+        mem[head] <= d;
+        head <= head + 1'b1;
+        pushed <= pushed + 1'b1;
+      end
+      if (pop) tail <= tail + 1'b1;
     end
-  end
-  always_comb begin
-    r = b;
-    repeat (n) r = r ^ a;
-  end
-  always_comb begin
-    s = '0;
-    for (int i = 0; i < 4; i++)
-      if (a[i]) i = 4;
-      else s[i] = b[i];
-  end
-  always_comb begin
-    logic [3:0] queue[$];
-    t = a;
-    foreach (queue[i]) t = t + queue[i];
-  end
+  always_ff @(posedge clk) q <= mem[tail] ^ pushed;
+endmodule
+module top (
+  input logic clk, rst_n, push, pop, input logic [7:0] d, output logic [7:0] q, r, s
+);
+  fifo a (.*);
+  fifo b (.q(r), .*);
+  logic valid;
+  always_ff @(posedge clk)
+    if (!rst_n) valid <= 1'b0;
+    else begin
+      valid <= push;
+      s <= valid ? d : s;
+    end
+// ...
+```
+
+Reports:
+
+```text
+W-RESET-HOLD 13:3 reset on negedge 'rst_n' leaves 'tail' unchanged, so it acts as an enable
+```
+
+## `W-INIT-ONCE`
+
+Initializer that runs only once where it looks like logic, warning.
+
+Example, `tests/fixtures/dataflow/initializer_once.sv`:
+
+```systemverilog
+module top (input logic clk, a, b, output logic x, y, z);
+  parameter int N = 3;
+  logic t = a & b;
+  wire u = a & b;
+  logic unused = a;
+  int n = N, m = n + 1;
+  logic r = a;
+  assign x = t;
+  assign y = u;
+  always_ff @(posedge clk) r <= m > 2;
+  assign z = r;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-LOOP-UNROLL 12:5 loop cannot be unrolled, the values it assigns are unknown
-W-LOOP-UNROLL 19:5 loop cannot be unrolled, the values it assigns are unknown
-W-LOOP-UNROLL 23:5 loop cannot be unrolled, the values it assigns are unknown
-W-LOOP-UNROLL 30:5 loop cannot be unrolled, the values it assigns are unknown
+W-INIT-ONCE 9:9 initializer of variable 'top.t' runs only once, it does not follow 'top.a', 'top.b'
+```
+
+## `W-LOOP-UNROLL`
+
+Loop whose iterations are not known, warning.
+
+Example, `tests/fixtures/dataflow/constants_not_followed.sv`:
+
+```systemverilog
+module top (input logic [3:0] a, b, c, output logic [3:0] ones, y);
+  always_comb begin
+    logic [3:0] left;
+    ones = '0;
+    left = a ^ c;
+    while (left != 0) begin
+      ones = ones + left[0] + b;
+      left = left >> 1;
+    end
+  end
+  assign y = a & b;
+endmodule
+```
+
+Reports:
+
+```text
+W-LOOP-UNROLL 14:5 loop cannot be unrolled, the values it assigns are unknown
 ```
 
 ## `W-UNFOLLOWED`
 
 Construct whose effect the dataflow does not have, or has only in part, warning.
 
-Example, `tests/fixtures/dataflow/call_not_followed.sv`:
+Example, `tests/fixtures/dataflow/call_in_assign.sv`:
 
 ```systemverilog
-module top (input logic [3:0] a, output logic [7:0] y);
-  task automatic count(input logic [3:0] n, inout logic [7:0] acc);
-    if (n != 0) begin
-      acc = acc + 1;
-      count(n - 1, acc);
-    end
-  endtask
-  always_comb begin
-    y = 0;
-    count(a, y);
-  end
+module top (input logic [3:0] a, output logic y);
+  logic [3:0] last;
+  function automatic logic parity(input logic [3:0] x);
+    last = x;
+    return ^x;
+  endfunction
+  assign y = parity(a);
 endmodule
 ```
 
 Reports:
 
 ```text
-W-UNFOLLOWED 11:13 call of 'count' is not followed, what it assigns has no driver
+W-UNFOLLOWED 13:14 call of 'parity' is not followed, what it returns and assigns is unknown
 ```
 
 ## `W-READMEM`
@@ -1738,23 +2402,24 @@ E-EMIT-UNSUPPORTED 21:14 'y' and 'x' have an unpacked structure type without a n
 
 Construct the RTLIL output cannot represent, error.
 
-Example, `tests/fixtures/codegen/rtlil_error_call.sv`:
+Example, `tests/fixtures/codegen/rtlil_error_clock_edges.sv`:
 
 ```systemverilog
-module top (input logic en, input logic [3:0] a, output logic y, output logic [3:0] z);
-  function automatic logic carry(input logic [3:0] x, output logic [3:0] o);
-    {carry, o} = x + 4'd3;
-  endfunction
-  always_comb begin
-    z = a;
-    y = en && carry(a, z);
-  end
+module top (input logic clk, scan_clk, a_n, b_n, d, output logic two, both, either, edges);
+  always @(posedge clk or posedge scan_clk) two <= d;
+  always @(edge clk) both <= d;
+  always @(posedge clk or negedge clk) either <= d;
+  always @(posedge clk or negedge a_n or negedge b_n)
+    if (!a_n) edges <= 1'b0;
+    else edges <= d;
 endmodule
 ```
 
 Reports:
 
 ```text
-E-RTLIL-UNSUPPORTED 13:15 this expression has no rtlil form
-E-RTLIL-UNSUPPORTED 13:15 this expression has no rtlil form
+E-RTLIL-UNSUPPORTED 8:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 9:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 10:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 11:3 a register with more than one clock edge has no rtlil form
 ```

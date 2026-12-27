@@ -1,0 +1,137 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a vector that is stored in one flip-flop module for each bit is one signal: a binary count is skewed, also when its bits have names of their own and one register loads them, and one in Gray code is not"
+input_file: tests/fixtures/dataflow/crossing_bit_registers.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by top.bits[0].u_count.c, top.bits[0].u_gray.c, top.bits[1].u_count.c, top.bits[1].u_gray.c, top.bits[2].u_count.c, top.bits[2].u_gray.c, event control
+top.cb
+  comb input
+  read by event control
+top.o
+  register always_ff @19:3 <- top.m
+top.p
+  register always_ff @20:3 <- top.n
+top.r
+  register always_ff @22:3 <- top.k
+top.count
+  [0] comb connection @16:31 <- top.bits[0].u_count.q
+  [1] comb connection @16:31 <- top.bits[1].u_count.q
+  [2] comb connection @16:31 <- top.bits[2].u_count.q
+  read by top.m, top.next, top.code
+top.gray
+  [0] comb connection @17:30 <- top.bits[0].u_gray.q
+  [1] comb connection @17:30 <- top.bits[1].u_gray.q
+  [2] comb connection @17:30 <- top.bits[2].u_gray.q
+  read by top.n
+top.m
+  register always_ff @19:3 <- top.count
+  read by top.o
+top.n
+  register always_ff @20:3 <- top.gray
+  read by top.p
+top.low
+  register always_ff @21:3 <- ({top.high, top.low} + 2'b1)[0]
+  read by top.low, top.high, top.k
+top.high
+  register always_ff @21:3 <- ({top.high, top.low} + 2'b1)[1]
+  read by top.low, top.high, top.k
+top.k
+  register always_ff @22:3 <- {top.high, top.low}
+  read by top.r
+top.next
+  comb assign @13:14 <- (top.count + 3'b1)
+  read by top.bits[0].u_count.d, top.bits[1].u_count.d, top.bits[2].u_count.d
+top.code
+  comb assign @14:14 <- (top.count ^ (top.count >> 1))
+  read by top.bits[0].u_gray.d, top.bits[1].u_gray.d, top.bits[2].u_gray.d
+top.bits[0].u_count.c
+  comb connection @16:18 <- top.ca
+  read by event control
+top.bits[0].u_count.d
+  comb connection @16:22 <- top.next[0]
+  read by top.bits[0].u_count.q
+top.bits[0].u_count.q
+  register always_ff @6:3 <- top.bits[0].u_count.d
+  read by top.count
+top.bits[0].u_gray.c
+  comb connection @17:17 <- top.ca
+  read by event control
+top.bits[0].u_gray.d
+  comb connection @17:21 <- top.code[0]
+  read by top.bits[0].u_gray.q
+top.bits[0].u_gray.q
+  register always_ff @6:3 <- top.bits[0].u_gray.d
+  read by top.gray
+top.bits[1].u_count.c
+  comb connection @16:18 <- top.ca
+  read by event control
+top.bits[1].u_count.d
+  comb connection @16:22 <- top.next[1]
+  read by top.bits[1].u_count.q
+top.bits[1].u_count.q
+  register always_ff @6:3 <- top.bits[1].u_count.d
+  read by top.count
+top.bits[1].u_gray.c
+  comb connection @17:17 <- top.ca
+  read by event control
+top.bits[1].u_gray.d
+  comb connection @17:21 <- top.code[1]
+  read by top.bits[1].u_gray.q
+top.bits[1].u_gray.q
+  register always_ff @6:3 <- top.bits[1].u_gray.d
+  read by top.gray
+top.bits[2].u_count.c
+  comb connection @16:18 <- top.ca
+  read by event control
+top.bits[2].u_count.d
+  comb connection @16:22 <- top.next[2]
+  read by top.bits[2].u_count.q
+top.bits[2].u_count.q
+  register always_ff @6:3 <- top.bits[2].u_count.d
+  read by top.count
+top.bits[2].u_gray.c
+  comb connection @17:17 <- top.ca
+  read by event control
+top.bits[2].u_gray.d
+  comb connection @17:21 <- top.code[2]
+  read by top.bits[2].u_gray.q
+top.bits[2].u_gray.q
+  register always_ff @6:3 <- top.bits[2].u_gray.d
+  read by top.gray
+-- registers --
+top.o: clock posedge top.cb, next top.m
+top.m: clock posedge top.cb, next top.count
+top.p: clock posedge top.cb, next top.n
+top.n: clock posedge top.cb, next top.gray
+top.low: clock posedge top.ca, next ({top.high, top.low} + 2'b1)[0]
+top.high: clock posedge top.ca, next ({top.high, top.low} + 2'b1)[1]
+top.r: clock posedge top.cb, next top.k
+top.k: clock posedge top.cb, next {top.high, top.low}
+top.bits[0].u_count.q as top.count[0]: clock posedge top.bits[0].u_count.c, next top.bits[0].u_count.d
+top.bits[0].u_gray.q as top.gray[0]: clock posedge top.bits[0].u_gray.c, next top.bits[0].u_gray.d
+top.bits[1].u_count.q as top.count[1]: clock posedge top.bits[1].u_count.c, next top.bits[1].u_count.d
+top.bits[1].u_gray.q as top.gray[1]: clock posedge top.bits[1].u_gray.c, next top.bits[1].u_gray.d
+top.bits[2].u_count.q as top.count[2]: clock posedge top.bits[2].u_count.c, next top.bits[2].u_count.d
+top.bits[2].u_gray.q as top.gray[2]: clock posedge top.bits[2].u_gray.c, next top.bits[2].u_gray.d
+-- cones --
+fan-out of top.ca: top.low, top.high, top.bits[0].u_count.q, top.bits[0].u_gray.q, top.bits[1].u_count.q, top.bits[1].u_gray.q, top.bits[2].u_count.q, top.bits[2].u_gray.q
+fan-out of top.cb: top.o, top.p, top.r, top.m, top.n, top.k
+fan-in of top.o: top.m
+fan-in of top.p: top.n
+fan-in of top.r: top.k
+-- crossings --
+data (top.ca) -> (top.cb), protection skewed
+  from top.bits[0].u_count.q, top.bits[1].u_count.q, top.bits[2].u_count.q
+  to top.m
+data (top.ca) -> (top.cb), protection synchronizer
+  from top.bits[0].u_gray.q, top.bits[1].u_gray.q, top.bits[2].u_gray.q
+  to top.n
+data (top.ca) -> (top.cb), protection skewed
+  from top.low, top.high
+  to top.k

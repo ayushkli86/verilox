@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a run-time index reads only the bits that its width can reach
+input_file: tests/fixtures/dataflow/index_reach.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.w
+top.i
+  comb input
+  read by top.y
+top.y
+  comb assign @8:10 <- top.w[top.i]
+top.w
+  [3:0] comb assign @7:10 <- top.a
+  read by top.y
+-- cones --
+fan-out of top.a: top.y
+fan-out of top.i: top.y
+fan-in of top.y: top.a, top.i

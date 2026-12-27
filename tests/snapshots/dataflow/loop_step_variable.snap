@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a loop whose step is a constant held in a variable unrolls
+input_file: tests/fixtures/dataflow/loop_step_variable.sv
+---
+== diagnostics ==
+N-UNUSED 6:7 'top.by' is driven but never read
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y
+top.y
+  [0] comb always_comb @7:3 <- top.a[0]
+  [1] comb always_comb @7:3 <- 1'b0
+  [2] comb always_comb @7:3 <- top.a[2]
+  [3] comb always_comb @7:3 <- 1'b0
+  [4] comb always_comb @7:3 <- top.a[4]
+  [5] comb always_comb @7:3 <- 1'b0
+top.by
+  comb always_comb @7:3 <- 32'd2
+-- constants --
+top.y[1] = 1'b0
+top.y[3] = 1'b0
+top.y[5] = 1'b0
+top.by = 32'd2
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a

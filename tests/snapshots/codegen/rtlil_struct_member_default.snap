@@ -1,0 +1,33 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil starts a register with the defaults of its members
+input_file: tests/fixtures/codegen/rtlil_struct_member_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire width 4 input 2 \d
+  wire width 4 output 3 \q
+  wire width 4 output 4 \r
+  wire width 4 output 5 \y
+  wire width 8 \v
+  wire width 8 \never
+  wire width 8 $0\v
+  process $proc$1
+    assign $0\v { \d \v [7:4] }
+    sync posedge \clk
+      update \v $0\v
+  end
+  process $proc$2
+    sync init
+      update \v [7:4] 4'0101
+  end
+  connect \q \v [7:4]
+  connect \r \v [3:0]
+  connect \y \never [7:4]
+  connect \never [7:4] 4'0101
+end

@@ -61,6 +61,14 @@ fn dims(d: &SyntaxNode) -> Vec<Tok> {
     p.toks
 }
 
+fn attributes(node: &SyntaxNode) -> Vec<Tok> {
+    let mut p = Printer::new(None);
+    for a in ast::attributes(node) {
+        p.node(&a);
+    }
+    p.toks
+}
+
 fn module(p: &mut Printer, m: &SyntaxNode) {
     let Some(list) = ast::child(m, SyntaxKind::NonAnsiPortList) else {
         p.node(m);
@@ -69,8 +77,8 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
     let order: Vec<String> = ast::children(&list, SyntaxKind::NonAnsiPort)
         .filter_map(|n| {
             ast::name_of(&n).or_else(|| {
-                ast::exprs(&n)
-                    .first()
+                ast::first_expr(&n)
+                    .as_ref()
                     .and_then(|e| ast::path_segments(e).pop())
             })
         })
@@ -79,12 +87,14 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
     let mut dir: HashMap<String, Vec<Tok>> = HashMap::new();
     let mut ty: HashMap<String, Vec<Tok>> = HashMap::new();
     let mut unpacked: HashMap<String, Vec<Tok>> = HashMap::new();
+    let mut marks: HashMap<String, Vec<Tok>> = HashMap::new();
     for pd in ast::children(m, SyntaxKind::PortDecl) {
         let d = decl_head(&pd, &is_direction, false);
         let t = decl_head(&pd, &|k| !is_direction(k), true);
         for decl in ast::children(&pd, SyntaxKind::Declarator) {
             if let Some(n) = ast::name_of(&decl) {
                 dir.insert(n.clone(), d.clone());
+                marks.insert(n.clone(), attributes(&pd));
                 ty.insert(n.clone(), t.clone());
                 unpacked.insert(n, dims(&decl));
             }
@@ -100,8 +110,9 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
             let Some(n) = ast::name_of(&decl) else {
                 continue;
             };
-            if ports.contains(n.as_str()) && ast::exprs(&decl).is_empty() {
+            if ports.contains(n.as_str()) && !ast::has_expr(&decl) {
                 ty.insert(n.clone(), head.clone());
+                marks.entry(n.clone()).or_default().extend(attributes(&dd));
                 merged.insert(n);
             }
         }
@@ -121,6 +132,7 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
                         if i > 0 {
                             p.push(",", SyntaxKind::Comma, SyntaxKind::PortList);
                         }
+                        p.toks.extend(marks.get(n).cloned().unwrap_or_default());
                         p.toks.extend(dir.get(n).cloned().unwrap_or_default());
                         p.toks.extend(ty.get(n).cloned().unwrap_or_default());
                         let kind = if n
@@ -141,7 +153,8 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
                     }
                     p.push(")", SyntaxKind::RParen, SyntaxKind::PortList);
                 }
-                SyntaxKind::PortDecl => {}
+                // Printed with what they belong to.
+                SyntaxKind::PortDecl | SyntaxKind::Attribute => {}
                 SyntaxKind::DataDecl | SyntaxKind::NetDecl => {
                     let keep: Vec<SyntaxNode> = ast::children(&c, SyntaxKind::Declarator)
                         .filter(|d| ast::name_of(d).is_none_or(|n| !merged.contains(&n)))
@@ -149,6 +162,7 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
                     if keep.is_empty() {
                         continue;
                     }
+                    p.toks.extend(attributes(&c));
                     p.toks.extend(decl_head(&c, &|_| true, true));
                     for (i, d) in keep.iter().enumerate() {
                         if i > 0 {
@@ -158,7 +172,10 @@ fn module(p: &mut Printer, m: &SyntaxNode) {
                     }
                     p.push(";", SyntaxKind::Semi, c.kind());
                 }
-                _ => p.node(&c),
+                _ => {
+                    p.toks.extend(attributes(&c));
+                    p.node(&c);
+                }
             },
         }
     }

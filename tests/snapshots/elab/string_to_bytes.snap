@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a string literal fills an array of bytes from its left and leaves zeros in the rest
+input_file: tests/fixtures/elab/string_to_bytes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam SAME = [8'sd97,8'sd98,8'sd99,8'sd100]
+  localparam LONGER = [8'sd97,8'sd98,8'sd99,8'sd0,8'sd0,8'sd0]
+  localparam SHORTER = [8'sd97,8'sd98]
+-- specializations --
+top: 1

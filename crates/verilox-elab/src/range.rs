@@ -100,6 +100,12 @@ fn in_context(e: &Expr, width: u32, signed: bool) -> Range {
                 return any;
             }
             match op {
+                B::Div if b.step == 0 && b.max > 0 => {
+                    known(Some(a.min / b.max), Some(a.max / b.max), 1)
+                }
+                B::Shr | B::AShr if b.step == 0 && b.max < 62 => {
+                    known(Some(a.min >> b.max), Some(a.max >> b.max), 1)
+                }
                 B::Div | B::Shr | B::AShr => known(Some(0), Some(a.max), 1),
                 B::Or | B::Xor => {
                     let bits = i64::BITS - a.max.max(b.max).leading_zeros();
@@ -268,6 +274,16 @@ mod tests {
             values(&expr(ExprKind::Concat(parts), 5, false)),
             [0, 8, 16, 24]
         );
+    }
+
+    #[test]
+    fn quotient_and_shifted_value_are_smaller() {
+        let halved = binary(BinaryOp::Div, local(3, false), number(2, 32));
+        assert_eq!(values(&halved), [0, 1, 2, 3]);
+        let shifted = binary(BinaryOp::Shr, local(3, false), number(2, 32));
+        assert_eq!(values(&shifted), [0, 1]);
+        let by_zero = binary(BinaryOp::Div, local(2, false), number(0, 32));
+        assert_eq!(values(&by_zero), [0, 1, 2, 3]);
     }
 
     #[test]

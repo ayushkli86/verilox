@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: nonblocking assignments to automatic variables and arguments; static ones are fine
+input_file: tests/fixtures/elab/error_nonblocking_automatic.sv
+---
+== diagnostics ==
+E-AUTOMATIC-NONBLOCKING 9:5 nonblocking assignment to the automatic variable 'y'
+E-AUTOMATIC-NONBLOCKING 13:5 nonblocking assignment to the automatic variable 't'
+== output ==
+top (module top)
+  port input clk: logic
+  port input d: logic
+  port output q: logic
+  port output r: logic
+  port output s: logic
+  net clk: logic width 1
+  net d: logic width 1
+  var q: logic width 1
+  var r: logic width 1
+  var s: logic width 1
+  var t: logic width 1
+-- specializations --
+top: 1

@@ -1,0 +1,44 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signal where a constant is needed is an error, once for each expression: parameters, dimensions, generate constructs, overrides, enum values, replication counts, select bounds, cast sizes and constant functions; operands of type queries and of a branch not taken are not"
+input_file: tests/fixtures/elab/error_not_constant.sv
+---
+== diagnostics ==
+E-NOT-CONST 10:26 'a' is not constant
+E-NOT-CONST 11:10 's' is not constant
+E-NOT-CONST 12:7 's' is not constant
+E-NOT-CONST 13:9 'a' is not constant
+E-NOT-CONST 14:26 'a' is not constant
+E-NOT-CONST 15:13 's' is not constant
+E-NOT-CONST 16:36 'a' is not constant
+E-NOT-CONST 17:15 's' is not constant
+E-NOT-CONST 18:16 's' is not constant
+E-NOT-CONST 19:21 's' is not constant
+E-NOT-CONST 20:14 's' is not constant
+E-NOT-CONST 27:25 's' in function 'f' is not constant
+== output ==
+top (module top)
+  localparam VALUE = 0
+  localparam CALL = 0
+  localparam SIZE = 8
+  localparam TAKEN = 1
+  port input a: logic[7:0]
+  port input s: logic
+  port output w: logic[7:0]
+  port output x: logic[7:0]
+  port output y: logic[7:0]
+  port output z: logic[7:0]
+  net a: logic[7:0] width 8
+  net s: logic width 1
+  var w: logic[7:0] width 8
+  var x: logic[7:0] width 8
+  var y: logic[7:0] width 8
+  var z: logic[7:0] width 8
+  var range: logic width 1
+top.u (module leaf)
+  param P = 0
+  port input i: logic
+  net i: logic width 1
+-- specializations --
+top: 1
+leaf P=0: 1

@@ -1,0 +1,148 @@
+{
+  "fixture": "elab/defparam_paths",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "K": "2"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [
+        "b",
+        "g[0]",
+        "g[1]",
+        "g[2]"
+      ],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "6"
+      },
+      "path": "top.b.u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "1"
+      },
+      "path": "top.g[0].u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "5"
+      },
+      "path": "top.g[1].u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "1"
+      },
+      "path": "top.g[2].u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "pair",
+      "kind": "module",
+      "params": {},
+      "path": "top.p",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "4"
+      },
+      "path": "top.p.v",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "W": "7"
+      },
+      "path": "top.w",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[6:0]",
+          "width": 7
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,0 +1,64 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "each item of an array concatenation is one element, or the elements of an array"
+input_file: tests/fixtures/dataflow/array_concat.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.i
+  comb input
+  read by top.b, top.wide, top.r, top.s, top.u.p
+top.n
+  comb input
+  read by top.a, top.wide, top.r, top.s, top.u.p
+top.c
+  comb input
+  read by top.m
+top.y
+  comb assign @24:10 <- top.wide[0]
+top.z
+  comb assign @25:10 <- top.wide[2]
+top.v
+  comb assign @26:10 <- top.wide[4]
+top.w
+  comb assign @27:10 <- top.r[1]
+top.x
+  comb assign @28:10 <- top.m[0][0]
+top.q
+  comb connection @29:27 <- top.u.q
+top.a
+  comb assign @18:10 <- {$unsigned({{4{top.n[3]}}, top.n}), 8'd255}
+  read by top.wide, top.m
+top.b
+  comb assign @19:10 <- {top.i, 8'd0}
+  read by top.m
+top.wide
+  comb assign @21:10 <- {{top.i[3:0], top.n}, top.a, {{4{top.s[1][3]}}, top.s[1]}, {{4{top.s[0][3]}}, top.s[0]}}
+  read by top.y, top.z, top.v
+top.m
+  comb always_comb @23:3 <- (top.c ? {top.a, top.b} : {top.b, top.a})
+  read by top.x
+top.r
+  comb assign @22:10 <- {$unsigned({{4{top.n[3]}}, top.n}), {4'b0, top.i[7:4]}}
+  read by top.w
+top.s
+  comb assign @20:10 <- {top.n, $signed(top.i[3:0])}
+  read by top.wide
+top.u.p
+  comb connection @29:10 <- {$unsigned({{4{top.n[3]}}, top.n}), {6'b0, top.i[1:0]}}
+  read by top.u.q
+top.u.q
+  comb assign @6:10 <- (top.u.p[0] ^ top.u.p[1])
+  read by top.q
+-- cones --
+fan-out of top.i: top.y, top.v, top.w, top.x, top.q
+fan-out of top.n: top.y, top.x, top.q
+fan-out of top.c: top.x
+fan-in of top.y: top.i, top.n
+fan-in of top.z: (none)
+fan-in of top.v: top.i
+fan-in of top.w: top.i
+fan-in of top.x: top.i, top.n, top.c
+fan-in of top.q: top.i, top.n

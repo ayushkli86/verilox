@@ -56,7 +56,7 @@ module \top
   wire width 8 $local\acc.s$27
   wire width 4 $local\acc.c$28
   wire width 8 $29$fn23\s
-  wire width 4 $30$fn23\c
+  wire width 2 $30$fn23\c
   wire width 3 $31$local\acc.n$25
   wire width 8 $32$local\acc.v$26
   wire width 8 $33$local\acc.s$27
@@ -195,20 +195,20 @@ module \top
   end
   process $proc$36
     assign $29$fn23\s 8'xxxxxxxx
-    assign $30$fn23\c 4'0001
+    assign $30$fn23\c 2'01
     assign $31$local\acc.n$25 $local\acc.n$25
     assign $32$local\acc.v$26 $local\acc.v$26
     assign $33$local\acc.s$27 $local\acc.s$27
     assign $34$local\acc.c$28 $local\acc.c$28
     assign $0$fn23\acc 1'x
     assign $0$fn23\s $29$fn23\s
-    assign $0$fn23\c { 2'00 $30$fn23\c [1:0] }
+    assign $0$fn23\c { 2'00 $30$fn23\c }
     switch $eq$24_Y
       case 1'1
         assign $29$fn23\s $add$22_Y
       case 
         assign $29$fn23\s $add$35_Y
-        assign $30$fn23\c [1:0] 2'10
+        assign $30$fn23\c 2'10
         assign $31$local\acc.n$25 3'000
         assign $32$local\acc.v$26 $add$35_Y
         assign $33$local\acc.s$27 $add$35_Y

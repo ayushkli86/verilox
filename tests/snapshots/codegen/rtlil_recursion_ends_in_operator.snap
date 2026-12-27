@@ -1,0 +1,396 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a recursive function ends where a constant operand of ?:, && or || decides the result"
+input_file: tests/fixtures/codegen/rtlil_recursion_ends_in_operator.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire output 3 \p
+  wire output 4 \q
+  wire width 4 $fn1\n
+  wire width 32 signed $fn1\k
+  wire width 4 $fn1\add
+  wire $fn1\$done
+  wire width 32 $add$2_Y
+  wire width 4 $fn3\n
+  wire width 32 signed $fn3\k
+  wire width 4 $fn3\add
+  wire $fn3\$done
+  wire width 32 $add$4_Y
+  wire width 4 $fn5\n
+  wire width 32 signed $fn5\k
+  wire width 4 $fn5\add
+  wire $fn5\$done
+  wire width 32 $add$6_Y
+  wire width 4 $fn7\n
+  wire width 32 signed $fn7\k
+  wire width 4 $fn7\add
+  wire $fn7\$done
+  wire width 4 $0$fn7\add
+  wire width 4 $0$fn5\add
+  wire width 4 $0$fn3\add
+  wire width 4 $0$fn1\add
+  wire width 4 $fn12\n
+  wire width 32 signed $fn12\k
+  wire $fn12\odd
+  wire $fn12\$done
+  wire width 4 $fn13\n
+  wire width 32 signed $fn13\k
+  wire $fn13\odd
+  wire $fn13\$done
+  wire width 4 $fn14\n
+  wire width 32 signed $fn14\k
+  wire $fn14\odd
+  wire $fn14\$done
+  wire width 4 $fn15\n
+  wire width 32 signed $fn15\k
+  wire $fn15\odd
+  wire $fn15\$done
+  wire width 4 $fn16\n
+  wire width 32 signed $fn16\k
+  wire $fn16\odd
+  wire $fn16\$done
+  wire $0$fn16\odd
+  wire $xor$18_Y
+  wire $logic_and$19_Y
+  wire $0$fn15\odd
+  wire $xor$21_Y
+  wire $logic_and$22_Y
+  wire $0$fn14\odd
+  wire $xor$24_Y
+  wire $logic_and$25_Y
+  wire $0$fn13\odd
+  wire $xor$27_Y
+  wire $logic_and$28_Y
+  wire $0$fn12\odd
+  wire width 4 $fn30\n
+  wire width 32 signed $fn30\k
+  wire $fn30\all
+  wire $fn30\$done
+  wire width 4 $fn31\n
+  wire width 32 signed $fn31\k
+  wire $fn31\all
+  wire $fn31\$done
+  wire width 4 $fn32\n
+  wire width 32 signed $fn32\k
+  wire $fn32\all
+  wire $fn32\$done
+  wire width 4 $fn33\n
+  wire width 32 signed $fn33\k
+  wire $fn33\all
+  wire $fn33\$done
+  wire width 4 $fn34\n
+  wire width 32 signed $fn34\k
+  wire $fn34\all
+  wire $fn34\$done
+  wire $0$fn34\all
+  wire $and$36_Y
+  wire $logic_or$37_Y
+  wire $0$fn33\all
+  wire $and$39_Y
+  wire $logic_or$40_Y
+  wire $0$fn32\all
+  wire $and$42_Y
+  wire $logic_or$43_Y
+  wire $0$fn31\all
+  wire $and$45_Y
+  wire $logic_or$46_Y
+  wire $0$fn30\all
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \a }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$2_Y
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 $add$2_Y [3:0] }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$4_Y
+  end
+  cell $add $add$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 $add$4_Y [3:0] }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$6_Y
+  end
+  cell $xor $xor$18
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [3]
+    connect \B $fn16\odd
+    connect \Y $xor$18_Y
+  end
+  cell $logic_and $logic_and$19
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'1
+    connect \B $xor$18_Y
+    connect \Y $logic_and$19_Y
+  end
+  cell $xor $xor$21
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [2]
+    connect \B $fn15\odd
+    connect \Y $xor$21_Y
+  end
+  cell $logic_and $logic_and$22
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'1
+    connect \B $xor$21_Y
+    connect \Y $logic_and$22_Y
+  end
+  cell $xor $xor$24
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [1]
+    connect \B $fn14\odd
+    connect \Y $xor$24_Y
+  end
+  cell $logic_and $logic_and$25
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'1
+    connect \B $xor$24_Y
+    connect \Y $logic_and$25_Y
+  end
+  cell $xor $xor$27
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B $fn13\odd
+    connect \Y $xor$27_Y
+  end
+  cell $logic_and $logic_and$28
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'1
+    connect \B $xor$27_Y
+    connect \Y $logic_and$28_Y
+  end
+  cell $and $and$36
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [3]
+    connect \B $fn34\all
+    connect \Y $and$36_Y
+  end
+  cell $logic_or $logic_or$37
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'0
+    connect \B $and$36_Y
+    connect \Y $logic_or$37_Y
+  end
+  cell $and $and$39
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [2]
+    connect \B $fn33\all
+    connect \Y $and$39_Y
+  end
+  cell $logic_or $logic_or$40
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'0
+    connect \B $and$39_Y
+    connect \Y $logic_or$40_Y
+  end
+  cell $and $and$42
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [1]
+    connect \B $fn32\all
+    connect \Y $and$42_Y
+  end
+  cell $logic_or $logic_or$43
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'0
+    connect \B $and$42_Y
+    connect \Y $logic_or$43_Y
+  end
+  cell $and $and$45
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B $fn31\all
+    connect \Y $and$45_Y
+  end
+  cell $logic_or $logic_or$46
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A 1'0
+    connect \B $and$45_Y
+    connect \Y $logic_or$46_Y
+  end
+  process $proc$8
+    assign $0$fn7\add $add$6_Y [3:0]
+    sync always
+      update $fn7\add $0$fn7\add
+  end
+  process $proc$9
+    assign $0$fn5\add $fn7\add
+    sync always
+      update $fn5\add $0$fn5\add
+  end
+  process $proc$10
+    assign $0$fn3\add $fn5\add
+    sync always
+      update $fn3\add $0$fn3\add
+  end
+  process $proc$11
+    assign $0$fn1\add $fn3\add
+    sync always
+      update $fn1\add $0$fn1\add
+  end
+  process $proc$17
+    assign $0$fn16\odd 1'0
+    sync always
+      update $fn16\odd $0$fn16\odd
+  end
+  process $proc$20
+    assign $0$fn15\odd $logic_and$19_Y
+    sync always
+      update $fn15\odd $0$fn15\odd
+  end
+  process $proc$23
+    assign $0$fn14\odd $logic_and$22_Y
+    sync always
+      update $fn14\odd $0$fn14\odd
+  end
+  process $proc$26
+    assign $0$fn13\odd $logic_and$25_Y
+    sync always
+      update $fn13\odd $0$fn13\odd
+  end
+  process $proc$29
+    assign $0$fn12\odd $logic_and$28_Y
+    sync always
+      update $fn12\odd $0$fn12\odd
+  end
+  process $proc$35
+    assign $0$fn34\all 1'1
+    sync always
+      update $fn34\all $0$fn34\all
+  end
+  process $proc$38
+    assign $0$fn33\all $logic_or$37_Y
+    sync always
+      update $fn33\all $0$fn33\all
+  end
+  process $proc$41
+    assign $0$fn32\all $logic_or$40_Y
+    sync always
+      update $fn32\all $0$fn32\all
+  end
+  process $proc$44
+    assign $0$fn31\all $logic_or$43_Y
+    sync always
+      update $fn31\all $0$fn31\all
+  end
+  process $proc$47
+    assign $0$fn30\all $logic_or$46_Y
+    sync always
+      update $fn30\all $0$fn30\all
+  end
+  connect $fn1\n \a
+  connect $fn1\k 32'00000000000000000000000000000011
+  connect $fn3\n $add$2_Y [3:0]
+  connect $fn3\k 32'00000000000000000000000000000010
+  connect $fn5\n $add$4_Y [3:0]
+  connect $fn5\k 32'00000000000000000000000000000001
+  connect $fn7\n $add$6_Y [3:0]
+  connect $fn7\k 32'00000000000000000000000000000000
+  connect \y $fn1\add
+  connect $fn12\n \a
+  connect $fn12\k 32'00000000000000000000000000000100
+  connect $fn13\n { 1'0 \a [3:1] }
+  connect $fn13\k 32'00000000000000000000000000000011
+  connect $fn14\n { 2'00 \a [3:2] }
+  connect $fn14\k 32'00000000000000000000000000000010
+  connect $fn15\n { 3'000 \a [3] }
+  connect $fn15\k 32'00000000000000000000000000000001
+  connect $fn16\n 4'0000
+  connect $fn16\k 32'00000000000000000000000000000000
+  connect \p $fn12\odd
+  connect $fn30\n \a
+  connect $fn30\k 32'00000000000000000000000000000100
+  connect $fn31\n { 1'0 \a [3:1] }
+  connect $fn31\k 32'00000000000000000000000000000011
+  connect $fn32\n { 2'00 \a [3:2] }
+  connect $fn32\k 32'00000000000000000000000000000010
+  connect $fn33\n { 3'000 \a [3] }
+  connect $fn33\k 32'00000000000000000000000000000001
+  connect $fn34\n 4'0000
+  connect $fn34\k 32'00000000000000000000000000000000
+  connect \q $fn30\all
+end

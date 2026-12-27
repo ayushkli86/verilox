@@ -1,0 +1,61 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a static variable of a block that is read before it is assigned, or assigned with '<=', is a register or latch of its own; an automatic one starts unknown"
+input_file: tests/fixtures/dataflow/static_state.sv
+---
+== diagnostics ==
+W-LATCH-INFERRED 20:3 latch inferred for 'top.k'
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst
+  comb input
+  read by top.total, top.counter.sum
+top.a
+  comb input
+  read by top.held, top.open, top.last, top.k
+top.d
+  comb input
+  read by top.total, top.held, top.open, top.last, top.counter.sum, top.stage, top.k
+top.total
+  register always_ff @9:3 <- ~(top.rst ? 4'b0 : (top.counter.sum + top.d))
+top.late
+  register always_ff @15:3 <- top.stage
+top.held
+  comb always_comb @20:3 <- (top.a ? top.d : top.k)
+top.open
+  comb always_comb @25:3 <- (top.a ? top.d : 4'bxxxx)
+top.last
+  [0] comb always_comb @30:3 <- (!(!top.d[0]) ? top.a : 1'b0)
+  [1] comb always_comb @30:3 <- (!(!top.d[1]) ? top.a : 1'b0)
+  [2] comb always_comb @30:3 <- (!(!top.d[2]) ? top.a : 1'b0)
+  [3] comb always_comb @30:3 <- (!(!top.d[3]) ? top.a : 1'b0)
+top.counter.sum
+  register always_ff @9:3 <- (top.rst ? 4'b0 : (top.counter.sum + top.d))
+  read by top.total, top.counter.sum
+top.stage
+  register always_ff @15:3 <- top.d
+  initial initial @16:24 <- 4'b1001
+  read by top.late
+top.k
+  latch always_comb @20:3 <- (top.a ? top.d : hold)
+  read by top.held
+-- registers --
+top.total: clock posedge top.clk, next ~(top.rst ? 4'b0 : (top.counter.sum + top.d))
+top.counter.sum: clock posedge top.clk, sync reset when top.rst to 4'b0, next (top.counter.sum + top.d)
+top.late: clock posedge top.clk, next top.stage
+top.stage: clock posedge top.clk, next top.d
+-- latches --
+top.k: (top.a ? top.d : hold), not intended
+-- cones --
+fan-out of top.clk: top.total, top.late, top.counter.sum, top.stage
+fan-out of top.rst: top.total, top.counter.sum
+fan-out of top.a: top.held, top.open, top.last
+fan-out of top.d: top.total, top.held, top.open, top.last, top.counter.sum, top.stage
+fan-in of top.total: top.rst, top.d, top.counter.sum
+fan-in of top.late: top.stage
+fan-in of top.held: top.a, top.d
+fan-in of top.open: top.a, top.d
+fan-in of top.last: top.a, top.d

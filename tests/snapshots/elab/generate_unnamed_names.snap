@@ -1,0 +1,28 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the name of an unnamed block avoids the parameters of the header, genvars, enum constants, instances and blocks of its own scope, but not the names in other blocks"
+input_file: tests/fixtures/elab/generate_unnamed_names.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param genblk1 = 0
+  scope genblk01
+  scope genblk02
+  scope genblk02.genblk5
+  scope genblk03
+  scope genblk04
+  scope genblk5
+  scope genblk06
+  var genblk01.a: logic width 1
+  var genblk02.b: logic width 1
+  var genblk02.genblk5.c: logic width 1
+  var genblk03.d: logic width 1
+  var genblk04.e: logic width 1
+  var genblk5.f: logic width 1
+  var genblk06.g: logic width 1
+top.genblk6 (module leaf)
+-- specializations --
+top genblk1=0: 1
+leaf: 1

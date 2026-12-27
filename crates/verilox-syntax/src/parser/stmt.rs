@@ -50,6 +50,7 @@ pub(crate) fn block_items(p: &mut Parser, ends: &[SyntaxKind]) {
     while !p.at(Eof) && !p.at_any(ends) && !p.at_any(END_KEYWORDS) {
         let before = p.position();
         let errors = p.error_count();
+        attributes(p);
         if is_decl_start(p) {
             block_decl(p);
         } else {
@@ -393,11 +394,9 @@ fn for_stmt(p: &mut Parser) {
     p.bump();
     if p.expect(LParen) {
         if !p.at(Semi) {
-            loop {
-                for_init(p);
-                if !p.eat(Comma) {
-                    break;
-                }
+            let mut declares = for_init(p, false);
+            while p.eat(Comma) {
+                declares = for_init(p, declares);
             }
         }
         p.expect(Semi);
@@ -419,11 +418,16 @@ fn for_stmt(p: &mut Parser) {
     m.complete(p, ForStmt);
 }
 
-fn for_init(p: &mut Parser) {
+/// One entry of a loop header; whether it declares its variable. After one
+/// that does, the type holds for the names that follow (LRM 12.7.1).
+fn for_init(p: &mut Parser, typed: bool) -> bool {
     let m = p.start();
     p.eat(KwVar);
-    if super::types::is_type_keyword(p.current()) || super::types::at_user_type_decl(p) {
+    let has_type = super::types::is_type_keyword(p.current()) || super::types::at_user_type_decl(p);
+    if has_type {
         data_type(p);
+    }
+    if has_type || typed {
         name(p);
     } else {
         expect_expr(p);
@@ -432,6 +436,7 @@ fn for_init(p: &mut Parser) {
         expect_expr(p);
     }
     m.complete(p, ForInit);
+    has_type || typed
 }
 
 /// Loop step or generate iteration: `i++`, `++i`, `i += 2`, `i = i + 1`.

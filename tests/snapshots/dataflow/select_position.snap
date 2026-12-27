@@ -1,0 +1,62 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a select at a run-time index names the row, the member and the direction that it selects with, and memory ports the element"
+input_file: tests/fixtures/dataflow/select_position.sv
+---
+== diagnostics ==
+N-UNUSED 11:25 'top.t' is driven but never read
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.i
+  comb input
+  read by top.a, top.b, top.c, top.e, top.f, top.g, top.m, top.t
+top.n
+  comb input
+  read by top.a, top.b, top.s
+top.d
+  comb input
+  read by top.s, top.m
+top.v
+  comb input
+  read by top.f, top.g
+top.a
+  comb assign @13:10 <- top.n[0][top.i]
+top.b
+  comb assign @13:23 <- top.n[1][top.i]
+top.c
+  comb assign @14:10 <- top.s.lo[top.i]
+top.e
+  comb assign @14:23 <- top.s.hi[top.i * 8 - 16 +: 8]
+top.f
+  comb assign @15:10 <- top.v[top.i +: 8]
+top.g
+  comb assign @15:25 <- top.v[top.i -: 8]
+top.s
+  comb assign @12:10 <- {top.n[0][0], top.n[1][1], {6{top.d}}}
+  read by top.c, top.e
+top.m
+  memory <- write(top.i, top.d)
+  read by top.t
+top.t
+  memory <- write(top.i, top.m[1][~top.i])
+-- memories --
+top.m: 8 x 8
+  write: clock posedge top.clk, address top.i, element top.m[1][top.i], data top.d
+  read: address ~top.i, element top.m[1][~top.i] to top.t, synchronous
+top.t: 8 x 8
+  write: clock posedge top.clk, address top.i, element top.t[top.i][1], data top.m[1][~top.i]
+-- cones --
+fan-out of top.clk: top.m, top.t
+fan-out of top.i: top.a, top.b, top.c, top.e, top.f, top.g, top.m, top.t
+fan-out of top.n: top.a, top.b, top.c
+fan-out of top.d: top.c, top.e, top.m
+fan-out of top.v: top.f, top.g
+fan-in of top.a: top.i, top.n
+fan-in of top.b: top.i, top.n
+fan-in of top.c: top.i, top.n, top.d
+fan-in of top.e: top.i, top.d
+fan-in of top.f: top.i, top.v
+fan-in of top.g: top.i, top.v

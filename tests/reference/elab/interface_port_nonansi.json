@@ -1,0 +1,169 @@
+{
+  "fixture": "elab/interface_port_nonansi",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "x"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "x",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        },
+        {
+          "kind": "net",
+          "name": "y",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        },
+        {
+          "kind": "net",
+          "name": "z",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "drive",
+      "kind": "module",
+      "params": {},
+      "path": "top.d",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "input",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "y",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "W": "6"
+      },
+      "path": "top.i[0]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "d",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "W": "6"
+      },
+      "path": "top.i[1]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "d",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "read",
+      "kind": "module",
+      "params": {},
+      "path": "top.u0",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "y",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "read",
+      "kind": "module",
+      "params": {},
+      "path": "top.u1",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "y",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,0 +1,107 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an output or a net that can be z has no rtlil form on a wired net with other drivers; alone, or itself wired, it has"
+input_file: tests/fixtures/codegen/rtlil_error_wired_output.sv
+---
+== diagnostics ==
+E-RTLIL-UNSUPPORTED 18:11 an output that can be z on a wired net with other drivers has no rtlil form
+E-RTLIL-UNSUPPORTED 21:10 a net that can be z on a wired net with other drivers has no rtlil form
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire input 3 \en
+  wire output 4 \v
+  wire output 5 \w
+  wire output 6 \x
+  wire output 7 \y
+  wire output 8 \z
+  wire \one
+  wire \two
+  wire \three
+  wire \four
+  wire \five
+  wire \t
+  wire $mux$1_Y
+  wire $driver$3
+  wire $driver$4
+  wire $or$5_Y
+  wire $or$6_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 1
+    connect \A \a
+    connect \EN \en
+    connect \Y \t
+  end
+  cell \ask \k1
+    connect \o \one
+    connect \p $driver$3
+    connect \a \a
+    connect \en \en
+  end
+  cell \ask \k2
+    connect \o \two
+    connect \p $driver$4
+    connect \a \a
+    connect \en \en
+  end
+  cell $or $or$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \t
+    connect \B \b
+    connect \Y $or$5_Y
+  end
+  cell $or $or$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \b
+    connect \B $driver$4
+    connect \Y $or$6_Y
+  end
+  connect $mux$1_Y \t
+  connect \v \one
+  connect \w \two
+  connect \x \three
+  connect \y \four
+  connect \z \five
+  connect \two \b
+  connect \three $or$5_Y
+  connect \four $driver$3
+  connect \five $or$6_Y
+end
+module \ask
+  wire output 1 \o
+  wire output 2 \p
+  wire input 3 \a
+  wire input 4 \en
+  wire \t
+  wire $mux$1_Y
+  wire $mux$3_Y
+  wire $mux$4_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 1
+    connect \A \a
+    connect \EN \en
+    connect \Y \t
+  end
+  cell $mux $mux$4
+    parameter \WIDTH 1
+    connect \A 1'0
+    connect \B \a
+    connect \S \en
+    connect \Y $mux$4_Y
+  end
+  connect $mux$1_Y \t
+  connect \o \t
+  connect $mux$3_Y $mux$4_Y
+  connect \p $mux$4_Y
+end

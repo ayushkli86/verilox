@@ -1,0 +1,69 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: every instance of a module has its drivers when a module two levels below reads an instance declared further on
+input_file: tests/fixtures/dataflow/sibling_read_repeated.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.n0.a
+top.y
+  comb connection @24:19 <- top.n0.y
+  read by top.n1.a
+top.z
+  comb connection @25:19 <- top.n1.y
+top.n0.a
+  comb connection @24:12 <- top.a
+  read by top.n0.m.a, top.n0.beside.a
+top.n0.y
+  comb connection @19:17 <- top.n0.m.y
+  read by top.y
+top.n0.beside.a
+  comb connection @20:16 <- top.n0.a
+  read by top.n0.beside.v
+top.n0.beside.v
+  comb assign @15:10 <- ~top.n0.beside.a
+  read by top.n0.m.u.y
+top.n0.m.a
+  comb connection @19:10 <- top.n0.a
+  read by top.n0.m.u.a
+top.n0.m.y
+  comb connection @10:18 <- top.n0.m.u.y
+  read by top.n0.y
+top.n0.m.u.a
+  comb connection @10:11 <- top.n0.m.a
+  read by top.n0.m.u.y
+top.n0.m.u.y
+  comb assign @6:10 <- (top.n0.m.u.a ^ top.n0.beside.v)
+  read by top.n0.m.y
+top.n1.a
+  comb connection @25:12 <- top.y
+  read by top.n1.m.a, top.n1.beside.a
+top.n1.y
+  comb connection @19:17 <- top.n1.m.y
+  read by top.z
+top.n1.beside.a
+  comb connection @20:16 <- top.n1.a
+  read by top.n1.beside.v
+top.n1.beside.v
+  comb assign @15:10 <- ~top.n1.beside.a
+  read by top.n1.m.u.y
+top.n1.m.a
+  comb connection @19:10 <- top.n1.a
+  read by top.n1.m.u.a
+top.n1.m.y
+  comb connection @10:18 <- top.n1.m.u.y
+  read by top.n1.y
+top.n1.m.u.a
+  comb connection @10:11 <- top.n1.m.a
+  read by top.n1.m.u.y
+top.n1.m.u.y
+  comb assign @6:10 <- (top.n1.m.u.a ^ top.n1.beside.v)
+  read by top.n1.m.y
+-- cones --
+fan-out of top.a: top.y, top.z
+fan-in of top.y: top.a
+fan-in of top.z: top.a

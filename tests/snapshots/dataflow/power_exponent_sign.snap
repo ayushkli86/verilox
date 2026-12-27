@@ -1,0 +1,50 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signed exponent is marked, as the operator does not say its sign, which is the one of the variable and not of what it was set to; fixed inputs settle a power and leave the sign of an exponent"
+input_file: tests/fixtures/dataflow/power_exponent_sign.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.w, top.set_signed, top.set_unsigned, top.chosen
+top.n
+  comb input
+  read by top.y
+top.m
+  comb input
+top.u
+  comb input
+  read by top.w, top.set_unsigned, top.chosen
+top.c
+  comb input
+top.y
+  comb assign @14:10 <- (top.a ** $signed(top.n))
+top.z
+  comb assign @15:10 <- 8'd255
+top.w
+  comb assign @16:10 <- (top.a ** top.u)
+top.set_signed
+  comb always_comb @17:3 <- (8'd1 + (top.a ** 3'sb111))
+top.set_unsigned
+  comb always_comb @17:3 <- (top.a ** $unsigned($signed(top.u)))
+top.chosen
+  comb always_comb @17:3 <- (top.a ** $unsigned($signed(top.u)))
+-- constants --
+top.z = 8'd255
+top.m = 3'b101
+top.c = 1'b1
+-- cones --
+fan-out of top.a: top.y, top.w, top.set_signed, top.set_unsigned, top.chosen
+fan-out of top.n: top.y
+fan-out of top.m: (none)
+fan-out of top.u: top.w, top.set_unsigned, top.chosen
+fan-out of top.c: (none)
+fan-in of top.y: top.a, top.n
+fan-in of top.z: (none)
+fan-in of top.w: top.a, top.u
+fan-in of top.set_signed: top.a
+fan-in of top.set_unsigned: top.a, top.u
+fan-in of top.chosen: top.a, top.u

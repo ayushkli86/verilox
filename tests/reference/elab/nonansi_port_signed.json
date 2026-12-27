@@ -1,0 +1,75 @@
+{
+  "fixture": "elab/nonansi_port_signed",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "b"
+        },
+        {
+          "direction": "input",
+          "name": "c"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "b",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "c",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": true,
+          "type": "reg signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "z",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

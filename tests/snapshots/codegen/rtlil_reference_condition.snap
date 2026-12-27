@@ -1,0 +1,67 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a signal of an instance below that a branch of an if or a case assigns gets its value
+input_file: tests/fixtures/codegen/rtlil_reference_condition.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \en
+  wire width 2 input 3 \s
+  wire width 2 input 4 \d
+  wire width 4 output 5 \y
+  wire width 2 \u.q
+  wire width 2 $1\u.q
+  wire width 2 $0\u.q
+  wire width 2 \u.c
+  wire width 2 $3\u.c
+  wire width 2 $not$4_Y
+  wire width 2 $0\u.c
+  cell $not $not$4
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A \d
+    connect \Y $not$4_Y
+  end
+  cell \holder \u
+    connect \y \y
+    connect \q \u.q
+    connect \c \u.c
+  end
+  process $proc$2
+    assign $1\u.q \u.q
+    assign $0\u.q $1\u.q
+    switch \en
+      case 1'1
+        assign $1\u.q \d
+      case 
+    end
+    sync posedge \clk
+      update \u.q $0\u.q
+  end
+  process $proc$5
+    assign $3\u.c \u.c
+    assign $0\u.c $3\u.c
+    switch \s
+      case 2'00
+        assign $3\u.c \d
+      case 2'01
+        assign $3\u.c $not$4_Y
+      case 
+        assign $3\u.c 2'10
+    end
+    sync always
+      update \u.c $0\u.c
+  end
+end
+module \holder
+  wire width 4 output 1 \y
+  wire width 2 input 3 \q
+  wire width 2 input 2 \c
+  connect \y { \q \c }
+end

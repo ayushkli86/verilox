@@ -1,0 +1,83 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a combinational block that reads a variable before it assigns it gets the old value in a simulator, which is reported; a default first, a chain in a loop, a latch, nonblocking assignments and paths that exclude each other are not"
+input_file: tests/fixtures/dataflow/read_before_write.sv
+---
+== diagnostics ==
+W-READ-FIRST 13:3 block reads 'late', which it assigns later, so a simulator uses the old value
+W-READ-FIRST 19:3 block reads 'tail', which it assigns later, so a simulator uses the old value
+W-LATCH-INFERRED 27:3 latch inferred for 'top.kept'
+W-READ-FIRST 45:3 block reads 'moved[2:1]', which it assigns later, so a simulator uses the old value
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y, top.z, top.held, top.out, top.chain, top.moved, top.kept, top.next, top.last, top.only
+top.b
+  comb input
+  read by top.x, top.z, top.late, top.early, top.next, top.only
+top.s
+  comb input
+  read by top.z, top.held, top.out, top.kept, top.next, top.only
+top.w
+  comb input
+  read by top.tail, top.chain, top.sum
+top.x
+  comb always_comb @13:3 <- (top.a & ~top.b)
+top.y
+  comb always_comb @13:3 <- (top.a & top.late)
+top.z
+  comb always_comb @35:3 <- (top.s ? top.a : top.b)
+top.late
+  comb always_comb @13:3 <- ~top.b
+  read by top.y
+top.tail
+  comb always @19:3 <- ^top.w
+  read by top.sum
+top.held
+  comb always_comb @27:3 <- (top.s ? top.a : top.kept)
+top.nba
+  comb always @31:3 <- top.last
+top.out
+  comb always_comb @40:3 <- (top.s ? top.a : 1'b0)
+top.chain
+  [0] comb always_comb @23:3 <- top.a
+  [1] comb always_comb @23:3 <- (top.a & top.w[1])
+  [2] comb always_comb @23:3 <- ((top.a & top.w[1]) & top.w[2])
+  [3] comb always_comb @23:3 <- (((top.a & top.w[1]) & top.w[2]) & top.w[3])
+top.sum
+  comb always @19:3 <- ({3'b0, top.tail} + top.w)
+top.moved
+  [0] comb always_comb @45:3 <- top.a
+  [3:1] comb always_comb @45:3 <- {top.moved[2:1], top.a}
+  read by top.moved
+top.early
+  comb always_comb @13:3 <- ~top.b
+top.kept
+  latch always_comb @27:3 <- (top.s ? top.a : hold)
+  read by top.held
+top.next
+  comb always_comb @35:3 <- (top.s ? top.a : top.b)
+top.last
+  comb always @31:3 <- top.a
+  read by top.nba
+top.only
+  comb always_comb @40:3 <- (!top.s ? top.b : top.a)
+-- latches --
+top.kept: (top.s ? top.a : hold), not intended
+-- cones --
+fan-out of top.a: top.x, top.y, top.z, top.held, top.nba, top.out, top.chain, top.moved
+fan-out of top.b: top.x, top.y, top.z, top.late
+fan-out of top.s: top.z, top.held, top.out
+fan-out of top.w: top.tail, top.chain, top.sum
+fan-in of top.x: top.a, top.b
+fan-in of top.y: top.a, top.b
+fan-in of top.z: top.a, top.b, top.s
+fan-in of top.late: top.b
+fan-in of top.tail: top.w
+fan-in of top.held: top.a, top.s
+fan-in of top.nba: top.a
+fan-in of top.out: top.a, top.s
+fan-in of top.chain: top.a, top.w
+fan-in of top.sum: top.w
+fan-in of top.moved: top.a

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::stmt::skip_balanced;
-use super::types::{data_type, is_type_keyword};
-use super::{is_name_kind, skip_group, CompletedMarker, Marker, Nest, Parser};
+use super::types::{at_built_in_type, at_typed_value, data_type, is_type_keyword};
+use super::{at_name, is_name_kind, skip_group, CompletedMarker, Marker, Nest, Parser};
 use crate::kind::SyntaxKind::{self, *};
 
 const UNARY_BP: u8 = 27;
@@ -58,6 +58,23 @@ const EXPR_ASSIGN_OPS: &[SyntaxKind] = &[
     AShrEq,
 ];
 
+/// The value of a parameter: an expression, or `min:typ:max` ones
+/// (LRM A.2.4).
+pub(crate) fn expect_param_value(p: &mut Parser) {
+    match expr(p) {
+        Some(min) if p.at(Colon) => {
+            let m = min.precede(p);
+            p.bump();
+            expect_expr(p);
+            p.expect(Colon);
+            expect_expr(p);
+            m.complete(p, MinTypMaxExpr);
+        }
+        Some(_) => {}
+        None => missing_expr(p),
+    }
+}
+
 pub(crate) fn expect_expr(p: &mut Parser) {
     if expr(p).is_none() {
         missing_expr(p);
@@ -75,11 +92,24 @@ pub(crate) fn attributes(p: &mut Parser) {
         let m = p.start();
         p.bump();
         while !p.at(AttrClose) && !p.at(Eof) && !p.at(Semi) {
-            p.bump();
+            if at_name(p) {
+                attr_spec(p);
+            } else {
+                p.bump();
+            }
         }
         p.expect(AttrClose);
         m.complete(p, Attribute);
     }
+}
+
+fn attr_spec(p: &mut Parser) {
+    let m = p.start();
+    p.bump();
+    if p.eat(Eq) {
+        expr(p);
+    }
+    m.complete(p, AttrSpec);
 }
 
 fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
@@ -292,6 +322,12 @@ pub(crate) fn postfix(p: &mut Parser) -> Option<CompletedMarker> {
                 p.expect(RParen);
                 lhs = m.complete(p, CastExpr);
             }
+            // LRM 10.9: the type in front of an assignment pattern.
+            ApostropheBrace if matches!(lhs.kind(p), NameExpr | TypeRefExpr) => {
+                let m = lhs.precede(p);
+                assignment_pattern(p);
+                lhs = m.complete(p, CastExpr);
+            }
             PlusPlus | MinusMinus => {
                 let m = lhs.precede(p);
                 p.bump();
@@ -447,12 +483,16 @@ fn primary(p: &mut Parser) -> Option<CompletedMarker> {
             m.complete(p, NewExpr)
         }
         _ if (is_type_keyword(k) || matches!(k, KwSigned | KwUnsigned | KwConst))
-            && p.nth(1) == Apostrophe =>
+            && at_typed_value(p) =>
         {
             let m = p.start();
             let ty = p.start();
             p.bump();
             ty.complete(p, DataType);
+            if p.at(ApostropheBrace) {
+                assignment_pattern(p);
+                return Some(m.complete(p, CastExpr));
+            }
             p.bump();
             p.expect(LParen);
             expect_expr(p);
@@ -574,8 +614,11 @@ fn name_ref(p: &mut Parser) -> CompletedMarker {
         p.bump();
     }
     let done = m.complete(p, NameExpr);
-    if p.at(LParen) {
+    // LRM 5.12: attributes between the name of a function and its arguments.
+    let args = skip_group(p, 0, AttrOpen, AttrClose);
+    if p.nth(args) == LParen {
         let c = done.precede(p);
+        attributes(p);
         arg_list(p);
         if at_inline_constraint(p) {
             inline_constraint(p);
@@ -591,7 +634,7 @@ fn concat(p: &mut Parser) -> CompletedMarker {
     if p.at_any(&[Shl, Shr]) {
         p.bump();
         if !p.at(LBrace) {
-            if is_type_keyword(p.current()) {
+            if at_built_in_type(p) {
                 data_type(p);
             } else {
                 expect_expr(p);
@@ -640,7 +683,7 @@ fn assignment_pattern(p: &mut Parser) -> CompletedMarker {
             let item = p.start();
             if p.at(KwDefault) {
                 p.bump();
-            } else if is_type_keyword(p.current()) {
+            } else if at_built_in_type(p) {
                 data_type(p);
             } else {
                 expect_expr(p);
@@ -718,7 +761,7 @@ fn arg(p: &mut Parser) {
 }
 
 pub(crate) fn expr_or_type(p: &mut Parser) {
-    if is_type_keyword(p.current()) && p.nth(1) != Apostrophe {
+    if at_built_in_type(p) {
         data_type(p);
     } else {
         expect_expr(p);

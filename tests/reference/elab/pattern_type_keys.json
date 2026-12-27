@@ -1,0 +1,30 @@
+{
+  "fixture": "elab/pattern_type_keys",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ARRAY": "[[4'b100,4'b100],[4'b100,4'b100]]",
+        "INDEXED": "[4,9,4]",
+        "LAST": "41'hc00000000c",
+        "MIXED": "57'h2202",
+        "NAMED": "41'h40000000eb",
+        "NESTED": "57'h120000000339901",
+        "PACKED": "8'd85",
+        "SIGNED": "57'h8000ff",
+        "TYPED": "41'ha00000002b",
+        "VECTORS": "41'h202020202",
+        "WHOLE": "[41'h2000000047,41'h2000000047]"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

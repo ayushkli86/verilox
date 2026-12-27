@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a full_case attribute counts when its value is not 0
+input_file: tests/fixtures/dataflow/case_attribute_off.sv
+---
+== diagnostics ==
+W-LATCH-INFERRED 8:3 latch inferred for 'top.x'
+== output ==
+-- signals --
+top.s
+  comb input
+  read by top.x, top.y
+top.a
+  comb input
+  read by top.x, top.y
+top.b
+  comb input
+  read by top.x, top.y
+top.x
+  latch always @8:3 <- ((top.s == 2'b0) ? top.a : ((top.s == 2'b1) ? top.b : hold))
+top.y
+  comb always @13:3 <- ((top.s == 2'b0) ? top.a : top.b)
+-- latches --
+top.x: ((top.s == 2'b0) ? top.a : ((top.s == 2'b1) ? top.b : hold)), not intended
+-- cones --
+fan-out of top.s: top.x, top.y
+fan-out of top.a: top.x, top.y
+fan-out of top.b: top.x, top.y
+fan-in of top.x: top.s, top.a, top.b
+fan-in of top.y: top.s, top.a, top.b

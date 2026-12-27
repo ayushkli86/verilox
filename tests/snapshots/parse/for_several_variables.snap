@@ -1,0 +1,109 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the type in a for header holds for the names after it, a new type for those after that, and without a type each entry is an assignment"
+input_file: tests/fixtures/parse/for_several_variables.sv
+---
+== diagnostics ==
+N-NONSYNTH 11:3 initial block is kept, analysis uses only the values it sets
+== output ==
+SourceFile
+  ModuleDecl
+    Name `m`
+    PortList `(input logic [7:0] a, output logic [7:0] y, z)`
+      AnsiPort `input logic [7:0] a`
+        DataType `logic [7:0]`
+          PackedDim `[7:0]`
+            LiteralExpr `7`
+            LiteralExpr `0`
+        Name `a`
+      AnsiPort `output logic [7:0] y`
+        DataType `logic [7:0]`
+          PackedDim `[7:0]`
+            LiteralExpr `7`
+            LiteralExpr `0`
+        Name `y`
+      AnsiPort `z`
+        Name `z`
+    TypedefDecl `typedef logic [3:0] nib_t;`
+      DataType `logic [3:0]`
+        PackedDim `[3:0]`
+          LiteralExpr `3`
+          LiteralExpr `0`
+      Name `nib_t`
+    DataDecl `int i, j;`
+      DataType `int`
+      Declarator `i`
+        Name `i`
+      Declarator `j`
+        Name `j`
+    AlwaysConstruct
+      SeqBlock
+        ForStmt `for (int i = 0, j = 7; i < 8; i++, j--) y[i] = a[j];`
+          ForInit `int i = 0`
+            DataType `int`
+            Name `i`
+            LiteralExpr `0`
+          ForInit `j = 7`
+            Name `j`
+            LiteralExpr `7`
+          BinaryExpr `i < 8`
+            NameExpr `i`
+            LiteralExpr `8`
+          IncDecExpr `i++`
+            NameExpr `i`
+          IncDecExpr `j--`
+            NameExpr `j`
+          AssignStmt `y[i] = a[j];`
+            SelectExpr `y[i]`
+              NameExpr `y`
+              NameExpr `i`
+            SelectExpr `a[j]`
+              NameExpr `a`
+              NameExpr `j`
+        ForStmt
+          ForInit `nib_t k = 0`
+            DataType `nib_t`
+              TypeName `nib_t`
+            Name `k`
+            LiteralExpr `0`
+          ForInit `l = 7`
+            Name `l`
+            LiteralExpr `7`
+          ForInit `byte n = 1`
+            DataType `byte`
+            Name `n`
+            LiteralExpr `1`
+          BinaryExpr `k < 8`
+            NameExpr `k`
+            LiteralExpr `8`
+          IncDecExpr `k++`
+            NameExpr `k`
+          IncDecExpr `l--`
+            NameExpr `l`
+          AssignStmt `z[k] = a[l] ^ n[0];`
+            SelectExpr `z[k]`
+              NameExpr `z`
+              NameExpr `k`
+            BinaryExpr `a[l] ^ n[0]`
+              SelectExpr `a[l]`
+                NameExpr `a`
+                NameExpr `l`
+              SelectExpr `n[0]`
+                NameExpr `n`
+                LiteralExpr `0`
+    InitialConstruct `initial for (i = 0, j = 5; i < j; i++) j--;`
+      ForStmt `for (i = 0, j = 5; i < j; i++) j--;`
+        ForInit `i = 0`
+          NameExpr `i`
+          LiteralExpr `0`
+        ForInit `j = 5`
+          NameExpr `j`
+          LiteralExpr `5`
+        BinaryExpr `i < j`
+          NameExpr `i`
+          NameExpr `j`
+        IncDecExpr `i++`
+          NameExpr `i`
+        ExprStmt `j--;`
+          IncDecExpr `j--`
+            NameExpr `j`

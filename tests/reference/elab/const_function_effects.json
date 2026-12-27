@@ -1,0 +1,23 @@
+{
+  "fixture": "elab/const_function_effects",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "CHAIN": "111005",
+        "COUNT": "99",
+        "SKIP": "1819",
+        "TWICE": "3.75"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

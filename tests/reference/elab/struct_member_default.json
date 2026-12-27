@@ -1,0 +1,23 @@
+{
+  "fixture": "elab/struct_member_default",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "LOCALS": "3352881",
+        "N": "3",
+        "RESULT": "9",
+        "SET": "10"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -18,10 +18,14 @@ struct Compiled {
     elaborated: verilox_codegen::Verilog,
 }
 
-/// Parses and elaborates `(name, text)` sources from top `top`; returns the
+/// Parses and elaborates `(name, text)` sources with `elab`; returns the
 /// errors, the elaboration JSON, the normalized emission of every file and
 /// the elaborated emission.
-fn compile(files: &[(String, String)], top: Option<&str>, include: &[PathBuf]) -> Compiled {
+fn compile(
+    files: &[(String, String)],
+    elab: &verilox_elab::Options,
+    include: &[PathBuf],
+) -> Compiled {
     let mut db = SourceDb::new();
     let ids: Vec<_> = files
         .iter()
@@ -45,9 +49,7 @@ fn compile(files: &[(String, String)], top: Option<&str>, include: &[PathBuf]) -
         })
         .collect();
     let lib = library(&inputs);
-    let mut elab_options = verilox_elab::Options::default();
-    elab_options.tops = top.map(|t| vec![t.to_string()]).unwrap_or_default();
-    let design = verilox_elab::elaborate(&lib, &elab_options);
+    let design = verilox_elab::elaborate(&lib, elab);
     let mut all: Vec<Diagnostic> = pps.iter().flat_map(|p| p.diagnostics.clone()).collect();
     all.extend(trees.iter().flat_map(|t| t.diagnostics.clone()));
     all.extend(design.diagnostics.iter().cloned());
@@ -72,14 +74,20 @@ fn compile(files: &[(String, String)], top: Option<&str>, include: &[PathBuf]) -
     }
 }
 
+fn with_top(top: Option<&str>) -> verilox_elab::Options {
+    let mut options = verilox_elab::Options::default();
+    options.tops = top.map(str::to_string).into_iter().collect();
+    options
+}
+
 fn check_round(
     name: &str,
     files: &[(String, String)],
-    top: Option<&str>,
+    elab: &verilox_elab::Options,
     include: &[PathBuf],
 ) -> Vec<String> {
     let mut problems = Vec::new();
-    let first = compile(files, top, include);
+    let first = compile(files, elab, include);
     if !first.errors.is_empty() {
         return vec![format!(
             "{name}: source has errors: {}",
@@ -88,7 +96,7 @@ fn check_round(
     }
     let again = compile(
         &[(format!("{name}.emitted.sv"), first.emitted.clone())],
-        top,
+        elab,
         include,
     );
     if !again.errors.is_empty() {
@@ -101,7 +109,7 @@ fn check_round(
     }
     let flat = compile(
         &[(format!("{name}.elab.sv"), first.elaborated.text.clone())],
-        top,
+        elab,
         include,
     );
     if first.elaborated.diagnostics.is_empty() && !flat.errors.is_empty() {
@@ -120,12 +128,9 @@ fn emitted_fixtures_reparse_and_elaborate_the_same() {
     let mut problems = Vec::new();
     for fx in fixtures.iter().filter(|f| f.name.starts_with("emit_")) {
         let files = vec![(fx.name.clone(), fx.source.clone())];
-        problems.extend(check_round(
-            &fx.name,
-            &files,
-            fx.directives.top.as_deref(),
-            &[],
-        ));
+        let mut elab = with_top(fx.directives.top.as_deref());
+        elab.blackbox_unknown = fx.directives.blackbox;
+        problems.extend(check_round(&fx.name, &files, &elab, &[]));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -165,7 +170,7 @@ fn ibex_emits_equivalent_source() {
     paths.extend(sorted(&ibex.join("vendor/lowrisc_ip/ip/prim_generic/rtl")));
     let files: Vec<(String, String)> = paths.iter().map(|p| read(p)).collect();
     let include = vec![prim, ibex.join("vendor/lowrisc_ip/dv/sv/dv_utils")];
-    let problems = check_round("ibex", &files, Some("ibex_top"), &include);
+    let problems = check_round("ibex", &files, &with_top(Some("ibex_top")), &include);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -173,6 +178,77 @@ fn ibex_emits_equivalent_source() {
 #[ignore = "needs scripts/fetch_corpus.sh"]
 fn picorv32_emits_equivalent_source() {
     let files = vec![read(&corpus_root().join("picorv32/picorv32.v"))];
-    let problems = check_round("picorv32", &files, Some("picorv32"), &[]);
+    let problems = check_round("picorv32", &files, &with_top(Some("picorv32")), &[]);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+fn rtlil_with_sources(text: &str, elab: &verilox_elab::Options) -> (String, String) {
+    let mut db = SourceDb::new();
+    let file = db.add("top.sv", text);
+    let pps = preprocess_all(&mut db, &[file], &Options::default());
+    let tree = parse(&db, &pps[0], &ParseOptions::default());
+    let lib = library(&[Input {
+        file,
+        pp: &pps[0],
+        parse: &tree,
+        library: false,
+    }]);
+    let design = verilox_elab::elaborate(&lib, elab);
+    let with = verilox_codegen::emit_rtlil_with_sources(&design, &db);
+    (with.text, verilox_codegen::emit_rtlil(&design).text)
+}
+
+#[test]
+fn sources_only_add_src_attributes_to_rtlil() {
+    let (fixtures, errors) = discover(Stage::Codegen);
+    assert!(errors.is_empty(), "{errors:?}");
+    for fx in fixtures.iter().filter(|f| f.name.starts_with("rtlil_")) {
+        let mut elab = with_top(fx.directives.top.as_deref());
+        elab.blackbox_unknown = fx.directives.blackbox;
+        let (with, without) = rtlil_with_sources(&fx.source, &elab);
+        let mut kept = String::new();
+        let mut before = "";
+        for line in with.lines() {
+            let object = line.trim_start().split(' ').next().unwrap_or("");
+            let has_src = before.trim_start().starts_with("attribute \\src ");
+            if matches!(object, "module" | "cell" | "memory" | "process") {
+                assert!(has_src, "{}: {line}", fx.name);
+            }
+            if !line.trim_start().starts_with("attribute \\src ") {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+            before = line;
+        }
+        assert_eq!(kept, without, "{}", fx.name);
+    }
+}
+
+#[test]
+fn src_is_the_place_of_the_operator() {
+    let text = "\
+module top (input logic a, b, output logic y);
+  leaf u (.a(a ^ b), .y(y));
+endmodule
+module leaf (input logic a, output logic y);
+  assign y = ~a;
+endmodule
+";
+    let (rtlil, _) = rtlil_with_sources(text, &with_top(Some("top")));
+    let src_of = |object: &str| {
+        let lines: Vec<&str> = rtlil.lines().map(str::trim_start).collect();
+        let at = lines.iter().position(|l| l.starts_with(object));
+        at.map(|i| lines[i - 1].to_string())
+    };
+    for (object, place) in [
+        ("module \\top", "1.1"),
+        ("wire input 2 \\b", "1.28"),
+        ("cell $xor ", "2.14"),
+        ("cell \\leaf \\u", "2.8"),
+        ("module \\leaf", "4.1"),
+        ("cell $not ", "5.14"),
+    ] {
+        let expected = format!("attribute \\src \"top.sv:{place}\"");
+        assert_eq!(src_of(object), Some(expected), "{object}");
+    }
 }

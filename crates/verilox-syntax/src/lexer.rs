@@ -51,54 +51,71 @@ pub fn is_directive_name(name: &str) -> bool {
     DIRECTIVES.contains(&name)
 }
 
-const PUNCT: &[(&[u8], SyntaxKind)] = &[
+/// Grouped by first byte, longer entries first in each group.
+static PUNCT: &[(&[u8], SyntaxKind)] = &[
     (b"<<<=", SyntaxKind::AShlEq),
-    (b">>>=", SyntaxKind::AShrEq),
-    (b"===", SyntaxKind::EqEqEq),
-    (b"!==", SyntaxKind::BangEqEq),
-    (b"==?", SyntaxKind::EqEqQuestion),
-    (b"!=?", SyntaxKind::BangEqQuestion),
     (b"<<<", SyntaxKind::AShl),
-    (b">>>", SyntaxKind::AShr),
     (b"<<=", SyntaxKind::ShlEq),
-    (b">>=", SyntaxKind::ShrEq),
     (b"<->", SyntaxKind::DoubleArrow),
+    (b"<=", SyntaxKind::Le),
+    (b"<<", SyntaxKind::Shl),
+    (b"<", SyntaxKind::Lt),
+    (b">>>=", SyntaxKind::AShrEq),
+    (b">>>", SyntaxKind::AShr),
+    (b">>=", SyntaxKind::ShrEq),
+    (b">=", SyntaxKind::Ge),
+    (b">>", SyntaxKind::Shr),
+    (b">", SyntaxKind::Gt),
+    (b"===", SyntaxKind::EqEqEq),
+    (b"==?", SyntaxKind::EqEqQuestion),
+    (b"==", SyntaxKind::EqEq),
+    (b"=", SyntaxKind::Eq),
+    (b"!==", SyntaxKind::BangEqEq),
+    (b"!=?", SyntaxKind::BangEqQuestion),
+    (b"!=", SyntaxKind::BangEq),
+    (b"!", SyntaxKind::Bang),
     (b"->>", SyntaxKind::ArrowArrow),
+    (b"->", SyntaxKind::Arrow),
+    (b"--", SyntaxKind::MinusMinus),
+    (b"-=", SyntaxKind::MinusEq),
+    (b"-:", SyntaxKind::MinusColon),
+    (b"-", SyntaxKind::Minus),
     (b"&&&", SyntaxKind::AmpAmpAmp),
+    (b"&&", SyntaxKind::AmpAmp),
+    (b"&=", SyntaxKind::AmpEq),
+    (b"&", SyntaxKind::Amp),
     (b"|->", SyntaxKind::PipeArrow),
     (b"|=>", SyntaxKind::PipeDoubleArrow),
+    (b"||", SyntaxKind::PipePipe),
+    (b"|=", SyntaxKind::PipeEq),
+    (b"|", SyntaxKind::Pipe),
     (b"#-#", SyntaxKind::HashMinusHash),
     (b"#=#", SyntaxKind::HashEqHash),
-    (b"==", SyntaxKind::EqEq),
-    (b"!=", SyntaxKind::BangEq),
-    (b"<=", SyntaxKind::Le),
-    (b">=", SyntaxKind::Ge),
-    (b"<<", SyntaxKind::Shl),
-    (b">>", SyntaxKind::Shr),
-    (b"&&", SyntaxKind::AmpAmp),
-    (b"||", SyntaxKind::PipePipe),
-    (b"->", SyntaxKind::Arrow),
+    (b"##", SyntaxKind::HashHash),
+    (b"#", SyntaxKind::Hash),
     (b"++", SyntaxKind::PlusPlus),
-    (b"--", SyntaxKind::MinusMinus),
-    (b"**", SyntaxKind::StarStar),
     (b"+=", SyntaxKind::PlusEq),
-    (b"-=", SyntaxKind::MinusEq),
+    (b"+:", SyntaxKind::PlusColon),
+    (b"+", SyntaxKind::Plus),
+    (b"**", SyntaxKind::StarStar),
     (b"*=", SyntaxKind::StarEq),
+    (b"*", SyntaxKind::Star),
     (b"%=", SyntaxKind::PercentEq),
-    (b"&=", SyntaxKind::AmpEq),
-    (b"|=", SyntaxKind::PipeEq),
+    (b"%", SyntaxKind::Percent),
     (b"^=", SyntaxKind::CaretEq),
+    (b"^~", SyntaxKind::CaretTilde),
+    (b"^", SyntaxKind::Caret),
     (b"~&", SyntaxKind::TildeAmp),
     (b"~|", SyntaxKind::TildePipe),
     (b"~^", SyntaxKind::TildeCaret),
-    (b"^~", SyntaxKind::CaretTilde),
-    (b"+:", SyntaxKind::PlusColon),
-    (b"-:", SyntaxKind::MinusColon),
+    (b"~", SyntaxKind::Tilde),
     (b"::", SyntaxKind::ColonColon),
     (b":=", SyntaxKind::ColonEq),
-    (b"##", SyntaxKind::HashHash),
+    (b":", SyntaxKind::Colon),
     (b"@@", SyntaxKind::AtAt),
+    (b"@", SyntaxKind::At),
     (b".*", SyntaxKind::DotStar),
+    (b".", SyntaxKind::Dot),
     (b")", SyntaxKind::RParen),
     (b"[", SyntaxKind::LBracket),
     (b"]", SyntaxKind::RBracket),
@@ -106,24 +123,31 @@ const PUNCT: &[(&[u8], SyntaxKind)] = &[
     (b"}", SyntaxKind::RBrace),
     (b";", SyntaxKind::Semi),
     (b",", SyntaxKind::Comma),
-    (b".", SyntaxKind::Dot),
-    (b":", SyntaxKind::Colon),
-    (b"#", SyntaxKind::Hash),
-    (b"@", SyntaxKind::At),
     (b"?", SyntaxKind::Question),
-    (b"+", SyntaxKind::Plus),
-    (b"-", SyntaxKind::Minus),
-    (b"*", SyntaxKind::Star),
-    (b"%", SyntaxKind::Percent),
-    (b"=", SyntaxKind::Eq),
-    (b"<", SyntaxKind::Lt),
-    (b">", SyntaxKind::Gt),
-    (b"!", SyntaxKind::Bang),
-    (b"&", SyntaxKind::Amp),
-    (b"|", SyntaxKind::Pipe),
-    (b"^", SyntaxKind::Caret),
-    (b"~", SyntaxKind::Tilde),
 ];
+
+/// Where the group of each first byte starts and ends in [`PUNCT`].
+static GROUPS: [(u8, u8); 128] = {
+    let mut groups = [(0, 0); 128];
+    let mut i = 0;
+    while i < PUNCT.len() {
+        let group = &mut groups[PUNCT[i].0[0] as usize];
+        if group.1 == 0 {
+            group.0 = i as u8;
+        }
+        group.1 = i as u8 + 1;
+        i += 1;
+    }
+    groups
+};
+
+/// The longest operator or punctuation mark that `rest` starts with.
+fn punct(rest: &[u8]) -> Option<(SyntaxKind, usize)> {
+    let &(start, end) = GROUPS.get(usize::from(*rest.first()?))?;
+    let group = PUNCT.get(usize::from(start)..usize::from(end))?;
+    let (text, kind) = group.iter().find(|(p, _)| rest.starts_with(p))?;
+    Some((*kind, text.len()))
+}
 
 fn is_ident_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
@@ -142,6 +166,7 @@ pub struct Lexer {
     end: usize,
     base: Option<u8>,
     zero_size: Option<Span>,
+    after_paren: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -154,6 +179,7 @@ impl Lexer {
             end,
             base: None,
             zero_size: None,
+            after_paren: false,
             diagnostics: Vec::new(),
         }
     }
@@ -166,6 +192,11 @@ impl Lexer {
     /// Byte offset of the next token.
     pub fn position(&self) -> usize {
         self.pos
+    }
+
+    /// Goes on at byte offset `pos`.
+    pub(crate) fn skip_to(&mut self, pos: usize) {
+        self.pos = pos;
     }
 
     /// Diagnostics produced since the last call.
@@ -197,6 +228,7 @@ impl Lexer {
         let stop = stop.clamp(start + 1, end);
         self.pos = stop;
         if !kind.is_trivia() {
+            self.after_paren = kind == SyntaxKind::LParen;
             match kind {
                 SyntaxKind::IntegerBase => {}
                 SyntaxKind::IntLiteral => {
@@ -233,6 +265,8 @@ impl Lexer {
             b'\r' if at(start + 1) == Some(b'\n') => (SyntaxKind::Newline, start + 2),
             b'\r' => (SyntaxKind::Whitespace, skip_ws(bytes, start)),
             b'\n' => (SyntaxKind::Newline, start + 1),
+            // A byte order mark.
+            0xEF if start == 0 && bytes.starts_with(b"\xEF\xBB\xBF") => (SyntaxKind::Whitespace, 3),
             b'/' => match at(start + 1) {
                 Some(b'/') => (SyntaxKind::LineComment, line_end(bytes, start)),
                 Some(b'*') => self.block_comment(text, bytes, start),
@@ -258,28 +292,27 @@ impl Lexer {
                 let kind = SyntaxKind::keyword(word, version).unwrap_or(SyntaxKind::Ident);
                 (kind, stop)
             }
-            // `(*)` and `(* )` are a parenthesized star (`@(*)`), not an attribute.
+            // LRM 9.4.2.2: `(*)` is a parenthesized star, not an attribute, also
+            // with trivia between its marks.
             b'(' => {
-                let after = skip_ws(bytes, start + 2);
-                if at(start + 1) == Some(b'*') && bytes.get(after) != Some(&b')') {
+                if at(start + 1) == Some(b'*')
+                    && bytes.get(skip_trivia(bytes, start + 2)) != Some(&b')')
+                {
                     (SyntaxKind::AttrOpen, start + 2)
                 } else {
                     (SyntaxKind::LParen, start + 1)
                 }
             }
-            b'*' if at(start + 1) == Some(b')') && (start == 0 || bytes[start - 1] != b'(') => {
+            b'*' if at(start + 1) == Some(b')') && !self.after_paren => {
                 (SyntaxKind::AttrClose, start + 2)
             }
             b':' if at(start + 1) == Some(b'/') && !matches!(at(start + 2), Some(b'/' | b'*')) => {
                 (SyntaxKind::ColonSlash, start + 2)
             }
-            _ => {
-                let rest = &bytes[start..];
-                match PUNCT.iter().find(|(p, _)| rest.starts_with(p)) {
-                    Some((p, kind)) => (*kind, start + p.len()),
-                    None => self.unexpected(text, start),
-                }
-            }
+            _ => match punct(&bytes[start..]) {
+                Some((kind, len)) => (kind, start + len),
+                None => self.unexpected(text, start),
+            },
         }
     }
 
@@ -498,6 +531,21 @@ fn skip_ws(bytes: &[u8], start: usize) -> usize {
         }
     }
     i
+}
+
+fn skip_trivia(bytes: &[u8], start: usize) -> usize {
+    let mut i = start;
+    loop {
+        i = match bytes.get(i..) {
+            Some([b'/', b'/', ..]) => line_end(bytes, i),
+            Some([b'/', b'*', rest @ ..]) => match rest.windows(2).position(|w| w == b"*/") {
+                Some(k) => i + 2 + k + 2,
+                None => return bytes.len(),
+            },
+            Some([b' ' | b'\t' | b'\r' | b'\n' | 0x0B | 0x0C, ..]) => i + 1,
+            _ => return i,
+        };
+    }
 }
 
 fn line_end(bytes: &[u8], start: usize) -> usize {
@@ -728,6 +776,31 @@ mod tests {
                 Ident
             ]
         );
+    }
+
+    #[test]
+    fn punct_is_the_longest_entry() {
+        let mut bytes: Vec<u8> = PUNCT.iter().flat_map(|(p, _)| p.iter().copied()).collect();
+        bytes.extend(b"a\xc3");
+        bytes.sort_unstable();
+        bytes.dedup();
+        for &a in &bytes {
+            for &b in &bytes {
+                for &c in &bytes {
+                    for &d in &bytes {
+                        let text = [a, b, c, d];
+                        let longest = PUNCT
+                            .iter()
+                            .filter(|(p, _)| text.starts_with(p))
+                            .max_by_key(|(p, _)| p.len());
+                        assert_eq!(punct(&text), longest.map(|(p, k)| (*k, p.len())));
+                    }
+                }
+            }
+        }
+        assert_eq!(punct(b"<"), Some((Lt, 1)));
+        assert_eq!(punct(b"<<"), Some((Shl, 2)));
+        assert_eq!(punct(b""), None);
     }
 
     #[test]

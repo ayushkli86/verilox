@@ -5,7 +5,7 @@ input_file: tests/fixtures/parse/procedural_assignments.sv
 ---
 == diagnostics ==
 N-NONSYNTH 8:30 delay control is kept but ignored by analysis
-N-NONSYNTH 9:3 initial block is kept but ignored by analysis
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
 == output ==
 SourceFile
   ModuleDecl

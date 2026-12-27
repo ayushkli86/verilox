@@ -1,0 +1,156 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a clock from a multiplexer, from gates that choose, from an index or from a test multiplexer stands for all the clocks it is chosen from, not for the select"
+input_file: tests/fixtures/dataflow/crossing_selected_clock.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by top.muxed, top.gates, top.nand_a, top.either, top.with_enable, event control
+top.cb
+  comb input
+  read by top.gates, top.nand_b, top.either, top.with_enable, top.test_b, event control
+top.cc
+  comb input
+  read by top.test_a
+top.tck
+  comb input
+  read by top.test_a, top.test_b
+top.tm
+  comb input
+  read by top.test_a, top.test_b
+top.sel
+  comb input
+  read by top.muxed, top.gates, top.nand_a, top.nand_b
+top.s1
+  comb input
+  read by top.b_on, top.either
+top.s2
+  comb input
+  read by top.either, top.with_enable
+top.d
+  comb input
+  read by top.ta, top.a, top.x
+top.c
+  comb input
+  read by event control
+top.i
+  comb input
+  read by event control
+top.by_mux
+  register always_ff @17:3 <- top.a
+top.by_gates
+  register always_ff @18:3 <- top.a
+top.by_nand
+  register always_ff @19:3 <- top.a
+top.one_hot
+  register always_ff @20:3 <- top.a
+top.enabled
+  register always_ff @21:3 <- top.a
+top.by_index
+  register always_ff @23:3 <- top.x
+top.ta
+  register always_ff @24:3 <- top.d
+  read by top.tb
+top.tb
+  register always_ff @25:3 <- top.ta
+top.a
+  register always_ff @15:3 <- top.d
+  read by top.by_mux, top.by_gates, top.by_nand, top.one_hot, top.enabled
+top.half
+  register always_ff @16:3 <- ~top.half
+  read by top.half, top.muxed
+top.x
+  register always_ff @22:3 <- top.d
+  read by top.by_index
+top.b_on
+  register always_ff @16:3 <- top.s1
+  read by top.with_enable
+top.muxed
+  comb assign @8:8 <- (top.sel ? top.ca : top.half)
+  read by event control
+top.gates
+  comb assign @9:8 <- ((top.sel & top.ca) | (~top.sel & top.cb))
+  read by event control
+top.nand_a
+  comb assign @10:8 <- ~(top.sel & top.ca)
+  read by top.nands
+top.nand_b
+  comb assign @10:30 <- ~(~top.sel & top.cb)
+  read by top.nands
+top.nands
+  comb assign @11:8 <- ~(top.nand_a & top.nand_b)
+  read by event control
+top.either
+  comb assign @12:8 <- ((top.ca & top.s1) | (top.cb & top.s2))
+  read by event control
+top.with_enable
+  comb assign @13:8 <- ((top.ca & top.b_on) | (top.cb & top.s2))
+  read by event control
+top.test_a
+  comb assign @14:8 <- (top.tm ? top.tck : top.cc)
+  read by event control
+top.test_b
+  comb assign @14:32 <- (top.tm ? top.tck : top.cb)
+  read by event control
+-- registers --
+top.a: clock posedge top.ca, next top.d
+top.half: clock posedge top.cb, next ~top.half
+top.b_on: clock posedge top.cb, next top.s1
+top.by_mux: clock posedge top.muxed, next top.a
+top.by_gates: clock posedge top.gates, next top.a
+top.by_nand: clock posedge top.nands, next top.a
+top.one_hot: clock posedge top.either, next top.a
+top.enabled: clock posedge top.with_enable, next top.a
+top.x: clock posedge top.c[0], next top.d
+top.by_index: clock posedge top.c[top.i], next top.x
+top.ta: clock posedge top.test_a, next top.d
+top.tb: clock posedge top.test_b, next top.ta
+-- cones --
+fan-out of top.ca: top.by_mux, top.by_gates, top.by_nand, top.one_hot, top.enabled, top.a
+fan-out of top.cb: top.by_gates, top.by_nand, top.one_hot, top.enabled, top.tb, top.half, top.b_on
+fan-out of top.cc: top.ta
+fan-out of top.tck: top.ta, top.tb
+fan-out of top.tm: top.ta, top.tb
+fan-out of top.sel: top.by_mux, top.by_gates, top.by_nand
+fan-out of top.s1: top.one_hot, top.b_on
+fan-out of top.s2: top.one_hot, top.enabled
+fan-out of top.d: top.ta, top.a, top.x
+fan-out of top.c: top.by_index, top.x
+fan-out of top.i: top.by_index
+fan-in of top.by_mux: top.a
+fan-in of top.by_gates: top.a
+fan-in of top.by_nand: top.a
+fan-in of top.one_hot: top.a
+fan-in of top.enabled: top.a
+fan-in of top.by_index: top.x
+fan-in of top.ta: top.d
+fan-in of top.tb: top.ta
+-- crossings --
+data (top.ca) -> (top.ca, top.cb), protection none
+  from top.a
+  to top.by_mux
+data (top.ca) -> (top.ca, top.cb), protection none
+  from top.a
+  to top.by_gates
+data (top.ca) -> (top.ca, top.cb), protection none
+  from top.a
+  to top.by_nand
+data (top.ca) -> (top.ca, top.cb), protection none
+  from top.a
+  to top.one_hot
+data (top.ca) -> (top.ca, top.cb), protection none
+  from top.a
+  to top.enabled
+data (top.cb) -> (top.ca, top.cb), protection none
+  from top.b_on
+  to top.enabled
+data (top.c[0]) -> (top.c[0], top.c[1]), protection none
+  from top.x
+  to top.by_index
+data (top.cc, top.tck) -> (top.cb, top.tck), protection none
+  from top.ta
+  to top.tb

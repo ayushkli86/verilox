@@ -1,0 +1,114 @@
+{
+  "fixture": "elab/given_parameters",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "L": "24",
+        "NAME": "32'd1717662580",
+        "W": "12"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [
+        "g[0]",
+        "g[1]"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[11:0]",
+          "width": 12
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "D": "1"
+      },
+      "path": "top.g[0].u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "D": "5"
+      },
+      "path": "top.g[1].u",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "D": "6"
+      },
+      "path": "top.v[0]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "D": "1"
+      },
+      "path": "top.v[1]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -5,13 +5,16 @@ use verilox::elab::{Base, Ty, Value};
 
 use crate::total_width;
 
-/// A data type with its dimensions as numbers.
+/// A data type with its dimensions as numbers. `packed` and `unpacked`
+/// are pairs of the left and right bound, the outermost dimension first.
+/// `width` counts the bits of all elements, and `str()` gives the text of
+/// `Signal.type`.
 #[pyclass(module = "verilox", frozen)]
 pub struct Type {
     ty: Ty,
 }
 
-/// A member of a structure or union.
+/// A member of a structure or union, whose lowest bit is `lsb`.
 #[pyclass(module = "verilox", frozen, get_all)]
 pub struct Member {
     name: String,

@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: next and prev of an enum take their step count as an unsigned int
+input_file: tests/fixtures/elab/enum_step_unsigned.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam V = 2'b1
+  localparam NEXT = 2'b10
+  localparam PREV = 2'b0
+  localparam WIDE = 2'b10
+-- specializations --
+top: 1

@@ -1,0 +1,30 @@
+{
+  "fixture": "elab/package_export",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "P": "7",
+        "Q": "9",
+        "R": "12"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "base::word_t",
+          "width": 4
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

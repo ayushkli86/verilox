@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the operand of $signed has all its bits, also when a constant condition leaves a shorter branch"
+input_file: tests/fixtures/dataflow/signed_operand_width.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.c
+  comb input
+  read by top.y
+top.y
+  comb assign @6:10 <- {{3{1'b0}}, {2'b0, top.c[0]}}
+-- cones --
+fan-out of top.c: top.y
+fan-in of top.y: top.c

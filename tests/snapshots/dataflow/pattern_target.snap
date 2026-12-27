@@ -1,0 +1,58 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an assignment pattern as a target gives each variable its element
+input_file: tests/fixtures/dataflow/pattern_target.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 18:10 assignment pattern with targets of other widths than the value is not followed, what they get is unknown
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.q1, top.s, top.p
+top.b
+  comb input
+  read by top.w, top.s, top.p
+top.y
+  comb assign @15:10 <- top.s.f
+top.z
+  comb assign @15:10 <- top.s.g
+top.w
+  comb always_comb @16:3 <- top.b
+top.x
+  comb always_comb @16:3 <- 4'b1
+top.q0
+  register always_ff @17:3 <- top.q1
+top.q1
+  register always_ff @17:3 <- top.a
+  read by top.q0
+top.u
+  comb assign @18:10 <- unknown(top.p)[15:8]
+top.v
+  comb assign @18:10 <- unknown(top.p)[7:0]
+top.s
+  comb assign @13:10 <- {top.b, top.a}
+  read by top.y, top.z
+top.p
+  comb assign @14:10 <- {top.a, top.b}
+  read by top.u, top.v
+-- registers --
+top.q0: clock posedge top.clk, next top.q1
+top.q1: clock posedge top.clk, next top.a
+-- constants --
+top.x = 4'b1
+-- cones --
+fan-out of top.clk: top.q0, top.q1
+fan-out of top.a: top.z, top.q1, top.u, top.v
+fan-out of top.b: top.y, top.w, top.u, top.v
+fan-in of top.y: top.b
+fan-in of top.z: top.a
+fan-in of top.w: top.b
+fan-in of top.x: (none)
+fan-in of top.q0: top.q1
+fan-in of top.q1: top.a
+fan-in of top.u: top.a, top.b
+fan-in of top.v: top.a, top.b

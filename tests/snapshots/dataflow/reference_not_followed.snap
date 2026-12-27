@@ -1,0 +1,35 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elements of an array are exchanged by reference; a call that may reach an element in a second way is reported
+input_file: tests/fixtures/dataflow/reference_not_followed.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 22:5 reference 'p' to 'n' is not followed, the call uses 'n' in another way too
+W-UNFOLLOWED 22:5 reference 'q' to 'n' is not followed, the call uses 'n' in another way too
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.z, top.m, top.n
+top.b
+  comb input
+  read by top.y, top.z, top.m, top.n
+top.s
+  comb input
+  read by top.z, top.n
+top.y
+  comb always_comb @15:3 <- top.b
+top.z
+  comb always_comb @15:3 <- {top.a, top.b}[top.s * -4 + 4 +: 4]
+top.m
+  [1] comb always_comb @15:3 <- top.a
+  [0] comb always_comb @15:3 <- top.b
+top.n
+  [1] comb always_comb @15:3 <- {top.a, top.b}[top.s * -4 + 4 +: 4]
+  [0] comb always_comb @15:3 <- ((top.s == 1'b0) ? top.b : top.a)
+-- cones --
+fan-out of top.a: top.z
+fan-out of top.b: top.y, top.z
+fan-out of top.s: top.z
+fan-in of top.y: top.b
+fan-in of top.z: top.a, top.b, top.s

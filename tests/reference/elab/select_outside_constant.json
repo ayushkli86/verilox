@@ -1,0 +1,30 @@
+{
+  "fixture": "elab/select_outside_constant",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "B": "8'd255",
+        "B_BIT": "1'b0",
+        "B_PART": "4'b11",
+        "DEAD": "4'b101",
+        "ELEMENT": "4'b0",
+        "INSIDE": "4'b1000",
+        "L": "8'd255",
+        "L_BIT": "1'bx",
+        "L_PART": "4'bxx11",
+        "N": "2",
+        "T": "[4'b1001,4'b1000]"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

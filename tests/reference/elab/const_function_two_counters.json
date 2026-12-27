@@ -1,0 +1,29 @@
+{
+  "fixture": "elab/const_function_two_counters",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "S": "25",
+        "W": "6"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "d",
+          "signed": false,
+          "type": "logic[24:0]",
+          "width": 25
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

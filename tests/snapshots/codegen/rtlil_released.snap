@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an assignment of z alone writes nothing where a net has another driver or is an inout port
+input_file: tests/fixtures/codegen/rtlil_released.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 2 input 2 \b
+  wire width 4 output 3 \y
+  wire width 2 output 4 \z
+  wire inout 5 \io
+  cell $tribuf $tribuf$1
+    parameter \WIDTH 1
+    connect \A 1'x
+    connect \EN 1'0
+    connect \Y \z [1]
+  end
+  connect \y [3:2] \a
+  connect \y [1:0] \b
+  connect \z [0] \a [0]
+end

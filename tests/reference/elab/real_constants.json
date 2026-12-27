@@ -1,0 +1,54 @@
+{
+  "fixture": "elab/real_constants",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "AND": "1'b1",
+        "BACK": "1.5",
+        "BAUD": "115200",
+        "BITS": "64'h3ff8000000000000",
+        "CLK": "50000000",
+        "CUT": "-2",
+        "DIV": "435",
+        "DIV2": "434",
+        "DOWN": "-3",
+        "EQ": "1'b1",
+        "FROM_X": "8",
+        "GT": "1'b1",
+        "HALF": "2.5",
+        "IN": "1'b1",
+        "LARGE": "64'sd1000000000000000000",
+        "LARGER": "100'h845951614014880000000",
+        "LOG": "6",
+        "LOG10": "3",
+        "MHZ": "100",
+        "MIXED": "0.5",
+        "PICK": "3",
+        "POW": "1024",
+        "ROOT": "12",
+        "SUM": "3",
+        "UP": "3"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [
+        "fast"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "fast.q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

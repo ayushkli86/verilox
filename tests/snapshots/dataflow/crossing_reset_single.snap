@@ -1,0 +1,61 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a reset does not end synchronously in a register that loads a constant when nothing follows it or other logic reads it
+input_file: tests/fixtures/dataflow/crossing_reset_single.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by event control
+top.cb
+  comb input
+  read by event control
+top.d
+  comb input
+  read by top.ra_n
+top.x
+  comb input
+  read by top.p
+top.single
+  register always_ff @9:3 <- (!top.ra_n ? 1'b0 : 1'b1)
+top.p
+  register always_ff @13:3 <- (top.read[0] & top.x)
+top.good
+  comb assign @14:10 <- (top.sync[1] & top.read[1])
+top.cfg
+  register always_ff @10:3 <- (!top.ra_n ? 8'd0 : 8'd90)
+top.ra_n
+  register always_ff @8:3 <- top.d
+  read by top.single, top.cfg, top.read, top.sync, event control
+top.read
+  register always_ff @11:3 <- (!top.ra_n ? 2'b0 : {top.read[0], 1'b1})
+  read by top.p, top.good, top.read
+top.sync
+  register always_ff @12:3 <- (!top.ra_n ? 2'b0 : {top.sync[0], 1'b1})
+  read by top.good, top.sync
+-- registers --
+top.ra_n: clock posedge top.ca, next top.d
+top.single: clock posedge top.cb, async reset when !top.ra_n to 1'b0, next 1'b1
+top.cfg: clock posedge top.cb, async reset when !top.ra_n to 8'd0, next 8'd90
+top.read: clock posedge top.cb, async reset when !top.ra_n to 2'b0, next {top.read[0], 1'b1}
+top.sync: clock posedge top.cb, async reset when !top.ra_n to 2'b0, next {top.sync[0], 1'b1}
+top.p: clock posedge top.cb, next (top.read[0] & top.x)
+-- cones --
+fan-out of top.ca: top.ra_n
+fan-out of top.cb: top.single, top.p, top.cfg, top.read, top.sync
+fan-out of top.d: top.ra_n
+fan-out of top.x: top.p
+fan-in of top.single: top.ra_n
+fan-in of top.p: top.x, top.read
+fan-in of top.good: top.read, top.sync
+fan-in of top.cfg: top.ra_n
+-- crossings --
+reset (top.ca) -> (top.cb), protection none
+  from top.ra_n
+  to top.single, top.cfg, top.read
+reset (top.ca) -> (top.cb), protection synchronizer
+  from top.ra_n
+  to top.sync

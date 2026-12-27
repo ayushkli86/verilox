@@ -1,0 +1,183 @@
+{
+  "fixture": "elab/interface_recursion",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        },
+        {
+          "direction": "input",
+          "name": "x"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "net",
+          "name": "x",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "W": "4"
+      },
+      "path": "top.i",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "d",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "parity",
+      "kind": "module",
+      "params": {},
+      "path": "top.p",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [
+        "split"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "W": "2"
+      },
+      "path": "top.p.split.half",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "d",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "parity",
+      "kind": "module",
+      "params": {},
+      "path": "top.p.split.p",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [
+        "split"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "W": "1"
+      },
+      "path": "top.p.split.p.split.half",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "d",
+          "signed": false,
+          "type": "logic[0:0]",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "parity",
+      "kind": "module",
+      "params": {},
+      "path": "top.p.split.p.split.p",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [
+        "last"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

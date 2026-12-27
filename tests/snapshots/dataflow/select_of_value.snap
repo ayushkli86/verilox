@@ -19,7 +19,7 @@ top.i
 top.y
   comb assign @10:10 <- top.a[1:0]
 top.z
-  comb assign @11:10 <- {top.a, top.b}[top.i]
+  comb assign @11:10 <- {top.a, top.b}[top.i +: 2]
 -- cones --
 fan-out of top.a: top.y, top.z
 fan-out of top.b: top.z

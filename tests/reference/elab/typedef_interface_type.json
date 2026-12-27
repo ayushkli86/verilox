@@ -1,0 +1,225 @@
+{
+  "fixture": "elab/typedef_interface_type",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "busy"
+        },
+        {
+          "direction": "output",
+          "name": "data"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "busy",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "data",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[17:0]",
+          "width": 18
+        }
+      ]
+    },
+    {
+      "definition": "chan",
+      "kind": "interface",
+      "params": {
+        "W": "4"
+      },
+      "path": "top.c",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "req",
+          "signed": false,
+          "type": "chan.req_t",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "state",
+          "signed": false,
+          "type": "chan.state_t",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "user",
+      "kind": "module",
+      "params": {},
+      "path": "top.u",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "busy"
+        },
+        {
+          "direction": "interface",
+          "name": "c"
+        },
+        {
+          "direction": "output",
+          "name": "data"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "busy",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "data",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "req",
+          "signed": false,
+          "type": "user.req_t",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "state",
+          "signed": false,
+          "type": "user.state_t",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "pair",
+      "kind": "module",
+      "params": {},
+      "path": "top.v",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "p"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [
+        "g[0]",
+        "g[1]"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "g[0].req",
+          "signed": false,
+          "type": "pair.g.req_t",
+          "width": 10
+        },
+        {
+          "kind": "var",
+          "name": "g[1].req",
+          "signed": false,
+          "type": "pair.g.req_t",
+          "width": 10
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[17:0]",
+          "width": 18
+        }
+      ]
+    },
+    {
+      "definition": "chan",
+      "kind": "interface",
+      "params": {
+        "W": "9"
+      },
+      "path": "top.w[0]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "req",
+          "signed": false,
+          "type": "chan.req_t",
+          "width": 10
+        },
+        {
+          "kind": "var",
+          "name": "state",
+          "signed": false,
+          "type": "chan.state_t",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "chan",
+      "kind": "interface",
+      "params": {
+        "W": "9"
+      },
+      "path": "top.w[1]",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "req",
+          "signed": false,
+          "type": "chan.req_t",
+          "width": 10
+        },
+        {
+          "kind": "var",
+          "name": "state",
+          "signed": false,
+          "type": "chan.state_t",
+          "width": 2
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

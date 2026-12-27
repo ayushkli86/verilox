@@ -1,0 +1,57 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: each element of a packed array of states is a state machine when the whole array is loaded at once
+input_file: tests/fixtures/dataflow/fsm_packed_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst_n
+  comb input
+  read by top.q, top.n, event control
+top.go
+  comb input
+  read by top.d
+top.stop
+  comb input
+  read by top.d
+top.busy
+  comb assign @26:10 <- {(top.q[1] != 2'b0), (top.q[0] != 2'b0)}
+top.on
+  comb assign @27:10 <- {(top.n[1] == 2), (top.n[0] == 2)}
+top.q
+  register always_ff @18:3 <- (!top.rst_n ? 4'b0 : top.d)
+  read by top.busy, top.d
+top.d
+  [0] comb always_comb @9:3 <- ((top.q[0] == 2'b0) ? (top.go[0] ? 2'b1 : top.q[0]) : ((top.q[0] == 2'b1) ? (top.stop[0] ? 2'b10 : top.q[0]) : 2'b0))
+  [1] comb always_comb @9:3 <- ((top.q[1] == 2'b0) ? (top.go[1] ? 2'b1 : top.q[1]) : ((top.q[1] == 2'b1) ? (top.stop[1] ? 2'b10 : top.q[1]) : 2'b0))
+  read by top.q
+top.n
+  register always_ff @18:3 <- (!top.rst_n ? 4'b0 : {((top.n[1] == 0) ? 2'b10 : 2'b0), top.n[0]})
+  read by top.on, top.n
+-- registers --
+top.q: clock posedge top.clk, async reset when !top.rst_n to 4'b0, next top.d
+top.n: clock posedge top.clk, async reset when !top.rst_n to 4'b0, next {((top.n[1] == 0) ? 2'b10 : 2'b0), top.n[0]}
+-- state machines --
+top.q[0]: states IDLE, RUN, DONE, reset IDLE
+  IDLE -> RUN when top.go[0]
+  RUN -> DONE when top.stop[0]
+  DONE -> IDLE
+top.q[1]: states IDLE, RUN, DONE, reset IDLE
+  IDLE -> RUN when top.go[1]
+  RUN -> DONE when top.stop[1]
+  DONE -> IDLE
+top.n[1]: states 2'b0, 2'b10, reset 2'b0
+  2'b0 -> 2'b10
+  2'b10 -> 2'b0
+-- cones --
+fan-out of top.clk: top.q, top.n
+fan-out of top.rst_n: top.q, top.n
+fan-out of top.go: top.q
+fan-out of top.stop: top.q
+fan-in of top.busy: top.q
+fan-in of top.on: top.n

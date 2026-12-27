@@ -1,0 +1,59 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a write through two run-time indexes changes each element where both have its values; for a memory the inner one selects the bits
+input_file: tests/fixtures/dataflow/write_two_indexes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.we
+  comb input
+  read by top.mem
+top.addr
+  comb input
+  read by top.q, top.mem
+top.lane
+  comb input
+  read by top.mem
+top.row
+  comb input
+  read by top.grid
+top.col
+  comb input
+  read by top.grid
+top.d
+  comb input
+  read by top.grid, top.mem
+top.grid
+  [0][0] comb always_comb @8:3 <- (((top.row == 1'b0) && (top.col == 2'b0)) ? top.d : 4'b1111)
+  [0][1] comb always_comb @8:3 <- (((top.row == 1'b0) && (top.col == 2'b1)) ? top.d : 4'b1111)
+  [0][2] comb always_comb @8:3 <- (((top.row == 1'b0) && (top.col == 2'b10)) ? top.d : 4'b1111)
+  [1][0] comb always_comb @8:3 <- (((top.row == 1'b1) && (top.col == 2'b0)) ? top.d : 4'b1111)
+  [1][1] comb always_comb @8:3 <- (((top.row == 1'b1) && (top.col == 2'b1)) ? top.d : 4'b1111)
+  [1][2] comb always_comb @8:3 <- (((top.row == 1'b1) && (top.col == 2'b10)) ? top.d : 4'b1111)
+top.q
+  register always_ff @12:3 <- top.mem[top.addr]
+top.mem
+  memory <- write(top.addr, top.d, top.we, ((top.lane[0] * 4) == 32'd0), top.addr, top.d, top.we, ((top.lane[0] * 4) == 32'd4))
+  read by top.q
+-- registers --
+top.q: clock posedge top.clk, next top.mem[top.addr]
+-- memories --
+top.mem: 4 x 8
+  write: clock posedge top.clk, enable top.we && ((top.lane[0] * 4) == 32'd0), address top.addr, element top.mem[top.addr][3:0], data top.d
+  write: clock posedge top.clk, enable top.we && ((top.lane[0] * 4) == 32'd4), address top.addr, element top.mem[top.addr][7:4], data top.d
+  read: address top.addr to top.q, synchronous
+-- cones --
+fan-out of top.clk: top.q, top.mem
+fan-out of top.we: top.mem
+fan-out of top.addr: top.q, top.mem
+fan-out of top.lane: top.mem
+fan-out of top.row: top.grid
+fan-out of top.col: top.grid
+fan-out of top.d: top.grid, top.mem
+fan-in of top.grid: top.row, top.col, top.d
+fan-in of top.q: top.addr, top.mem

@@ -1,0 +1,160 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil of modport ports with an expression has a port for the bits of each signal behind them
+input_file: tests/fixtures/codegen/rtlil_modport_expressions.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \x
+  wire width 4 input 2 \y
+  wire width 16 input 3 \z
+  wire width 16 output 4 \q
+  wire width 4 output 5 \w
+  wire width 9 output 6 \s
+  wire output 7 \top_bit
+  wire width 8 \i.r
+  wire \i.a
+  wire \i.b
+  wire width 8 \i.tag
+  wire width 16 \i.m
+  wire width 2 \i.at
+  wire width 8 $unconnected$1
+  wire width 8 $unconnected$2
+  wire width 8 $unconnected$3
+  wire width 8 $unconnected$4
+  cell \put__p_regs_low_W_8 \u
+    connect \x \x
+    connect \p.r { $unconnected$1 [7:4] \i.r [3:0] }
+    connect \p.r.in { \i.r [7:4] 4'xxxx }
+    connect \p.a \i.a
+    connect \p.b \i.b
+    connect \p.tag { \i.tag [7:4] $unconnected$2 [3:0] }
+    connect \p.tag.in { 4'xxxx \i.tag [3:0] }
+  end
+  cell \put__p_regs_high_W_8 \v
+    connect \x \y
+    connect \p.r { \i.r [7:4] $unconnected$3 [3:0] }
+    connect \p.r.in { 4'xxxx \i.r [3:0] }
+    connect \p.tag { $unconnected$4 [7:4] \i.tag [3:0] }
+    connect \p.tag.in { \i.tag [7:4] 4'xxxx }
+    connect \p.at \i.at
+  end
+  cell \get \g
+    connect \q \q
+    connect \w \w
+    connect \s \s
+    connect \top_bit \top_bit
+    connect \p.r \i.r
+    connect \p.tag \i.tag
+    connect \p.m \i.m
+    connect \p.at \i.at
+  end
+  connect \i.m \z
+end
+module \get
+  wire width 16 output 2 \q
+  wire width 4 output 3 \w
+  wire width 9 output 4 \s
+  wire output 5 \top_bit
+  wire width 8 input 6 \p.r
+  wire width 8 input 7 \p.tag
+  wire width 16 input 8 \p.m
+  wire width 2 input 9 \p.at
+  wire width 64 $mul$1_Y
+  wire width 64 $add$2_Y
+  wire width 4 $shiftx$3_Y
+  wire width 8 $add$4_Y
+  cell $mul $mul$1
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 62'00000000000000000000000000000000000000000000000000000000000000 \p.at }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111100
+    connect \Y $mul$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$1_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000001100
+    connect \Y $add$2_Y
+  end
+  cell $shiftx $shiftx$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 4
+    connect \A \p.m
+    connect \B $add$2_Y
+    connect \Y $shiftx$3_Y
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 8
+    connect \A \p.r
+    connect \B 8'00000001
+    connect \Y $add$4_Y
+  end
+  connect \q { \p.r \p.tag }
+  connect \w $shiftx$3_Y
+  connect \s { 1'0 $add$4_Y }
+  connect \top_bit \p.r [7]
+end
+module \put__p_regs_low_W_8
+  wire width 4 input 2 \x
+  wire width 8 output 3 \p.r
+  wire width 8 input 4 \p.r.in
+  wire output 5 \p.a
+  wire output 6 \p.b
+  wire width 8 output 7 \p.tag
+  wire width 8 input 8 \p.tag.in
+  wire width 4 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \x
+    connect \Y $not$1_Y
+  end
+  connect \p.r [7:4] \p.r.in [7:4]
+  connect \p.tag [3:0] \p.tag.in [3:0]
+  connect \p.r [3:0] \x
+  connect \p.a \x [0]
+  connect \p.b \x [1]
+  connect \p.tag [7:4] $not$1_Y
+end
+module \put__p_regs_high_W_8
+  wire width 4 input 2 \x
+  wire width 8 output 3 \p.r
+  wire width 8 input 4 \p.r.in
+  wire width 8 output 5 \p.tag
+  wire width 8 input 6 \p.tag.in
+  wire width 2 output 7 \p.at
+  wire width 4 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \x
+    connect \Y $not$1_Y
+  end
+  connect \p.r [3:0] \p.r.in [3:0]
+  connect \p.tag [7:4] \p.tag.in [7:4]
+  connect \p.r [7:4] \x
+  connect \p.at [1] \x [0]
+  connect \p.at [0] \x [1]
+  connect \p.tag [3:0] $not$1_Y
+end

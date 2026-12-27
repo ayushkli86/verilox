@@ -1,68 +1,70 @@
 # Coming from Pyverilog
 
-verilox covers what Pyverilog's parser, dataflow analyzer, control-flow
-analyzer and code generator do, from Python or Rust, and reads
-SystemVerilog as well. In Rust:
+verilox does what Pyverilog's parser, dataflow analyzer, control-flow analyzer
+and code generator do, and reads SystemVerilog as well. This page first says
+what works in another way, then which call replaces which.
+
+## What is different
+
+- **Instances instead of syntax nodes.** Pyverilog gives you the tree of the
+  source, and a script walks `ModuleDef`, `InstanceList` and `Assign` nodes.
+  verilox gives you the elaborated design: instances with their parameters
+  worked out, signals with their widths, and what drives them. Generate loops
+  are already unrolled.
+- **A list instead of `ParseError`.** `compile` raises `OSError` when a file
+  cannot be read. Everything that is wrong with the design is in
+  `design.diagnostics`, and the rest of the design is still there.
+- **Paths as text instead of scope chains.** A signal is `"top.u_fifo.count"`,
+  and bits of it are `"top.u_fifo.count[1:0]"`. [Names, paths and
+  results](names.md) has all forms.
+- **Values without temporaries.** Pyverilog names a temporary that was
+  assigned earlier in the same block as a source. verilox puts its value in.
+- **Constants applied.** Parameters are replaced by their values, and branches
+  that a parameter turns off are gone. Pyverilog keeps them as dependencies.
+- **Edits instead of new code.** Pyverilog changes the tree and writes the
+  source again, without comments and layout. verilox changes the text of the
+  source.
+- **Language and speed.** Pyverilog cannot read the released PicoRV32: spaces
+  between the base and the digits of a number, attributes and an `assert`
+  macro stop it. On an adapted copy, its dataflow takes tens of seconds to
+  minutes, and verilox takes well under a second.
+
+## Which call replaces which
 
 | Pyverilog | verilox |
 |---|---|
-| `pyverilog.vparser.parser.parse(files)` | `verilox::compile`, or `verilox::syntax::parse` for the tree |
-| `VerilogDataflowAnalyzer(files, top).generate()` | `verilox::compile`, then `.dataflow()` |
-| `getBinddict()`: binds per destination | `Dataflow::drivers_of`: per bit range, with value and reads |
-| `getTerms()`: signals and their widths | `signals` of each instance in the `Design` |
-| `VerilogDataflowOptimizer.resolveConstant()` | constants are folded during elaboration |
-| `ASTCodeGenerator().visit(ast)` | `codegen::emit`, normalized; `codegen::emit_elaborated` |
-| Edit the AST, then regenerate | `rewrite::Rewriter`: edits the source text, formatting kept |
-| `VerilogControlflowAnalyzer` (FSMs) | `analysis::state_machines` |
-
-Differences to expect:
-
-- **Language.** verilox reads SystemVerilog (packages, interfaces,
-  structs, enums, `always_ff`, assignment patterns) as well as Verilog-2005.
-  Pyverilog cannot parse upstream PicoRV32 at all: spaces between a
-  literal's base and digits, attributes and an `assert` macro stop it; the
-  benchmark uses a normalized copy.
-- **Speed.** On PicoRV32, dataflow takes well under a second in verilox
-  and tens of seconds to minutes in Pyverilog.
-- **Blocking temporaries.** Pyverilog names a temporary assigned earlier in
-  the same block as a source; verilox substitutes its value.
-- **Configurations.** verilox drops branches whose conditions are constant
-  for the given parameters; Pyverilog keeps them as dependencies.
-
-`scripts/compare_pyverilog_dataflow.py` runs both tools on the same file
-and reports, per destination signal, where their source sets differ.
-
-## From Python
-
-| Pyverilog | verilox |
-|---|---|
-| `parse(files)` | `verilox.compile(files)`; syntax errors are in `design.diagnostics` |
+| `parse(files)` | `verilox.compile(files)` |
 | `VerilogDataflowAnalyzer(files, top).generate()` | `verilox.compile(files, top=[top]).dataflow()` |
-| `getTerms()` | `design.instances()`, then each instance's `signals` |
-| Walking `ModuleDef` and `InstanceList` nodes | `verilox.compile(files, expand=False)`, then `instances()` and `connections` |
-| Walking `Assign` and `Always` nodes | each instance's `drivers` |
+| `getTerms()` | `design.instances()`, then the `signals` of each |
 | `getBinddict()` | `dataflow.drivers(path)` for each signal; `reads` has the signals in the value |
+| The `tree` of a bind | `driver.expr` |
+| Walking `ModuleDef` and `InstanceList` nodes | `verilox.compile(files, expand=False)`, then `instances()` and `connections` |
+| Walking `Assign` and `Always` nodes | the `drivers` of each instance |
+| `VerilogDataflowOptimizer`, or a parameter replaced by its value | nothing to do: values are folded, and `emit_elaborated()` writes parameters as constants |
 | `VerilogControlflowAnalyzer` | `dataflow.state_machines()` |
+| The conditions under which a signal changes | `Register.enables` and `Transition.when` |
+| `VerilogGraphGenerator`, the graph of one signal | the script [cone_dot.py](https://github.com/ranaumarnadeem/verilox/blob/main/bindings/python/examples/cone_dot.py), see [Find out where a bit gets its value](recipes/trace.md) |
+| Renaming identifiers in the tree | `verilox.Rewriter(design).rename(module, old, new)` |
+| Other changes to the tree | `add_port`, `remove_port` and `insert` of the same `Rewriter` |
 | `ASTCodeGenerator().visit(ast)` | `design.emit()`, or `design.emit_elaborated().text` |
-| Edit the AST, then regenerate | `verilox.Rewriter(design)` |
+| Building a module from tree nodes | no counterpart: write its text, and compile it with `texts` or add it with `insert` |
+| `VerilogLexer`, or a visitor for every node | only in the [Rust library](library.md) |
 
-The Python package has no syntax-tree API. `compile` raises `OSError` only
-when a file cannot be read; everything wrong with the design is a
-diagnostic:
+## In code
+
+The examples use `blinker.sv` from the [tutorial](tutorial.md).
 
 ```python
 import verilox
 
-design = verilox.compile(["top.sv"], top=["top"])
+design = verilox.compile(["blinker.sv"], top=["blinker"])
 for d in design.diagnostics:
-    print(f"{d.file}:{d.line}:{d.column}: {d.code} {d.message}")
+    print(d)
 ```
 
-The usual Pyverilog loop over terms and binds becomes a loop over signals
-and their drivers. A driver's value is the expression it assigns, with
-blocking temporaries substituted, and `drv.expr` is the same as a tree with
-operators, operands and widths, like the `tree` of a bind. Input ports have a
-driver of origin `input`, which Pyverilog's bind dictionary leaves out:
+The usual loop over terms and binds becomes a loop over signals and their
+drivers. Input ports have a driver of origin `input`, which the bind
+dictionary leaves out:
 
 ```python
 dataflow = design.dataflow()
@@ -70,60 +72,105 @@ for inst in design.instances():
     for sig in inst.signals:
         for drv in dataflow.drivers(sig.path):
             if drv.origin != "input":
-                print(f"{sig.path} [{sig.width}] {drv.kind}: {drv.value}")
+                print(sig.path, [sig.width], drv.kind, drv.value[:60])
 ```
 
-Cones, registers and state machines:
+```text
+blinker.led [1] comb (blinker.state == 2'b10)
+blinker.error [1] latch (((blinker.state == 2'b1) && !blinker.pressed) ? 1'b1 : hold
+blinker.state [2] register (!blinker.rst_n ? 2'b0 : blinker.next)
+blinker.next [2] comb ((blinker.state == 2'b0) ? (blinker.pressed ? 2'b1 : 2'b0) :
+blinker.count [4] register (!blinker.rst_n ? 4'b0 : ((blinker.state == 2'b1) ? (blinker
+blinker.pressed [1] comb blinker.u_sync.q
+blinker.u_sync.clk [1] comb blinker.clk
+blinker.u_sync.d [1] comb blinker.button
+blinker.u_sync.q [1] register blinker.u_sync.meta
+blinker.u_sync.meta [1] register blinker.u_sync.d
+```
+
+Registers and state machines:
 
 ```python
-print(dataflow.fan_in("top.state"))
 for reg in dataflow.registers():
-    print(reg.signal, reg.clock, reg.edge, reg.async_reset, reg.next)
+    print(reg.signal, reg.clock, reg.edge, reg.async_reset)
 for fsm in dataflow.state_machines():
     for t in fsm.transitions:
-        when = " && ".join(t.when) or "always"
-        print(f"{fsm.signal}: {t.source} -> {t.target} when {when}")
+        print(fsm.signal, t.source, "->", t.target, t.when)
 ```
 
-Pyverilog scripts often walk the modules of a netlist rather than its
-instances. `expand=False` gives that view: each module once for each set of
-parameter values, with the instances inside it, what their pins connect to
-and what its assignments and `always` blocks drive. It stays small however
-large the netlist is, and parameters and widths are exact:
+```text
+blinker.state blinker.clk posedge ('!blinker.rst_n', "2'b0")
+blinker.count blinker.clk posedge ('!blinker.rst_n', "4'b0")
+blinker.u_sync.q blinker.u_sync.clk posedge None
+blinker.u_sync.meta blinker.u_sync.clk posedge None
+blinker.state OFF -> WAIT ['blinker.pressed']
+blinker.state WAIT -> ON ['(blinker.count == 9)']
+blinker.state ON -> OFF ['!blinker.pressed']
+```
+
+Scripts for netlists often walk modules rather than instances. `expand=False`
+gives that view: each module once for each set of parameter values, with the
+instances in it, what their pins connect to and what its assignments and
+`always` blocks drive:
 
 ```python
-netlist = verilox.compile(["top.sv"], top=["top"], expand=False)
+netlist = verilox.compile(["blinker.sv"], top=["blinker"], expand=False)
 for inst in netlist.instances():
     if inst.parent is None:
-        print(f"module {inst.path}: {len(inst.ports)} ports")
-        for drv in inst.drivers:
-            print(f"  {drv.signal} = {drv.value}")
-        continue
-    pins = ", ".join(f"{c.port}={c.value}" for c in inst.connections)
-    print(f"  {inst.name}: {inst.module or inst.definition} ({pins})")
+        print(f"module {inst.path}: {len(inst.ports)} ports, {len(inst.drivers)} drivers")
+    else:
+        pins = ", ".join(f"{c.port}={c.value}" for c in inst.connections)
+        print(f"  {inst.name}: {inst.module or inst.definition} ({pins})")
 ```
 
-`inst.module` is the path of the module an instance refers to; it is `None`
-for black boxes, which are in no source file. A module whose names reach an
-instance above it appears once more for each different meaning they have.
-There is no dataflow in this view, which follows signals through ports.
-`connections` and `drivers` are also there in the expanded design.
-
-Code generation, as written or with parameters applied:
-
-```python
-print(design.emit_elaborated().text)
+```text
+module blinker: 5 ports, 5 drivers
+  u_sync: sync2 (clk=blinker.clk, d=blinker.button, q=blinker.pressed)
+module sync2: 3 ports, 2 drivers
 ```
 
-Pyverilog edits a design by changing its tree and generating the code
-again, which loses comments and layout. `Rewriter` edits the source text
-instead and returns each changed file:
+`inst.module` is the path of the module that an instance refers to. It is
+`None` for black boxes, which are in no source file. A module whose names
+reach an instance above it appears once more for each different meaning they
+have. This view has no dataflow, which follows signals through ports.
+The value of an interface port is the path of the interface instance, with the
+modport when one is named: `top.bus.slave`.
+
+An edit gives back the changed files, and new code is text:
 
 ```python
 rewriter = verilox.Rewriter(design)
-rewriter.rename("top", "next", "state_next")
-rewriter.add_port("top", "output", "logic", "idle")
-rewriter.insert("top", "assign idle = state == IDLE;")
+rewriter.rename("blinker", "count", "ticks")
+rewriter.add_port("blinker", "output", "logic", "idle")
+rewriter.insert("blinker", "assign idle = state == OFF;")
 for path, text in rewriter.finish():
     print(text)
 ```
+
+```text
+...
+  output logic error,
+  output logic idle
+);
+...
+      ticks <= (state == WAIT) ? ticks + 1'b1 : '0;
+...
+  assign idle = state == OFF;
+endmodule
+...
+```
+
+## In Rust
+
+| Pyverilog | verilox |
+|---|---|
+| `parse(files)` | `verilox::compile`, and `Compiled::library` for the tree |
+| `VerilogDataflowAnalyzer(files, top).generate()` | `verilox::compile`, then `Compiled::dataflow` |
+| `getBinddict()` | `Dataflow::drivers_of` |
+| `getTerms()` | `signals` of each instance in the `Design` |
+| `VerilogControlflowAnalyzer` | `analysis::state_machines` |
+| `ASTCodeGenerator().visit(ast)` | `codegen::emit` or `codegen::emit_elaborated` |
+| Editing the tree | `rewrite::Rewriter` |
+
+`scripts/compare_pyverilog_dataflow.py` in the repository runs both tools on
+the same file and lists the signals whose sources differ.

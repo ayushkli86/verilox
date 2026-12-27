@@ -1,0 +1,42 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a write at a run-time index is off when a later assignment sets the same bits, and wins over an earlier one"
+input_file: tests/fixtures/dataflow/memory_write_order.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.set
+  comb input
+  read by top.v, top.w
+top.clr
+  comb input
+  read by top.v, top.w
+top.i
+  comb input
+  read by top.v, top.w
+top.v
+  register always_ff @6:3 <- (top.clr ? 4'b0 : hold)
+  memory <- write(top.i, 1'b1, top.set, !top.clr)
+top.w
+  register always_ff @10:3 <- (top.clr ? 4'b0 : hold)
+  memory <- write(top.i, 1'b1, top.set)
+-- registers --
+top.v: clock posedge top.clk, enable top.clr, next 4'b0
+top.w: clock posedge top.clk, enable top.clr, next 4'b0
+-- memories --
+top.v: 1 x 4
+  write: clock posedge top.clk, enable top.set && !top.clr, address top.i, data 1'b1
+top.w: 1 x 4
+  write: clock posedge top.clk, enable top.set, address top.i, data 1'b1
+-- cones --
+fan-out of top.clk: top.v, top.w
+fan-out of top.set: top.v, top.w
+fan-out of top.clr: top.v, top.w
+fan-out of top.i: top.v, top.w
+fan-in of top.v: top.set, top.clr, top.i
+fan-in of top.w: top.set, top.clr, top.i

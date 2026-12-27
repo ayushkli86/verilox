@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an error in a guarded header is reported for the include that compiles it only
+input_file: tests/fixtures/preprocess/error_include_guard_twice.sv
+---
+== diagnostics ==
+E-BAD-DIRECTIVE preprocess/inc/guard_bad_directive.svh:3:1 malformed `timescale, expected a unit and a precision such as 1ns / 1ps
+== output ==
+module m;
+ / 1ps
+endmodule
+-- directives --
+8:1 include preprocess/inc/guard_bad_directive.svh; applies from '/' at preprocess/inc/guard_bad_directive.svh:3:16
+9:1 include preprocess/inc/guard_bad_directive.svh; applies from 'endmodule' at 11:1
+10:1 include preprocess/inc/guard_bad_directive.svh; applies from 'endmodule' at 11:1

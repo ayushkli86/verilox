@@ -1,0 +1,72 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "modport ports with an expression are the bits of the interface they stand for: a part-select keeps its indices, a concatenation, a structure member, an element at a run-time index and a sum"
+input_file: tests/fixtures/dataflow/modport_expressions.sv
+---
+== diagnostics ==
+N-UNUSED 8:9 'top.i.a' is driven but never read
+N-UNUSED 8:12 'top.i.b' is driven but never read
+== output ==
+-- signals --
+top.x
+  comb input
+  read by top.u.x
+top.y
+  comb input
+  read by top.v.x
+top.z
+  comb input
+  read by top.i.m
+top.q
+  comb connection @35:7 <- top.g.q
+top.w
+  comb connection @35:7 <- top.g.w
+top.s
+  comb connection @35:7 <- top.g.s
+top.top_bit
+  comb connection @35:7 <- top.g.top_bit
+top.g.q
+  comb assign @25:10 <- {top.i.r, top.i.tag}
+  read by top.q
+top.g.w
+  comb assign @25:21 <- top.i.m[top.i.at]
+  read by top.w
+top.g.s
+  comb assign @25:33 <- $unsigned((top.i.r + 8'd1))
+  read by top.s
+top.g.top_bit
+  comb assign @26:10 <- top.i.r[7]
+  read by top.top_bit
+top.i.r
+  [3:0] comb assign @18:10 <- top.u.x
+  [7:4] comb assign @18:10 <- top.v.x
+  read by top.g.q, top.g.s, top.g.top_bit
+top.i.a
+  comb assign @19:10 <- top.u.x[0]
+top.i.b
+  comb assign @19:25 <- top.u.x[1]
+top.i.tag
+  .id comb assign @20:10 <- ~top.u.x
+  .len comb assign @20:10 <- ~top.v.x
+  read by top.g.q
+top.i.m
+  comb assign @32:10 <- top.z
+  read by top.g.w
+top.i.at
+  [1] comb assign @19:10 <- top.v.x[0]
+  [0] comb assign @19:25 <- top.v.x[1]
+  read by top.g.w
+top.u.x
+  comb connection @33:21 <- top.x
+  read by top.i.r, top.i.a, top.i.b, top.i.tag
+top.v.x
+  comb connection @34:22 <- top.y
+  read by top.i.r, top.i.tag, top.i.at
+-- cones --
+fan-out of top.x: top.q, top.s
+fan-out of top.y: top.q, top.w, top.s, top.top_bit
+fan-out of top.z: top.w
+fan-in of top.q: top.x, top.y
+fan-in of top.w: top.y, top.z
+fan-in of top.s: top.x, top.y
+fan-in of top.top_bit: top.y

@@ -1,0 +1,57 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "names of a generate block around an instance, read and written in the module of the instance"
+input_file: tests/fixtures/codegen/rtlil_upward_block.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire width 2 output 3 \y
+  wire width 2 output 4 \z
+  cell \mid \m1
+    connect \a \a
+    connect \y \y [0]
+    connect \z \z [0]
+  end
+  cell \mid \m2
+    connect \a \b
+    connect \y \y [1]
+    connect \z \z [1]
+  end
+end
+module \mid
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire \outer.w
+  wire \outer.par.k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf \outer.par.u
+    connect \d \a
+    connect \y \y
+    connect \top.m1.outer.w \outer.w
+    connect \top.m1.outer.par.k \outer.par.k
+  end
+  connect \outer.par.k $not$1_Y
+  connect \z \outer.w
+end
+module \leaf
+  wire input 1 \d
+  wire output 2 \y
+  wire output 3 \top.m1.outer.w
+  wire input 4 \top.m1.outer.par.k
+  connect \y \top.m1.outer.par.k
+  connect \top.m1.outer.w \d
+end

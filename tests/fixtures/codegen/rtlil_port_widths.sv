@@ -4,6 +4,7 @@
 // @top: top
 // @expect: warning
 // @diag: W-PORT-WIDTH
+// @diag: W-SIGN-LOST
 module narrow (input logic [3:0] a, output logic signed [3:0] s, output logic [3:0] u);
   assign s = a, u = a;
 endmodule

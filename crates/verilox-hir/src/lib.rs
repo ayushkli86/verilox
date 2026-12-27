@@ -8,10 +8,10 @@ mod index;
 #[doc(hidden)]
 pub mod internal {
     use verilox_span::FileId;
-    use verilox_syntax::{Parse, Preprocessed};
+    use verilox_syntax::{Parse, Preprocessed, SyntaxNode};
 
     pub use crate::ast::*;
-    pub use crate::index::{with_stack, Index};
+    pub use crate::index::{with_large_stack, with_stack, Index};
     use crate::Library;
 
     /// A parsed file handed to [`library`].
@@ -26,6 +26,27 @@ pub mod internal {
         pub library: bool,
     }
 
+    /// Name of the module that holds the values given for parameters.
+    pub(crate) const PARAMETERS: &str = "<parameters>";
+
+    /// Source text of the values given for parameters, as an instantiation
+    /// with a line for each: names may be paths such as `u_core.g[1].DEPTH`.
+    pub fn parameters_text(parameters: &[(String, String)]) -> String {
+        let mut text = format!("module \\{PARAMETERS} ;\nx #(");
+        for (i, (name, value)) in parameters.iter().enumerate() {
+            let name: String = name.split_whitespace().collect();
+            let end = if i > 0 { "," } else { "" };
+            text.push_str(&format!("{end}\n.\\{name} ({value})"));
+        }
+        text.push_str("\n) x ();\nendmodule\n");
+        text
+    }
+
+    /// The instantiation that [`parameters_text`] writes, if `lib` has it.
+    pub fn parameters(lib: &Library) -> Option<&SyntaxNode> {
+        lib.parameters.as_ref()
+    }
+
     /// Indexes the definitions of all inputs.
     pub fn library(inputs: &[Input]) -> Library {
         Index::new(inputs).library()
@@ -36,6 +57,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use verilox_span::{FileId, Span};
+use verilox_syntax::internal::below;
 use verilox_syntax::{Expansion, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use index::{Index, Tokens};
@@ -94,6 +116,10 @@ pub struct Library {
     /// Definitions in source order.
     pub definitions: Vec<Definition>,
     by_name: HashMap<String, usize>,
+    /// Packages have a name space of their own (LRM 3.13).
+    packages: HashMap<String, usize>,
+    redefined: Vec<(Definition, Definition)>,
+    parameters: Option<SyntaxNode>,
     // Last, so that it is dropped after the nodes.
     index: Index,
 }
@@ -103,11 +129,14 @@ impl Library {
     pub fn span(&self, node: &SyntaxNode) -> Option<Span> {
         let root = node.ancestors().last()?;
         let unit = self.units.iter().find(|u| u.root == root)?;
-        let tok = node
-            .descendants_with_tokens()
-            .filter_map(|e| e.into_token())
-            .find(|t| !t.kind().is_trivia())?;
-        unit.tokens.span_at(u32::from(tok.text_range().start()))
+        let mut start = u32::from(node.text_range().start());
+        for t in below(node.green()).filter_map(|e| e.into_token()) {
+            if !SyntaxKind::from_raw(t.kind().0).is_trivia() {
+                return unit.tokens.span_at(start);
+            }
+            start += u32::from(t.text_len());
+        }
+        None
     }
 
     /// Index in [`Library::units`] of the file a node belongs to.
@@ -143,23 +172,44 @@ impl Library {
             .expansion_at(u32::from(tok.text_range().start()))
     }
 
-    /// The definition named `name`.
+    /// The definition named `name`: a module, interface or primitive before a
+    /// package.
     pub fn find(&self, name: &str) -> Option<&Definition> {
-        self.by_name.get(name).map(|&i| &self.definitions[i])
+        let i = self.by_name.get(name).or_else(|| self.packages.get(name))?;
+        Some(&self.definitions[*i])
+    }
+
+    /// The package named `name`.
+    pub fn find_package(&self, name: &str) -> Option<&Definition> {
+        self.packages.get(name).map(|&i| &self.definitions[i])
+    }
+
+    /// Definitions in source files that a later one of the same name
+    /// replaced, each with that later one.
+    pub fn redefined(&self) -> &[(Definition, Definition)] {
+        &self.redefined
     }
 
     /// Top-level nodes that are not design units: typedefs, parameters,
     /// functions and imports of the compilation-unit scope.
     pub fn unit_items(&self) -> impl Iterator<Item = SyntaxNode> + '_ {
-        self.units.iter().flat_map(|u| {
-            u.root.children().filter(|n| {
-                !matches!(
-                    n.kind(),
-                    SyntaxKind::ModuleDecl
-                        | SyntaxKind::InterfaceDecl
-                        | SyntaxKind::PrimitiveDecl
-                        | SyntaxKind::PackageDecl
-                )
+        let of_unit = |k| {
+            matches!(
+                k,
+                SyntaxKind::ModuleDecl
+                    | SyntaxKind::InterfaceDecl
+                    | SyntaxKind::PrimitiveDecl
+                    | SyntaxKind::PackageDecl
+            )
+        };
+        self.units.iter().flat_map(move |u| {
+            u.root.children().filter(move |n| match n.kind() {
+                SyntaxKind::Attribute => {
+                    std::iter::successors(n.next_sibling(), |n| n.next_sibling())
+                        .find(|n| n.kind() != SyntaxKind::Attribute)
+                        .is_some_and(|n| !of_unit(n.kind()))
+                }
+                k => !of_unit(k),
             })
         })
     }

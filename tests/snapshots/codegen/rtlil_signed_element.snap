@@ -1,0 +1,197 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil extends an element of a named signed type with its sign
+input_file: tests/fixtures/codegen/rtlil_signed_element.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \k
+  wire width 8 input 3 \a
+  wire width 12 input 4 \b
+  wire width 16 output 5 \element
+  wire width 16 output 6 \member
+  wire width 16 output 7 \inner
+  wire width 16 output 8 \unpacked
+  wire width 16 output 9 \held
+  wire output 10 \negative
+  wire output 11 \less
+  wire width 8 \n
+  wire width 8 \s
+  wire width 16 \r
+  wire width 16 \q
+  wire width 16 \m
+  wire width 64 $mul$1_Y
+  wire width 4 $shiftx$2_Y
+  wire width 16 $add$3_Y
+  wire width 64 $mul$4_Y
+  wire width 8 $shiftx$5_Y
+  wire width 64 $mul$6_Y
+  wire width 64 $add$7_Y
+  wire width 8 $shiftx$8_Y
+  wire $lt$9_Y
+  wire width 64 $mul$10_Y
+  wire width 4 $shiftx$11_Y
+  wire $lt$12_Y
+  wire width 4 $sshr$13_Y
+  wire width 8 $14\s
+  wire width 8 $0\s
+  cell $mul $mul$1
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \k }
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000000100
+    connect \Y $mul$1_Y
+  end
+  cell $shiftx $shiftx$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 4
+    connect \A \n
+    connect \B $mul$1_Y
+    connect \Y $shiftx$2_Y
+  end
+  cell $add $add$3
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 16
+    parameter \Y_WIDTH 16
+    connect \A { \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15] \r [15:12] }
+    connect \B { \r [7] \r [7] \r [7] \r [7] \r [7] \r [7] \r [7] \r [7] \r [7:0] }
+    connect \Y $add$3_Y
+  end
+  cell $mul $mul$4
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \k }
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000001000
+    connect \Y $mul$4_Y
+  end
+  cell $shiftx $shiftx$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A \q
+    connect \B $mul$4_Y
+    connect \Y $shiftx$5_Y
+  end
+  cell $mul $mul$6
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \k }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111000
+    connect \Y $mul$6_Y
+  end
+  cell $add $add$7
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$6_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000001000
+    connect \Y $add$7_Y
+  end
+  cell $shiftx $shiftx$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A \m
+    connect \B $add$7_Y
+    connect \Y $shiftx$8_Y
+  end
+  cell $lt $lt$9
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 1
+    connect \A { \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7] \n [7:4] }
+    connect \B 32'00000000000000000000000000000000
+    connect \Y $lt$9_Y
+  end
+  cell $mul $mul$10
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \k }
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000000100
+    connect \Y $mul$10_Y
+  end
+  cell $shiftx $shiftx$11
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 4
+    connect \A \n
+    connect \B $mul$10_Y
+    connect \Y $shiftx$11_Y
+  end
+  cell $lt $lt$12
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A $shiftx$11_Y
+    connect \B \n [3:0]
+    connect \Y $lt$12_Y
+  end
+  cell $sshr $sshr$13
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 4
+    connect \A \n [3:0]
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $sshr$13_Y
+  end
+  process $proc$15
+    assign $14\s \s
+    assign $0\s $14\s
+    switch \k
+      case 1'0
+        assign $14\s [3:0] $sshr$13_Y
+      case 1'1
+        assign $14\s [7:4] $sshr$13_Y
+      case 
+    end
+    sync posedge \clk
+      update \s $0\s
+  end
+  connect \n \a
+  connect \r { \b \a [3:0] }
+  connect \q { \b \a [7:4] }
+  connect \m { \a \b [7:0] }
+  connect \element { $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y [3] $shiftx$2_Y }
+  connect \member $add$3_Y
+  connect \inner { $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7] $shiftx$5_Y [7:4] }
+  connect \unpacked { $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3] $shiftx$8_Y [3:0] }
+  connect \negative $lt$9_Y
+  connect \less $lt$12_Y
+  connect \held { 8'00000000 \s }
+end

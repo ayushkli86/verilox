@@ -1,0 +1,86 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil of an array of interface ports has one port for each signal of each element
+input_file: tests/fixtures/codegen/rtlil_interface_port_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \a
+  wire input 3 \b
+  wire output 4 \x
+  wire output 5 \y
+  wire output 6 \busy
+  wire \c[8].clk
+  wire \c[8].req
+  wire \c[8].gnt
+  wire \c[7].clk
+  wire \c[7].req
+  wire \c[7].gnt
+  cell \arbiter \u
+    connect \busy \busy
+    connect \p[0].clk \c[8].clk
+    connect \p[0].req \c[8].req
+    connect \p[0].gnt \c[8].gnt
+    connect \p[1].clk \c[7].clk
+    connect \p[1].req \c[7].req
+    connect \p[1].gnt \c[7].gnt
+  end
+  connect \c[8].req \a
+  connect \c[7].req \b
+  connect \x \c[8].gnt
+  connect \y \c[7].gnt
+  connect \c[8].clk \clk
+  connect \c[7].clk \clk
+end
+module \arbiter
+  wire output 2 \busy
+  wire input 3 \p[0].clk
+  wire input 4 \p[0].req
+  wire output 5 \p[0].gnt
+  wire input 6 \p[1].clk
+  wire input 7 \p[1].req
+  wire output 8 \p[1].gnt
+  wire $not$1_Y
+  wire $and$2_Y
+  wire $0\p[1].gnt
+  wire $or$4_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \p[0].req
+    connect \Y $not$1_Y
+  end
+  cell $and $and$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \p[1].req
+    connect \B $not$1_Y
+    connect \Y $and$2_Y
+  end
+  cell $or $or$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \p[0].gnt
+    connect \B \p[1].gnt
+    connect \Y $or$4_Y
+  end
+  process $proc$3
+    assign $0\p[1].gnt $and$2_Y
+    sync posedge \p[1].clk
+      update \p[1].gnt $0\p[1].gnt
+  end
+  connect \p[0].gnt \p[0].req
+  connect \busy $or$4_Y
+end

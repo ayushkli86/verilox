@@ -1,0 +1,45 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a scan test does not control an asynchronous reset that only a black box makes, but one that it combines from inputs"
+input_file: tests/fixtures/dataflow/scan_black_box_reset.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:7 undefined module 'POR' is treated as a black box
+N-BLACKBOX 10:8 undefined module 'AND2' is treated as a black box
+== output ==
+-- signals --
+top.c
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.both_n
+top.b
+  comb input
+  read by top.both_n
+top.d
+  comb input
+  read by top.q, top.r
+top.q
+  register always_ff @11:3 <- (!top.por_n ? 1'b0 : top.d)
+top.r
+  register always_ff @12:3 <- (!top.both_n ? 1'b0 : top.d)
+top.por_n
+  comb cell top.u_por.Y @9:14 <- POR()
+  read by top.q, event control
+top.both_n
+  comb cell top.u_and.Y @10:29 <- AND2(top.a, top.b)
+  read by top.r, event control
+-- registers --
+top.q: clock posedge top.c, async reset when !top.por_n to 1'b0, next top.d
+top.r: clock posedge top.c, async reset when !top.both_n to 1'b0, next top.d
+-- cones --
+fan-out of top.c: top.q, top.r
+fan-out of top.a: top.r
+fan-out of top.b: top.r
+fan-out of top.d: top.q, top.r
+fan-in of top.q: top.d via top.u_por
+fan-in of top.r: top.a, top.b, top.d via top.u_and
+-- scan --
+derived reset top.por_n: top.q
+chain from top.d (input): top.q

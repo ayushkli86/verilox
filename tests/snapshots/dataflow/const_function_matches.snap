@@ -1,0 +1,27 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "case matches and if matches in constant functions, with pattern variables, nested patterns and a guard"
+input_file: tests/fixtures/dataflow/const_function_matches.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb assign @24:10 <- 32'd60
+top.b
+  comb assign @25:10 <- 32'd1
+top.c
+  comb assign @26:10 <- 32'd203
+top.d
+  comb assign @27:10 <- 32'd8
+-- constants --
+top.a = 32'd60
+top.b = 32'd1
+top.c = 32'd203
+top.d = 32'd8
+-- cones --
+fan-in of top.a: (none)
+fan-in of top.b: (none)
+fan-in of top.c: (none)
+fan-in of top.d: (none)

@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output names a signal by a generate block around an instance above, and gives the value of a constant of an instance beside it"
+input_file: tests/fixtures/codegen/emit_scopes_above.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output logic [3:0] y, output logic [3:0] z);
+  mid__W_1 m0 (.a(a), .y(y));
+  mid__W_2 m1 (.a(a), .y(z));
+endmodule
+
+module mid__W_1 (input logic [3:0] a, output logic [3:0] y);
+  localparam int W = 1;
+  wire logic [3:0] \g.s ;
+  assign \g.s = a + W;
+  sub \g.u (.a(a), .y(y));
+  peer \g.p (.a(\g.s ));
+  peer \g.q [1:0] (.a(\g.s ));
+endmodule
+
+module peer (input logic [3:0] a);
+  localparam int C = 5;
+  wire logic [3:0] v;
+  assign v = ~a;
+endmodule
+
+module sub (input logic [3:0] a, output logic [3:0] y);
+  leaf l (.a(a), .y(y));
+endmodule
+
+module leaf (input logic [3:0] a, output logic [3:0] y);
+  assign y = a ^ mid__W_1.\g.s ^ mid__W_1.\g.p .v ^ mid__W_1.\g.q [1].v ^ {32'b00000000000000000000000000000101}[3:0];
+endmodule
+
+module mid__W_2 (input logic [3:0] a, output logic [3:0] y);
+  localparam int W = 2;
+  wire logic [3:0] \g.s ;
+  assign \g.s = a + W;
+  sub_2 \g.u (.a(a), .y(y));
+  peer \g.p (.a(\g.s ));
+  peer \g.q [1:0] (.a(\g.s ));
+endmodule
+
+module sub_2 (input logic [3:0] a, output logic [3:0] y);
+  leaf_2 l (.a(a), .y(y));
+endmodule
+
+module leaf_2 (input logic [3:0] a, output logic [3:0] y);
+  assign y = a ^ mid__W_2.\g.s ^ mid__W_2.\g.p .v ^ mid__W_2.\g.q [1].v ^ {32'b00000000000000000000000000000101}[3:0];
+endmodule

@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "interface ports declared in the body after a list of names, with and without a modport and as an array; W 6 wide in each"
+input_file: tests/fixtures/elab/interface_port_nonansi.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input x: logic[5:0]
+  port output y: logic[5:0]
+  port output z: logic[5:0]
+  net x: logic[5:0] width 6
+  net y: logic[5:0] width 6
+  net z: logic[5:0] width 6
+top.d (module drive)
+  port input y: logic[5:0]
+  port interface b
+  net y: logic[5:0] width 6
+top.i[0] (interface bus)
+  param W = 6
+  modport sink: input d
+  net d: logic[5:0] width 6
+top.i[1] (interface bus)
+  param W = 6
+  modport sink: input d
+  net d: logic[5:0] width 6
+top.u0 (module read)
+  port interface b
+  port output y: logic[5:0]
+  net y: logic[5:0] width 6
+top.u1 (module read)
+  port interface b
+  port output y: logic[5:0]
+  net y: logic[5:0] width 6
+-- specializations --
+top: 1
+drive: 1
+bus W=6: 2
+read: 2

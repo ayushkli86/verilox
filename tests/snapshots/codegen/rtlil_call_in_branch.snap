@@ -1,0 +1,162 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the statements after an if or case read what a recursive task call in it assigned
+input_file: tests/fixtures/codegen/rtlil_call_in_branch.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 $local\t.r
+  wire width 4 $1$local\t.r
+  wire width 2 $fn2\n
+  wire width 4 $fn2\r
+  wire $fn2\t
+  wire $fn2\$done
+  wire width 2 $local\t.n
+  wire width 4 $local\t.r$3
+  wire width 4 $4$fn2\r
+  wire width 2 $5$local\t.n
+  wire width 4 $6$local\t.r$3
+  wire $7$fn2\r
+  wire width 2 $8$local\t.n
+  wire width 4 $9$local\t.r$3
+  wire width 4 $add$10_Y
+  wire $0$fn2\t
+  wire width 4 $0$fn2\r
+  wire width 4 $12$local\t.r
+  wire width 2 $fn13\n
+  wire width 4 $fn13\r
+  wire $fn13\t
+  wire $fn13\$done
+  wire width 2 $local\t.n$14
+  wire width 4 $local\t.r$15
+  wire width 4 $16$fn13\r
+  wire width 2 $17$local\t.n$14
+  wire width 4 $18$local\t.r$15
+  wire $19$fn13\r
+  wire width 2 $20$local\t.n$14
+  wire width 4 $21$local\t.r$15
+  wire width 4 $add$22_Y
+  wire $0$fn13\t
+  wire width 4 $0$fn13\r
+  wire width 4 $add$24_Y
+  wire width 4 $add$25_Y
+  wire width 4 $0\y
+  cell $add $add$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A { 2'00 $7$fn2\r 1'1 }
+    connect \B 4'0100
+    connect \Y $add$10_Y
+  end
+  cell $add $add$22
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A { 2'00 $19$fn13\r 1'1 }
+    connect \B 4'0100
+    connect \Y $add$22_Y
+  end
+  cell $add $add$24
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $1$local\t.r
+    connect \B 4'0010
+    connect \Y $add$24_Y
+  end
+  cell $add $add$25
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $12$local\t.r
+    connect \B 4'0100
+    connect \Y $add$25_Y
+  end
+  process $proc$11
+    assign $4$fn2\r 4'0001
+    assign $5$local\t.n $local\t.n
+    assign $6$local\t.r$3 $local\t.r$3
+    assign $7$fn2\r 1'0
+    assign $8$local\t.n $5$local\t.n
+    assign $9$local\t.r$3 $6$local\t.r$3
+    assign $0$fn2\t 1'x
+    assign $0$fn2\r $add$10_Y
+    switch \a [0]
+      case 1'1
+        assign $5$local\t.n 2'00
+        assign $6$local\t.r$3 4'0001
+      case 
+    end
+    switch \a [1]
+      case 1'1
+        assign $8$local\t.n 2'00
+        assign $9$local\t.r$3 4'0001
+      case 
+        assign $7$fn2\r 1'1
+    end
+    sync always
+      update $fn2\t $0$fn2\t
+      update $fn2\r $0$fn2\r
+  end
+  process $proc$23
+    assign $16$fn13\r 4'0001
+    assign $17$local\t.n$14 $local\t.n$14
+    assign $18$local\t.r$15 $local\t.r$15
+    assign $19$fn13\r 1'0
+    assign $20$local\t.n$14 $17$local\t.n$14
+    assign $21$local\t.r$15 $18$local\t.r$15
+    assign $0$fn13\t 1'x
+    assign $0$fn13\r $add$22_Y
+    switch \a [0]
+      case 1'1
+        assign $17$local\t.n$14 2'00
+        assign $18$local\t.r$15 4'0001
+      case 
+    end
+    switch \a [1]
+      case 1'1
+        assign $20$local\t.n$14 2'00
+        assign $21$local\t.r$15 4'0001
+      case 
+        assign $19$fn13\r 1'1
+    end
+    sync always
+      update $fn13\t $0$fn13\t
+      update $fn13\r $0$fn13\r
+  end
+  process $proc$26
+    assign $1$local\t.r 4'0001
+    assign $12$local\t.r $1$local\t.r
+    assign $0\y $add$25_Y
+    switch \a [0]
+      case 1'1
+        assign $1$local\t.r $fn2\r
+      case 
+    end
+    switch \a [1]
+      case 1'1
+        assign $12$local\t.r $fn13\r
+      case 
+        assign $12$local\t.r $add$24_Y
+    end
+    sync always
+      update \y $0\y
+  end
+  connect $fn2\n 2'01
+  connect $fn13\n 2'01
+end

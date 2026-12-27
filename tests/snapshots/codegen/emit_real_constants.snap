@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output writes real parameters as real literals, and infinite ones as divisions"
+input_file: tests/fixtures/codegen/emit_real_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (output int y);
+  localparam real HALF = 0.5;
+  localparam real WHOLE = 8.0;
+  localparam real LARGE = 1e100;
+  localparam real SMALL = -2.5e-9;
+  localparam real OVER = (1.0/0.0);
+  localparam real UNDER = (-1.0/0.0);
+  assign y = HALF * WHOLE;
+endmodule

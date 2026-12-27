@@ -1,0 +1,24 @@
+{
+  "fixture": "elab/const_nested",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BOUND": "1",
+        "COUNT": "1",
+        "INDEX": "0",
+        "T": "[1,2,3,0]",
+        "V": "8'd1"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

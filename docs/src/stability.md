@@ -17,7 +17,8 @@ performance. Constructs that the elaborated IR models as
 `ExprKind::Opaque`, or the dataflow as `Node::Unknown`, may get dedicated
 variants in any release.
 
-All crates and the Python package share one version number.
+All crates and the Python package share one version number, and the crates
+only accept each other in exactly the same version.
 
 ## What a release may change
 

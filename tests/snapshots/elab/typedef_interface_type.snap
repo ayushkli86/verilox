@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "types of the bound interface: req 5 bits, state 2 bits, each element of an array of ports 10 bits, also through a modport"
+input_file: tests/fixtures/elab/typedef_interface_type.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output busy: logic
+  port output data: logic[3:0]
+  port output y: logic[17:0]
+  var busy: logic width 1
+  var data: logic[3:0] width 4
+  var y: logic[17:0] width 18
+top.c (interface chan)
+  param W = 4
+  modport sink: input req, input state
+  var req: chan.req_t width 5
+  var state: chan.state_t width 2
+top.u (module user)
+  port interface c
+  port output busy: logic
+  port output data: logic[3:0]
+  var busy: logic width 1
+  var data: logic[3:0] width 4
+  var req: user.req_t width 5
+  var state: user.state_t width 2
+top.v (module pair)
+  port interface p
+  port output y: logic[17:0]
+  scope g[0]
+  scope g[1]
+  var y: logic[17:0] width 18
+  var g[0].req: pair.req_t width 10
+  var g[1].req: pair.req_t width 10
+top.w[0] (interface chan)
+  param W = 9
+  modport sink: input req, input state
+  var req: chan.req_t width 10
+  var state: chan.state_t width 2
+top.w[1] (interface chan)
+  param W = 9
+  modport sink: input req, input state
+  var req: chan.req_t width 10
+  var state: chan.state_t width 2
+-- specializations --
+top: 1
+chan W=4: 1
+user: 1
+pair: 1
+chan W=9: 2

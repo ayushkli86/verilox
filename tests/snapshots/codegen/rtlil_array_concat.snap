@@ -1,0 +1,83 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil where each item of an array concatenation is one element, or the elements of an array"
+input_file: tests/fixtures/codegen/rtlil_array_concat.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 8 input 1 \i
+  wire width 4 input 2 signed \n
+  wire input 3 \c
+  wire width 8 output 4 \y
+  wire width 8 output 5 \z
+  wire width 8 output 6 \v
+  wire width 8 output 7 \w
+  wire width 8 output 8 \x
+  wire width 8 output 9 \q
+  wire width 16 \a
+  wire width 16 \b
+  wire width 40 \wide
+  wire width 32 \m
+  wire width 16 \r
+  wire width 8 \s
+  wire width 16 $fn1\p
+  wire width 4 $fn1\k
+  wire width 16 $fn1\pair
+  wire $fn1\$done
+  wire width 16 $0$fn1\pair
+  wire width 32 $mux$3_Y
+  wire width 32 $0\m
+  cell $mux $mux$3
+    parameter \WIDTH 32
+    connect \A { \b \a }
+    connect \B { \a \b }
+    connect \S \c
+    connect \Y $mux$3_Y
+  end
+  cell \sub \u
+    connect \p { \n [3] \n [3] \n [3] \n [3] \n 6'000000 \i [1:0] }
+    connect \q \q
+  end
+  process $proc$2
+    assign $0$fn1\pair { $fn1\p [7:0] 4'0000 $fn1\k }
+    sync always
+      update $fn1\pair $0$fn1\pair
+  end
+  process $proc$4
+    assign $0\m $mux$3_Y
+    sync always
+      update \m $0\m
+  end
+  connect \a { \n [3] \n [3] \n [3] \n [3] \n 8'11111111 }
+  connect \b { \i 8'00000000 }
+  connect \s { \n \i [3:0] }
+  connect \wide { \i [3:0] \n \a \s [7] \s [7] \s [7] \s [7] \s [7:3] \s [3] \s [3] \s [3] \s [3:0] }
+  connect $fn1\p { \i \n [3] \n [3] \n [3] \n [3] \n }
+  connect $fn1\k \i [7:4]
+  connect \r $fn1\pair
+  connect \y \wide [39:32]
+  connect \z \wide [23:16]
+  connect \v \wide [7:0]
+  connect \w \r [7:0]
+  connect \x \m [31:24]
+end
+module \sub
+  wire width 16 input 1 \p
+  wire width 8 output 2 \q
+  wire width 8 $xor$1_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 8
+    connect \A \p [15:8]
+    connect \B \p [7:0]
+    connect \Y $xor$1_Y
+  end
+  connect \q $xor$1_Y
+end

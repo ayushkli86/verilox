@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "escape sequences in string literals are one character: letters, octal and hexadecimal codes, a quote, a backslash, and a line end that is left out"
+input_file: tests/fixtures/elab/string_escapes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam LETTERS = 32'd1628047708
+  localparam OTHERS = 32'd185337634
+  localparam CODES = 32'd1094846208
+  localparam HIGH = 16'd65534
+  localparam SPLIT = 16'd24930
+  localparam SIZE = 24
+  localparam SAME = 1'b1
+  localparam S = "ABC"
+  localparam LEN = 3
+-- specializations --
+top: 1

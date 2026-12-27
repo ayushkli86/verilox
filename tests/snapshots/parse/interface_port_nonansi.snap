@@ -1,0 +1,164 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "interface ports declared in the body, with and without a modport"
+input_file: tests/fixtures/parse/interface_port_nonansi.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  InterfaceDecl
+    Name `bus`
+    ParamPortList `#(parameter W = 4)`
+      ParamDecl `parameter W = 4`
+        ParamAssign `W = 4`
+          Name `W`
+          LiteralExpr `4`
+    NetDecl `wire [W-1:0] d;`
+      DataType `[W-1:0]`
+        PackedDim `[W-1:0]`
+          BinaryExpr `W-1`
+            NameExpr `W`
+            LiteralExpr `1`
+          LiteralExpr `0`
+      Declarator `d`
+        Name `d`
+    ModportDecl `modport sink (input d);`
+      ModportItem `sink (input d)`
+        Name `sink`
+        ModportPort `input d`
+          Name `d`
+  ModuleDecl
+    Name `read`
+    NonAnsiPortList `(b, y)`
+      NonAnsiPort `b`
+        NameExpr `b`
+      NonAnsiPort `y`
+        NameExpr `y`
+    PortDecl `bus.sink b;`
+      InterfacePortType `bus.sink`
+        Name `bus`
+        Name `sink`
+      Declarator `b`
+        Name `b`
+    PortDecl `output [b.W-1:0] y;`
+      DataType `[b.W-1:0]`
+        PackedDim `[b.W-1:0]`
+          BinaryExpr `b.W-1`
+            MemberExpr `b.W`
+              NameExpr `b`
+              Name `W`
+            LiteralExpr `1`
+          LiteralExpr `0`
+      Declarator `y`
+        Name `y`
+    ContinuousAssign `assign y = b.d;`
+      AssignItem `y = b.d`
+        NameExpr `y`
+        MemberExpr `b.d`
+          NameExpr `b`
+          Name `d`
+  ModuleDecl
+    Name `drive`
+    NonAnsiPortList `(y, b)`
+      NonAnsiPort `y`
+        NameExpr `y`
+      NonAnsiPort `b`
+        NameExpr `b`
+    PortDecl `input [5:0] y;`
+      DataType `[5:0]`
+        PackedDim `[5:0]`
+          LiteralExpr `5`
+          LiteralExpr `0`
+      Declarator `y`
+        Name `y`
+    DataDecl `bus b [1:0];`
+      DataType `bus`
+        TypeName `bus`
+      Declarator `b [1:0]`
+        Name `b`
+        UnpackedDim `[1:0]`
+          LiteralExpr `1`
+          LiteralExpr `0`
+    ContinuousAssign `assign b[1].d = y, b[0].d = ~y;`
+      AssignItem `b[1].d = y`
+        MemberExpr `b[1].d`
+          SelectExpr `b[1]`
+            NameExpr `b`
+            LiteralExpr `1`
+          Name `d`
+        NameExpr `y`
+      AssignItem `b[0].d = ~y`
+        MemberExpr `b[0].d`
+          SelectExpr `b[0]`
+            NameExpr `b`
+            LiteralExpr `0`
+          Name `d`
+        UnaryExpr `~y`
+          NameExpr `y`
+  ModuleDecl
+    Name `top`
+    PortList `(input [5:0] x, output [5:0] y, z)`
+      AnsiPort `input [5:0] x`
+        DataType `[5:0]`
+          PackedDim `[5:0]`
+            LiteralExpr `5`
+            LiteralExpr `0`
+        Name `x`
+      AnsiPort `output [5:0] y`
+        DataType `[5:0]`
+          PackedDim `[5:0]`
+            LiteralExpr `5`
+            LiteralExpr `0`
+        Name `y`
+      AnsiPort `z`
+        Name `z`
+    Instantiation `bus #(6) i [1:0] ();`
+      TypeName `bus`
+      ParamValueAssign `#(6)`
+        ArgList `(6)`
+          OrderedArg `6`
+            LiteralExpr `6`
+      HierInstance `i [1:0] ()`
+        Name `i`
+        UnpackedDim `[1:0]`
+          LiteralExpr `1`
+          LiteralExpr `0`
+        ArgList `()`
+    Instantiation `drive d (x, i);`
+      TypeName `drive`
+      HierInstance `d (x, i)`
+        Name `d`
+        ArgList `(x, i)`
+          OrderedArg `x`
+            NameExpr `x`
+          OrderedArg `i`
+            NameExpr `i`
+    Instantiation `read u0 (.b(i[1]), .y(y));`
+      TypeName `read`
+      HierInstance `u0 (.b(i[1]), .y(y))`
+        Name `u0`
+        ArgList `(.b(i[1]), .y(y))`
+          NamedArg `.b(i[1])`
+            Name `b`
+            SelectExpr `i[1]`
+              NameExpr `i`
+              LiteralExpr `1`
+          NamedArg `.y(y)`
+            Name `y`
+            NameExpr `y`
+    Instantiation `read u1 (.b(i[0].sink), .y(z));`
+      TypeName `read`
+      HierInstance `u1 (.b(i[0].sink), .y(z))`
+        Name `u1`
+        ArgList `(.b(i[0].sink), .y(z))`
+          NamedArg `.b(i[0].sink)`
+            Name `b`
+            MemberExpr `i[0].sink`
+              SelectExpr `i[0]`
+                NameExpr `i`
+                LiteralExpr `0`
+              Name `sink`
+          NamedArg `.y(z)`
+            Name `y`
+            NameExpr `z`

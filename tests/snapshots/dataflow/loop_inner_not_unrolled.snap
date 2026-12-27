@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an inner loop that turns out not to unroll leaves the constants of the loop around it alone
+input_file: tests/fixtures/dataflow/loop_inner_not_unrolled.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.n
+top.y
+  comb always_comb @7:3 <- ((top.a == 1) ? 2'b0 : 2'b10)
+top.n
+  comb always_comb @7:3 <- top.a
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a

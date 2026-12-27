@@ -30,7 +30,12 @@ within a schema version.
 }
 ```
 
-Black-box instances carry only `path`, `definition` and `kind`.
+Black-box instances carry only `path`, `definition`, `kind` and `attributes`.
+
+An instance, port or signal with attributes has them in `attributes`, by
+name: `(* keep, ram_style = "block" *)` is
+`{ "keep": "1'b1", "ram_style": "\"block\"" }`. Those of the module are in
+`module_attributes`.
 
 A design elaborated without expanding its instances (`Options::expand`
 off) has `"expanded": false` at the top level. Its modules are the

@@ -1,0 +1,232 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "assignment patterns with a type in front, also as targets, and casts at the start of a dimension or a pattern"
+input_file: tests/fixtures/parse/typed_pattern.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  PackageDecl
+    Name `p`
+    TypedefDecl `typedef struct packed {logic [2:0] w; logic en;} cfg_t;`
+      DataType `struct packed {logic [2:0] w; logic en;}`
+        StructType `struct packed {logic [2:0] w; logic en;}`
+          StructMember `logic [2:0] w;`
+            DataType `logic [2:0]`
+              PackedDim `[2:0]`
+                LiteralExpr `2`
+                LiteralExpr `0`
+            Declarator `w`
+              Name `w`
+          StructMember `logic en;`
+            DataType `logic`
+            Declarator `en`
+              Name `en`
+      Name `cfg_t`
+  ModuleDecl
+    Name `top`
+    ParamPortList `#(parameter type T = logic [3:0])`
+      ParamDecl `parameter type T = logic [3:0]`
+        ParamAssign `T = logic [3:0]`
+          Name `T`
+          DataType `logic [3:0]`
+            PackedDim `[3:0]`
+              LiteralExpr `3`
+              LiteralExpr `0`
+    PortList `(input logic [3:0] a, output logic [3:0] y, z)`
+      AnsiPort `input logic [3:0] a`
+        DataType `logic [3:0]`
+          PackedDim `[3:0]`
+            LiteralExpr `3`
+            LiteralExpr `0`
+        Name `a`
+      AnsiPort `output logic [3:0] y`
+        DataType `logic [3:0]`
+          PackedDim `[3:0]`
+            LiteralExpr `3`
+            LiteralExpr `0`
+        Name `y`
+      AnsiPort `z`
+        Name `z`
+    ParamDecl `localparam p::cfg_t K = p::cfg_t'{w: 4, en: 0};`
+      DataType `p::cfg_t`
+        TypeName `p::cfg_t`
+          ScopedName `p::cfg_t`
+      ParamAssign `K = p::cfg_t'{w: 4, en: 0}`
+        Name `K`
+        CastExpr `p::cfg_t'{w: 4, en: 0}`
+          NameExpr `p::cfg_t`
+            ScopedName `p::cfg_t`
+          AssignPatternExpr `'{w: 4, en: 0}`
+            PatternItem `w: 4`
+              NameExpr `w`
+              LiteralExpr `4`
+            PatternItem `en: 0`
+              NameExpr `en`
+              LiteralExpr `0`
+    ParamDecl `localparam int B = $bits(p::cfg_t'{w: 1, en: 0});`
+      DataType `int`
+      ParamAssign `B = $bits(p::cfg_t'{w: 1, en: 0})`
+        Name `B`
+        SystemCallExpr `$bits(p::cfg_t'{w: 1, en: 0})`
+          ArgList `(p::cfg_t'{w: 1, en: 0})`
+            OrderedArg `p::cfg_t'{w: 1, en: 0}`
+              CastExpr `p::cfg_t'{w: 1, en: 0}`
+                NameExpr `p::cfg_t`
+                  ScopedName `p::cfg_t`
+                AssignPatternExpr `'{w: 1, en: 0}`
+                  PatternItem `w: 1`
+                    NameExpr `w`
+                    LiteralExpr `1`
+                  PatternItem `en: 0`
+                    NameExpr `en`
+                    LiteralExpr `0`
+    ParamDecl `localparam int A [2] = '{int'(3), 4};`
+      DataType `int`
+      ParamAssign `A [2] = '{int'(3), 4}`
+        Name `A`
+        UnpackedDim `[2]`
+          LiteralExpr `2`
+        AssignPatternExpr `'{int'(3), 4}`
+          CastExpr `int'(3)`
+            DataType `int`
+            LiteralExpr `3`
+          LiteralExpr `4`
+    ParamDecl `localparam T C = T'{default: '0};`
+      DataType `T`
+        TypeName `T`
+      ParamAssign `C = T'{default: '0}`
+        Name `C`
+        CastExpr `T'{default: '0}`
+          NameExpr `T`
+          AssignPatternExpr `'{default: '0}`
+            PatternItem `default: '0`
+              LiteralExpr `'0`
+    ParamDecl `localparam X = int'{31: 1, default: 0};`
+      ParamAssign `X = int'{31: 1, default: 0}`
+        Name `X`
+        CastExpr `int'{31: 1, default: 0}`
+          DataType `int`
+          AssignPatternExpr `'{31: 1, default: 0}`
+            PatternItem `31: 1`
+              LiteralExpr `31`
+              LiteralExpr `1`
+            PatternItem `default: 0`
+              LiteralExpr `0`
+    DataDecl `logic [int'(B)-1:0] v [int'(A[0])];`
+      DataType `logic [int'(B)-1:0]`
+        PackedDim `[int'(B)-1:0]`
+          BinaryExpr `int'(B)-1`
+            CastExpr `int'(B)`
+              DataType `int`
+              NameExpr `B`
+            LiteralExpr `1`
+          LiteralExpr `0`
+      Declarator `v [int'(A[0])]`
+        Name `v`
+        UnpackedDim `[int'(A[0])]`
+          CastExpr `int'(A[0])`
+            DataType `int`
+            SelectExpr `A[0]`
+              NameExpr `A`
+              LiteralExpr `0`
+    DataDecl `logic [1:0] lo, hi;`
+      DataType `logic [1:0]`
+        PackedDim `[1:0]`
+          LiteralExpr `1`
+          LiteralExpr `0`
+      Declarator `lo`
+        Name `lo`
+      Declarator `hi`
+        Name `hi`
+    DataDecl `T pair;`
+      DataType `T`
+        TypeName `T`
+      Declarator `pair`
+        Name `pair`
+    ContinuousAssign `assign y = p::cfg_t'{a[2:0], a[3]}.w + type(y)'(a);`
+      AssignItem `y = p::cfg_t'{a[2:0], a[3]}.w + type(y)'(a)`
+        NameExpr `y`
+        BinaryExpr `p::cfg_t'{a[2:0], a[3]}.w + type(y)'(a)`
+          MemberExpr `p::cfg_t'{a[2:0], a[3]}.w`
+            CastExpr `p::cfg_t'{a[2:0], a[3]}`
+              NameExpr `p::cfg_t`
+                ScopedName `p::cfg_t`
+              AssignPatternExpr `'{a[2:0], a[3]}`
+                SelectExpr `a[2:0]`
+                  NameExpr `a`
+                  LiteralExpr `2`
+                  LiteralExpr `0`
+                SelectExpr `a[3]`
+                  NameExpr `a`
+                  LiteralExpr `3`
+            Name `w`
+          CastExpr `type(y)'(a)`
+            TypeRefExpr `type(y)`
+              DataType `type(y)`
+                NameExpr `y`
+            NameExpr `a`
+    AlwaysConstruct
+      SeqBlock
+        AssignStmt `pair = $bits(type(a)'(1));`
+          NameExpr `pair`
+          SystemCallExpr `$bits(type(a)'(1))`
+            ArgList `(type(a)'(1))`
+              OrderedArg `type(a)'(1)`
+                CastExpr `type(a)'(1)`
+                  TypeRefExpr `type(a)`
+                    DataType `type(a)`
+                      NameExpr `a`
+                  LiteralExpr `1`
+        AssignStmt `p::cfg_t '{pair[3:1], pair[0]} = type(K)'{default: a[0]};`
+          CastExpr `p::cfg_t '{pair[3:1], pair[0]}`
+            NameExpr `p::cfg_t`
+              ScopedName `p::cfg_t`
+            AssignPatternExpr `'{pair[3:1], pair[0]}`
+              SelectExpr `pair[3:1]`
+                NameExpr `pair`
+                LiteralExpr `3`
+                LiteralExpr `1`
+              SelectExpr `pair[0]`
+                NameExpr `pair`
+                LiteralExpr `0`
+          CastExpr `type(K)'{default: a[0]}`
+            TypeRefExpr `type(K)`
+              DataType `type(K)`
+                NameExpr `K`
+            AssignPatternExpr `'{default: a[0]}`
+              PatternItem `default: a[0]`
+                SelectExpr `a[0]`
+                  NameExpr `a`
+                  LiteralExpr `0`
+        IfStmt
+          BinaryExpr `a == T'{0, 1, 0, 1}`
+            NameExpr `a`
+            CastExpr `T'{0, 1, 0, 1}`
+              NameExpr `T`
+              AssignPatternExpr `'{0, 1, 0, 1}`
+                LiteralExpr `0`
+                LiteralExpr `1`
+                LiteralExpr `0`
+                LiteralExpr `1`
+          AssignStmt `z = T'{a[0], a[1], a[2], a[3]};`
+            NameExpr `z`
+            CastExpr `T'{a[0], a[1], a[2], a[3]}`
+              NameExpr `T`
+              AssignPatternExpr `'{a[0], a[1], a[2], a[3]}`
+                SelectExpr `a[0]`
+                  NameExpr `a`
+                  LiteralExpr `0`
+                SelectExpr `a[1]`
+                  NameExpr `a`
+                  LiteralExpr `1`
+                SelectExpr `a[2]`
+                  NameExpr `a`
+                  LiteralExpr `2`
+                SelectExpr `a[3]`
+                  NameExpr `a`
+                  LiteralExpr `3`
+          AssignStmt `z = pair;`
+            NameExpr `z`
+            NameExpr `pair`

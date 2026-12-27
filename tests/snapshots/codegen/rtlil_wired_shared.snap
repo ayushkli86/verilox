@@ -1,0 +1,105 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a module that drives a wired net of another one reads what all its drivers give
+input_file: tests/fixtures/codegen/rtlil_wired_shared.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 2 input 2 \b
+  wire width 2 output 3 \x
+  wire width 2 output 4 \y
+  wire output 5 \u
+  wire output 6 \v
+  wire output 7 \w
+  wire \irq
+  wire width 2 \l.sda
+  wire width 2 $driver$1
+  wire width 2 $driver$2
+  wire $driver$3
+  wire $driver$4
+  wire $or$5_Y
+  wire width 2 $and$6_Y
+  cell \node \n1
+    connect \d \a
+    connect \q \x
+    connect \l.sda $driver$1
+    connect \l.sda.in \l.sda
+  end
+  cell \node \n2
+    connect \d \b
+    connect \q \y
+    connect \l.sda $driver$2
+    connect \l.sda.in \l.sda
+  end
+  cell \ask \k1
+    connect \a \a [0]
+    connect \b \b [0]
+    connect \y \u
+    connect \top.irq $driver$3
+    connect \top.irq.in \irq
+  end
+  cell \ask \k2
+    connect \a \a [1]
+    connect \b \b [1]
+    connect \y \v
+    connect \top.irq $driver$4
+    connect \top.irq.in \irq
+  end
+  cell $or $or$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $driver$3
+    connect \B $driver$4
+    connect \Y $or$5_Y
+  end
+  cell $and $and$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A $driver$1
+    connect \B $driver$2
+    connect \Y $and$6_Y
+  end
+  connect \w \irq
+  connect \irq $or$5_Y
+  connect \l.sda $and$6_Y
+end
+module \ask
+  wire input 1 \a
+  wire input 2 \b
+  wire output 3 \y
+  wire output 4 \top.irq
+  wire input 5 \top.irq.in
+  wire $or$1_Y
+  cell $or $or$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \b
+    connect \Y $or$1_Y
+  end
+  connect \y \top.irq.in
+  connect \top.irq $or$1_Y
+end
+module \node
+  wire width 2 input 2 \d
+  wire width 2 output 3 \q
+  wire width 2 output 4 \l.sda
+  wire width 2 input 5 \l.sda.in
+  connect \q \l.sda.in
+  connect \l.sda [0] \d [0]
+  connect \l.sda [1] \d [1]
+end

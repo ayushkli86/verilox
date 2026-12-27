@@ -4,7 +4,7 @@ description: "a case label wider than the 2-bit state with bits the state cannot
 input_file: tests/fixtures/dataflow/fsm_wide_label.sv
 ---
 == diagnostics ==
-(none)
+W-CASE-NEVER 12:7 case item '3'd5' is never chosen, as the selector is from 0 to 3
 == output ==
 -- signals --
 top.clk
@@ -17,7 +17,7 @@ top.go
   comb input
   read by top.state
 top.state
-  register always_ff @6:3 <- (top.rst ? 2'b0 : ((top.state == 2'b0) ? (top.go ? 2'b1 : hold) : ((top.state == 3'b101) ? 2'b10 : ((top.state == 2'b1) ? 2'b11 : 2'b0))))
+  register always_ff @8:3 <- (top.rst ? 2'b0 : ((top.state == 2'b0) ? (top.go ? 2'b1 : hold) : ((top.state == 3'b101) ? 2'b10 : ((top.state == 2'b1) ? 2'b11 : 2'b0))))
   read by top.state
 -- registers --
 top.state: clock posedge top.clk, sync reset when top.rst to 2'b0, next ((top.state == 2'b0) ? (top.go ? 2'b1 : hold) : ((top.state == 3'b101) ? 2'b10 : ((top.state == 2'b1) ? 2'b11 : 2'b0)))

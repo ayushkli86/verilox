@@ -2,6 +2,8 @@
 // @desc: one unsigned operand makes the compare unsigned; $signed restores it; sign extension
 // @lrm: 11.7, 11.8.1
 // @top: top
+// @expect: warning
+// @diag: W-SIGN-LOST
 module top (
   input  logic signed [7:0]  s,
   input  logic        [7:0]  u,

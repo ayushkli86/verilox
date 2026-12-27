@@ -73,3 +73,15 @@ fn value_types_are_send_and_sync() {
     send_sync::<verilox::rewrite::Rewriter>();
     send_sync::<verilox::rewrite::RewriteError>();
 }
+
+#[test]
+fn result_of_compile_can_be_unwrapped() {
+    let mut sources = verilox::Sources::default();
+    sources.files.push("missing.sv".into());
+    let error = verilox::compile(&sources).unwrap_err();
+    assert!(error.to_string().starts_with("missing.sv: "));
+    sources.files.clear();
+    let compiled = verilox::compile(&sources).unwrap();
+    let text = format!("{compiled:?}");
+    assert_eq!(text, "Compiled { instances: 0, diagnostics: 0, .. }");
+}

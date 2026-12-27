@@ -1,0 +1,99 @@
+{
+  "fixture": "elab/type_argument_dims",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BITS": "20",
+        "D": "type logic signed[2:0][3:0]",
+        "LEFT": "0",
+        "SAME": "1'b1",
+        "SELECT": "6",
+        "SIZE": "7"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "v",
+          "signed": false,
+          "type": "p::s_t[1:0]",
+          "width": 12
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "B": "8",
+        "C": "2",
+        "T": "type logic signed[1:0][3:0]",
+        "U": "type logic[1:0]"
+      },
+      "path": "top.by_name",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "B": "24",
+        "C": "24",
+        "T": "type p::s_t[3:0]",
+        "U": "type logic signed[1:0][2:0][3:0]"
+      },
+      "path": "top.by_position",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 24
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "B": "72",
+        "C": "2",
+        "T": "type logic signed[1:0][2:0][2:0][3:0]",
+        "U": "type logic[1:0]"
+      },
+      "path": "top.nested",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 72
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

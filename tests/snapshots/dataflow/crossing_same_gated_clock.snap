@@ -98,9 +98,9 @@ fan-in of top.e: top.c
 fan-in of top.f: top.e
 fan-in of top.g: top.f
 -- crossings --
-data (top.clk_a, top.clk_b) -> (top.clk_d, top.en), protection none
+data (top.clk_a, top.clk_b) -> (top.clk_c, top.clk_d), protection none
   from top.b
   to top.c
-data (top.clk_d, top.en) -> (top.clk_e, top.clk_f, top.clk_g, top.sel), protection none
+data (top.clk_c, top.clk_d) -> (top.clk_e, top.clk_f, top.clk_g), protection none
   from top.e
   to top.f

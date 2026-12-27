@@ -1,0 +1,43 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "of headers included three times only the text that the guard covers is skipped: not text after it, an else branch or text under a macro that is never defined"
+input_file: tests/fixtures/preprocess/include_guard_forms.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module text;
+initial $display("inside");
+  initial $display("after");
+  initial $display("after");
+  initial $display("after");
+endmodule
+module other;
+initial $display("first");
+initial $display("again");
+initial $display("again");
+endmodule
+module each;
+initial $display("each");
+initial $display("each");
+initial $display("each");
+endmodule
+module nested;
+initial $display("yes");
+ initial $display("end_of_file");
+ initial $display("end_of_file");
+ initial $display("end_of_file");
+endmodule
+-- directives --
+6:1 include preprocess/inc/guard_and_text.svh; applies from 'initial' at preprocess/inc/guard_and_text.svh:3:1
+7:1 include preprocess/inc/guard_and_text.svh; applies from 'initial' at preprocess/inc/guard_and_text.svh:4:10
+8:1 include preprocess/inc/guard_and_text.svh; applies from 'initial' at preprocess/inc/guard_and_text.svh:4:10
+11:1 include preprocess/inc/guard_with_else.svh; applies from 'initial' at preprocess/inc/guard_with_else.svh:3:1
+12:1 include preprocess/inc/guard_with_else.svh; applies from 'initial' at preprocess/inc/guard_with_else.svh:5:1
+13:1 include preprocess/inc/guard_with_else.svh; applies from 'initial' at preprocess/inc/guard_with_else.svh:5:1
+16:1 include preprocess/inc/guard_never_set.svh; applies from 'initial' at preprocess/inc/guard_never_set.svh:2:1
+17:1 include preprocess/inc/guard_never_set.svh; applies from 'initial' at preprocess/inc/guard_never_set.svh:2:1
+18:1 include preprocess/inc/guard_never_set.svh; applies from 'initial' at preprocess/inc/guard_never_set.svh:2:1
+21:1 include preprocess/inc/guard_nested.svh; applies from 'initial' at preprocess/inc/guard_nested.svh:6:1
+22:1 include preprocess/inc/guard_nested.svh; applies from 'initial' at preprocess/inc/guard_nested.svh:9:39
+23:1 include preprocess/inc/guard_nested.svh; applies from 'initial' at preprocess/inc/guard_nested.svh:9:39

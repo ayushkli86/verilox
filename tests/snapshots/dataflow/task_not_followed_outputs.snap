@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "what a task that is not followed assigns is unknown after the call, not what it was before"
+input_file: tests/fixtures/dataflow/task_not_followed_outputs.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 13:26 call of 'add' is not followed, what it assigns is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.z, top.sum
+top.y
+  comb always_comb @16:3 <- (top.a[3] ? unknown() : 4'b11)
+top.z
+  comb always_comb @16:3 <- (top.a[3] ? unknown() : (4'b0 + top.a))
+top.sum
+  comb always_comb @16:3 <- (top.a[3] ? unknown() : (4'b0 + top.a))
+-- cones --
+fan-out of top.a: top.y, top.z
+fan-in of top.y: top.a
+fan-in of top.z: top.a

@@ -4,7 +4,7 @@ verilox measured 2026-12-26 on the machine of `BASELINE.md` (Intel Core Ultra
 5 125U, 10 logical CPUs and 23 GiB visible to WSL2, kernel 6.6.87.2), with no
 other job running. It is a release build of the working tree on top of
 d7e01ef. The times of Pyverilog 1.3.0 on Python 3.12.3 and of Yosys 0.61+129
-with yosys-slang are from 2026-12-18 on the same machine, except in the table
+with yosys-slang (now called sv-elab) are from 2026-12-18 on the same machine, except in the table
 of scripts, where both sides ran together. hyperfine 1.20.0.
 
 ## verilox against Pyverilog

@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "disable of the label in front of a block or loop ends it, as the name after begin does"
+input_file: tests/fixtures/dataflow/disable_label.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.w, top.x, top.y
+top.b
+  comb input
+  read by top.w, top.y
+top.s
+  comb input
+  read by top.w, top.x
+top.w
+  comb always_comb @6:3 <- (!top.s ? top.b : top.a)
+top.x
+  [0] comb always_comb @13:3 <- top.a[0]
+  [1] comb always_comb @13:3 <- top.a[1]
+  [2] comb always_comb @13:3 <- (!top.s ? top.a[2] : 1'b0)
+  [3] comb always_comb @13:3 <- (!top.s ? top.a[3] : 1'b0)
+top.y
+  [0] comb always_comb @20:3 <- (!top.a[0] ? top.b[0] : 1'b0)
+  [1] comb always_comb @20:3 <- (!top.a[0] ? (!(top.a[0] || top.a[1]) ? top.b[1] : 1'b0) : 1'b0)
+  [2] comb always_comb @20:3 <- (!(top.a[0] || top.a[1]) ? (!((top.a[0] || top.a[1]) || top.a[2]) ? top.b[0] : 1'b0) : 1'b0)
+  [3] comb always_comb @20:3 <- (!(top.a[0] || top.a[1]) ? (!((top.a[0] || top.a[1]) || top.a[2]) ? (!(((top.a[0] || top.a[1]) || top.a[2]) || top.a[3]) ? top.b[1] : 1'b0) : 1'b0) : 1'b0)
+-- cones --
+fan-out of top.a: top.w, top.x, top.y
+fan-out of top.b: top.w, top.y
+fan-out of top.s: top.w, top.x
+fan-in of top.w: top.a, top.b, top.s
+fan-in of top.x: top.a, top.s
+fan-in of top.y: top.a, top.b

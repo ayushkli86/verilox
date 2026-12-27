@@ -1,0 +1,56 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: recovery in assignment patterns with a type in front
+input_file: tests/fixtures/parse/error_typed_pattern.sv
+---
+== diagnostics ==
+E-EXPECTED-TOKEN 7:27 expected expression, found '}'
+E-EXPECTED-TOKEN 8:25 expected '}', found ';'
+E-EXPECTED-TOKEN 9:18 expected ';', found ''{'
+== output ==
+SourceFile
+  ModuleDecl
+    Name `top`
+    PortList `(input logic a, output logic y, z)`
+      AnsiPort `input logic a`
+        DataType `logic`
+        Name `a`
+      AnsiPort `output logic y`
+        DataType `logic`
+        Name `y`
+      AnsiPort `z`
+        Name `z`
+    ContinuousAssign `assign y = st'{f: 1, g: };`
+      AssignItem `y = st'{f: 1, g: }`
+        NameExpr `y`
+        CastExpr `st'{f: 1, g: }`
+          NameExpr `st`
+          AssignPatternExpr `'{f: 1, g: }`
+            PatternItem `f: 1`
+              NameExpr `f`
+              LiteralExpr `1`
+            PatternItem `g:`
+              NameExpr `g`
+              Error
+    ContinuousAssign `assign z = p::st'{a, a;`
+      AssignItem `z = p::st'{a, a`
+        NameExpr `z`
+        CastExpr `p::st'{a, a`
+          NameExpr `p::st`
+            ScopedName `p::st`
+          AssignPatternExpr `'{a, a`
+            NameExpr `a`
+            NameExpr `a`
+    ContinuousAssign `assign y = f(a)`
+      AssignItem `y = f(a)`
+        NameExpr `y`
+        CallExpr `f(a)`
+          NameExpr `f`
+          ArgList `(a)`
+            OrderedArg `a`
+              NameExpr `a`
+    Error `'{a}`
+    ContinuousAssign `assign z = a;`
+      AssignItem `z = a`
+        NameExpr `z`
+        NameExpr `a`

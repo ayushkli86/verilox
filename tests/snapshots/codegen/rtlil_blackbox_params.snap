@@ -15,13 +15,13 @@ module \top
   wire output 4 \z
   cell \VENDOR_CELL \u
     parameter \MODE "TDP"
-    parameter \WIDTH 32'00000000000000000000000000000100
+    parameter signed \WIDTH 32'00000000000000000000000000000100
     connect \i \a
     connect \o \y
   end
   cell \VENDOR_CELL \v
     parameter $1 "SDP"
-    parameter $2 32'00000000000000000000000000000010
+    parameter signed $2 32'00000000000000000000000000000010
     connect \i \b
     connect \o \z
   end

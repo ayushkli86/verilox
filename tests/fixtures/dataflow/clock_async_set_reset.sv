@@ -2,6 +2,9 @@
 // @desc: the clock is the edge the block does not test, wherever it is listed, also for a register that keeps its value in reset or loads the reset value; no clock when two edges are left
 // @lrm: VLX-DATAFLOW, 9.4.2
 // @top: top
+// @expect: warning
+// @diag: W-RESET-HOLD
+// @diag: W-RESET-STYLE
 module top (
   input  logic clk, rst_n, set, d,
   output logic q, kept, zero, unclear

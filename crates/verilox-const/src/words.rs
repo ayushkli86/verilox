@@ -137,8 +137,17 @@ pub(crate) fn neg(a: &[u64]) -> Vec<u64> {
         .collect()
 }
 
+/// Operands of more words than this are multiplied by `num_bigint`, whose
+/// time does not grow with the square of the length.
+const LONG: usize = 32;
+
 /// Product truncated to the length of `a`.
 pub(crate) fn mul(a: &[u64], b: &[u64]) -> Vec<u64> {
+    if a.len().min(b.len()) > LONG {
+        let mut out: Vec<u64> = (to_biguint(a) * to_biguint(b)).iter_u64_digits().collect();
+        out.resize(a.len(), 0);
+        return out;
+    }
     let mut out = vec![0u64; a.len()];
     for (i, &x) in a.iter().enumerate() {
         if x == 0 {

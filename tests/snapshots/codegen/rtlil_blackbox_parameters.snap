@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil has the parameters of black boxes, with those a defparam sets, and connects their implicit ports"
+input_file: tests/fixtures/codegen/rtlil_blackbox_parameters.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:37 undefined module 'lut' is treated as a black box
+N-BLACKBOX 10:23 undefined module 'buffer' is treated as a black box
+N-BLACKBOX 11:9 undefined module 'plain' is treated as a black box
+W-DEFPARAM 12:12 defparam of 'u.INIT' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 12:31 defparam of 'p.MODE' is deprecated; override the parameter in the instantiation
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire output 4 \w
+  cell \lut \u
+    parameter signed \W 32'00000000000000000000000000001000
+    parameter \INIT 16'0110100110010110
+    connect \a \a
+    connect \y \y
+  end
+  cell \buffer \v
+    parameter $1 "FAST"
+    parameter signed $2 32'00000000000000000000000000000011
+    connect $1 \a
+    connect $2 \z
+  end
+  cell \plain \p
+    parameter \MODE 2'01
+    connect \i \a
+    connect \o \w
+  end
+end

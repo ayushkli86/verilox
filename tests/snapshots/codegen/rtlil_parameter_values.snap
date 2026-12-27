@@ -1,0 +1,103 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "patterns that differ in their ? bits, 1 and 1.0, and two types of one name each give a module of their own"
+input_file: tests/fixtures/codegen/rtlil_parameter_values.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 8 input 1 \c
+  wire output 2 \h0
+  wire output 3 \h1
+  wire width 8 output 4 \r0
+  wire width 8 output 5 \r1
+  wire width 8 output 6 \s0
+  wire width 8 output 7 \s1
+  cell \hit__PAT_8_b1z0z \u_h0
+    connect \c \c
+    connect \y \h0
+  end
+  cell \hit__PAT_8_b0z1z \u_h1
+    connect \c \c
+    connect \y \h1
+  end
+  cell \half__P_1 \u_r0
+    connect \y \r0
+  end
+  cell \half__P_1_2 \u_r1
+    connect \y \r1
+  end
+  cell \word__W_4 \u_s0
+    connect \y \s0
+  end
+  cell \word__W_6 \u_s1
+    connect \y \s1
+  end
+end
+module \hit__PAT_8_b1z0z
+  wire width 8 input 1 \c
+  wire output 2 \y
+  wire $1\y
+  wire $0\y
+  process $proc$2
+    assign $1\y \y
+    assign $0\y $1\y
+    switch \c
+      case 8'00001-0-
+        assign $1\y 1'1
+      case 
+        assign $1\y 1'0
+    end
+    sync always
+      update \y $0\y
+  end
+end
+module \hit__PAT_8_b0z1z
+  wire width 8 input 1 \c
+  wire output 2 \y
+  wire $1\y
+  wire $0\y
+  process $proc$2
+    assign $1\y \y
+    assign $0\y $1\y
+    switch \c
+      case 8'00000-1-
+        assign $1\y 1'1
+      case 
+        assign $1\y 1'0
+    end
+    sync always
+      update \y $0\y
+  end
+end
+module \half__P_1
+  wire width 8 output 1 \y
+  connect \y 8'00000000
+end
+module \half__P_1_2
+  wire width 8 output 1 \y
+  connect \y 8'00000101
+end
+module \word__W_4
+  wire width 8 output 1 \y
+  cell \size__T_word_word_t \u
+    connect \y \y
+  end
+end
+module \size__T_word_word_t
+  wire width 8 output 1 \y
+  connect \y 8'00000100
+end
+module \word__W_6
+  wire width 8 output 1 \y
+  cell \size__T_word_word_t_2 \u
+    connect \y \y
+  end
+end
+module \size__T_word_word_t_2
+  wire width 8 output 1 \y
+  connect \y 8'00000110
+end

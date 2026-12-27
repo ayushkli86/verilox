@@ -50,7 +50,6 @@ module \top
   cell \child \u_child
     connect \d \d
     connect \q \q
-    connect \q \u_child.q
   end
   process $proc$3
     assign $1\listed \listed
@@ -85,6 +84,7 @@ module \top
   connect \near 1'x
   connect \alias_y 1'x
   connect \t 1'x
+  connect \u_child.q \q
 end
 module \child
   wire input 1 \d

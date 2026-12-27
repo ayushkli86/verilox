@@ -1,0 +1,64 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "state machines whose conditions hold for a set of states: single bits of a one-hot state, a relational operator, case inside with a range, and a signal that tests the state"
+input_file: tests/fixtures/dataflow/fsm_state_sets.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst_n
+  comb input
+  read by top.hot, top.near, top.low, event control
+top.go
+  comb input
+  read by top.hot, top.near, top.next
+top.stop
+  comb input
+  read by top.hot, top.near, top.next
+top.hot
+  register always_ff @10:3 <- (!top.rst_n ? 3'b1 : ((1'b1 == top.hot[0]) ? (top.go ? 3'b10 : hold) : ((1'b1 == top.hot[1]) ? (top.stop ? 3'b1 : 3'b100) : 3'b1)))
+  read by top.hot
+top.near
+  register always_ff @28:3 <- (!top.rst_n ? 3'b0 : ((top.near == 0) ? (top.go ? 3'b1 : hold) : (((top.near >= 1) && (top.near <= 2)) ? (top.stop ? 0 : 5) : ((top.near ==? 32'b1z1) ? 3'b0 : hold))))
+  read by top.near
+top.low
+  register always_ff @26:3 <- (!top.rst_n ? 0 : top.next)
+  read by top.next, top.idle
+top.next
+  comb always_comb @20:3 <- (top.idle ? (top.go ? 2'b1 : top.low) : ((top.low >= 2) ? 2'b0 : (top.stop ? 0 : 2)))
+  read by top.low
+top.idle
+  comb assign @19:8 <- (top.low == 0)
+  read by top.next
+-- registers --
+top.hot: clock posedge top.clk, async reset when !top.rst_n to 3'b1, next ((1'b1 == top.hot[0]) ? (top.go ? 3'b10 : hold) : ((1'b1 == top.hot[1]) ? (top.stop ? 3'b1 : 3'b100) : 3'b1))
+top.low: clock posedge top.clk, async reset when !top.rst_n to 0, next top.next
+top.near: clock posedge top.clk, async reset when !top.rst_n to 3'b0, next ((top.near == 0) ? (top.go ? 3'b1 : hold) : (((top.near >= 1) && (top.near <= 2)) ? (top.stop ? 0 : 5) : ((top.near ==? 32'b1z1) ? 3'b0 : hold)))
+-- state machines --
+top.hot: states 3'b1, 3'b10, 3'b100, reset 3'b1
+  3'b1 -> 3'b10 when top.go
+  3'b10 -> 3'b1 when top.stop
+  3'b10 -> 3'b100 when !top.stop
+  3'b100 -> 3'b1
+top.low: states 2'b0, 2'b1, 2'b10, reset 2'b0
+  2'b0 -> 2'b1 when top.go
+  2'b10 -> 2'b0
+  2'b1 -> 2'b0 when top.stop
+  2'b1 -> 2'b10 when !top.stop
+top.near: states 3'b0, 3'b1, 3'b101, reset 3'b0
+  3'b0 -> 3'b1 when top.go
+  3'b1 -> 3'b0 when top.stop
+  3'b1 -> 3'b101 when !top.stop
+  3'b101 -> 3'b0
+-- cones --
+fan-out of top.clk: top.hot, top.near, top.low
+fan-out of top.rst_n: top.hot, top.near, top.low
+fan-out of top.go: top.hot, top.near, top.low
+fan-out of top.stop: top.hot, top.near, top.low
+fan-in of top.hot: top.rst_n, top.go, top.stop, top.hot
+fan-in of top.near: top.rst_n, top.go, top.stop, top.near
+fan-in of top.low: top.rst_n, top.go, top.stop, top.low

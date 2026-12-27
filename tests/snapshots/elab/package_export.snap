@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "names that packages export one by one, from one package and from all, seen through two packages, by import and by scope"
+input_file: tests/fixtures/elab/package_export.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam P = 7
+  localparam Q = 9
+  localparam R = 12
+  var w: base::word_t width 4
+-- specializations --
+top: 1

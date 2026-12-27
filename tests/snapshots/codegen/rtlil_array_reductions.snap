@@ -4,7 +4,7 @@ description: "array reduction methods wrap at the element width, also inside a w
 input_file: tests/fixtures/codegen/rtlil_array_reductions.sv
 ---
 == diagnostics ==
-(none)
+W-SIGN-LOST 14:14 'a.sum()' loses its sign in an unsigned expression
 == output ==
 autoidx 1
 attribute \top 1

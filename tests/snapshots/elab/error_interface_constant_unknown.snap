@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constants that the bound interface does not declare, in a range and in a localparam; W is found"
+input_file: tests/fixtures/elab/error_interface_constant_unknown.sv
+---
+== diagnostics ==
+E-UNDECLARED 12:10 'WIDTH' is not declared in 'top.i'
+E-UNDECLARED 13:22 'DEPTH' is not declared in 'top.i'
+== output ==
+top (module top)
+  port output q: int
+  var q: int width 32 signed
+top.i (interface bus)
+  param W = 8
+  var d: logic[7:0] width 8
+top.u (module user)
+  localparam N = 0
+  port interface b
+  port output q: int
+  var q: int width 32 signed
+  var x: logic width 1
+-- specializations --
+top: 1
+bus W=8: 1
+user: 1

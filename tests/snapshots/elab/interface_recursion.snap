@@ -1,0 +1,43 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a module that instantiates itself with a narrower interface ends; three levels
+input_file: tests/fixtures/elab/interface_recursion.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input x: logic[3:0]
+  port output q: logic
+  net x: logic[3:0] width 4
+  var q: logic width 1
+top.i (interface bus)
+  param W = 4
+  var d: logic[3:0] width 4
+top.p (module parity)
+  port interface b
+  port output q: logic
+  scope split
+  var q: logic width 1
+top.p.split.half (interface bus)
+  param W = 2
+  var d: logic[1:0] width 2
+top.p.split.p (module parity)
+  port interface b
+  port output q: logic
+  scope split
+  var q: logic width 1
+top.p.split.p.split.half (interface bus)
+  param W = 1
+  var d: logic[0:0] width 1
+top.p.split.p.split.p (module parity)
+  port interface b
+  port output q: logic
+  scope last
+  var q: logic width 1
+-- specializations --
+top: 1
+bus W=4: 1
+parity: 3
+bus W=2: 1
+bus W=1: 1

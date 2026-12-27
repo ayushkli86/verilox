@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use std::fmt::Write;
 use std::sync::Arc;
 
 use verilox_const::LogicVec;
@@ -52,6 +53,8 @@ pub struct Member {
     pub ty: Ty,
     /// Offset of the member's least significant bit.
     pub offset: u32,
+    /// What the member of a variable starts with (LRM 7.2.2).
+    pub(crate) default: Option<Value>,
 }
 
 /// A data type with its dimensions resolved to numbers.
@@ -82,33 +85,49 @@ pub struct Ty {
     /// Tag bits of a tagged union, above its members (LRM 7.3.2); 0 for
     /// every other type.
     pub tag_width: u32,
-    /// The enum type declaration: enums from different declarations are
-    /// different types (LRM 6.19.3).
-    pub(crate) enum_origin: Option<Span>,
+    /// The declaration of an enum, structure or union: those from different
+    /// declarations are different types (LRM 6.22.1).
+    pub(crate) origin: Option<Span>,
     /// Typedef name of the element that the outermost packed dimensions,
     /// so many of them, are over.
     pub(crate) elem_name: Option<Box<(String, u32)>>,
+    /// Whether what is left after one, two and so on of the packed
+    /// dimensions are selected is signed, from the lowest bit on.
+    pub(crate) elem_signs: u64,
     /// How many of the last unpacked dimensions are part of `name`.
     pub(crate) name_dims: u32,
     /// A `packed` structure or union.
     pub(crate) is_packed: bool,
+    /// Members of a structure or union without members of their own, counted
+    /// through the structures in it, and how deep these nest.
+    pub(crate) leaves: u32,
+    pub(crate) depth: u32,
 }
 
-/// LRM 6.22.1: whether two types match. Typedef names do not matter, and
-/// `reg` is `logic`.
+/// LRM 6.22.1: whether two types match. Typedef names do not matter, `reg`
+/// is `logic`, and `int` is `bit signed [31:0]`.
 pub(crate) fn types_match(a: &Ty, b: &Ty) -> bool {
-    let base = |t: &Ty| match t.base {
-        Base::Reg => Base::Logic,
-        b => b,
+    let shape = |t: &Ty| {
+        let (base, atom) = match t.base {
+            Base::Reg => (Base::Logic, false),
+            Base::Integer | Base::Time => (Base::Logic, true),
+            Base::Byte | Base::Shortint | Base::Int | Base::Longint => (Base::Bit, true),
+            b => (b, false),
+        };
+        let whole = atom && t.elem_width > 1;
+        let range = whole.then(|| (i64::from(t.elem_width) - 1, 0));
+        (base, if whole { 1 } else { t.elem_width }, range)
     };
-    base(a) == base(b)
+    let ((x, xw, xr), (y, yw, yr)) = (shape(a), shape(b));
+    x == y
         && a.signed == b.signed
-        && a.elem_width == b.elem_width
-        && a.packed == b.packed
+        && xw == yw
+        && a.packed.iter().chain(&xr).eq(b.packed.iter().chain(&yr))
+        && a.elem_signs == b.elem_signs
         && a.unpacked == b.unpacked
         && a.four_state == b.four_state
         && a.resizable == b.resizable
-        && a.enum_origin == b.enum_origin
+        && a.origin == b.origin
         && same_values(a, b)
         && (Arc::ptr_eq(&a.members, &b.members)
             || a.members.len() == b.members.len()
@@ -121,11 +140,35 @@ pub(crate) fn same_values(a: &Ty, b: &Ty) -> bool {
     Arc::ptr_eq(&a.enum_values, &b.enum_values) || a.enum_values == b.enum_values
 }
 
+/// Place of index `i` in a dimension, counted from its left bound.
+pub(crate) fn place((l, r): (i64, i64), i: i64) -> Option<usize> {
+    let from_left = if l <= r {
+        i.checked_sub(l)
+    } else {
+        l.checked_sub(i)
+    };
+    usize::try_from(from_left?).ok()
+}
+
 pub(crate) fn dim_size((l, r): (i64, i64)) -> u32 {
     l.abs_diff(r).saturating_add(1).min(u64::from(u32::MAX)) as u32
 }
 
+/// Most elements of an array whose constant value is kept, one by one.
+pub(crate) const MAX_ELEMENTS: u64 = 1 << 20;
+
 impl Ty {
+    /// Whether a constant of this type is kept.
+    pub(crate) fn holds_constant(&self) -> bool {
+        fn elements(t: &Ty) -> u64 {
+            let members = t.members.iter().map(|m| elements(&m.ty));
+            let each = members.fold(0, u64::saturating_add).max(1);
+            let dims = t.unpacked.iter().map(|&d| u64::from(dim_size(d)));
+            dims.fold(each, u64::saturating_mul)
+        }
+        elements(self) <= MAX_ELEMENTS
+    }
+
     /// A type of `base` with element width `width`.
     pub fn simple(base: Base, width: u32, signed: bool) -> Ty {
         Ty {
@@ -149,10 +192,13 @@ impl Ty {
             ),
             resizable: false,
             tag_width: 0,
-            enum_origin: None,
+            origin: None,
             elem_name: None,
+            elem_signs: 0,
             name_dims: 0,
             is_packed: false,
+            leaves: 0,
+            depth: 0,
         }
     }
 
@@ -213,6 +259,16 @@ impl Ty {
                 .is_some_and(|(_, v)| v.width() == self.width())
     }
 
+    /// Whether a variable of the type starts with the defaults of structure
+    /// members (LRM 7.2.2).
+    pub(crate) fn has_defaults(&self) -> bool {
+        !self.is_packed
+            && self
+                .members
+                .iter()
+                .any(|m| m.default.is_some() || m.ty.has_defaults())
+    }
+
     /// The type without its unpacked dimensions.
     pub fn element(&self) -> Ty {
         let mut t = self.clone();
@@ -229,11 +285,19 @@ impl Ty {
     }
 
     /// Type text in the style of slang: `logic signed[7:0]`, `int`,
-    /// `logic[3:0]$[0:2]`, or the typedef name.
+    /// `logic[3:0]$[0:2]`, or the typedef name, also `pkt_t[1:0]`.
     pub fn display(&self) -> String {
-        let mut s = match &self.name {
-            Some(n) => n.clone(),
-            None => {
+        let built = matches!(self.base, Base::Struct | Base::Union | Base::Enum);
+        let mut s = match (&self.name, &self.elem_name) {
+            (Some(n), _) => n.clone(),
+            (None, Some(elem)) if built => {
+                let mut s = elem.0.clone();
+                for (l, r) in self.packed.iter().take(elem.1 as usize) {
+                    s.push_str(&format!("[{l}:{r}]"));
+                }
+                s
+            }
+            _ => {
                 let base = match self.base {
                     Base::Logic | Base::Struct | Base::Union | Base::Enum => "logic",
                     Base::Bit => "bit",
@@ -264,12 +328,10 @@ impl Ty {
                     if self.signed != default_signed {
                         s.push_str(if self.signed { " signed" } else { " unsigned" });
                     }
-                } else if self.signed {
+                } else if (self.signed && !self.is_real()) || self.elem_signs != 0 {
                     s.push_str(" signed");
                 }
-                if matches!(self.base, Base::Struct | Base::Union | Base::Enum)
-                    && self.packed.is_empty()
-                {
+                if built && self.packed.is_empty() {
                     let w = self.width();
                     if w > 1 {
                         s.push_str(&format!("[{}:0]", w - 1));
@@ -285,6 +347,42 @@ impl Ty {
             s.push_str(&format!("$[{l}:{r}]"));
         }
         s
+    }
+
+    /// [`Ty::display`] with what it leaves out, so that different types have
+    /// different keys.
+    pub(crate) fn key(&self) -> String {
+        let mut key = self.display();
+        let composite = matches!(self.base, Base::Struct | Base::Union | Base::Enum);
+        if self.name.is_none() && !composite && !self.resizable && self.elem_signs == 0 {
+            return key;
+        }
+        let _ = write!(
+            key,
+            "<{:?} {} {:x} {} {:?} {:?} {} {} {} {} {:?}",
+            self.base,
+            self.signed,
+            self.elem_signs,
+            self.elem_width,
+            self.packed,
+            self.unpacked,
+            self.four_state,
+            self.resizable,
+            self.is_packed,
+            self.tag_width,
+            self.origin.filter(|_| self.base == Base::Enum),
+        );
+        for (name, value) in self.enum_values.iter() {
+            let _ = write!(key, " {name}={value}");
+        }
+        for m in self.members.iter() {
+            let _ = write!(key, " {}@{}:{}", m.name, m.offset, m.ty.key());
+            if let Some(default) = &m.default {
+                let _ = write!(key, "={}", default.key());
+            }
+        }
+        key.push('>');
+        key
     }
 }
 
@@ -316,18 +414,51 @@ impl Value {
 
     /// Text for dumps, following slang's integer formatting: 32-bit signed
     /// known values in plain decimal, others as sized literals in binary
-    /// below 8 bits, decimal up to 32 bits and hex above.
+    /// below 8 bits or with some bits x or z, decimal up to 32 bits and hex
+    /// above.
     pub fn display(&self) -> String {
         match self {
             Value::Logic(v) => logic_text(v),
             Value::Real(r) => format!("{r}"),
-            Value::Str(s) => format!("\"{s}\""),
+            Value::Str(s) => quoted(s),
             Value::Array(v) => {
                 let items: Vec<String> = v.iter().map(Value::display).collect();
                 format!("[{}]", items.join(","))
             }
         }
     }
+
+    /// [`Value::display`] without what it leaves out: x and z bits, the kind
+    /// of a number and quotes in strings.
+    pub(crate) fn key(&self) -> String {
+        match self {
+            Value::Logic(v) if !v.is_known() => v.to_string(),
+            Value::Logic(v) => logic_text(v),
+            Value::Real(r) => format!("{r:?}"),
+            Value::Str(s) => format!("{s:?}"),
+            Value::Array(v) => {
+                let items: Vec<String> = v.iter().map(Value::key).collect();
+                format!("[{}]", items.join(","))
+            }
+        }
+    }
+}
+
+/// `s` as a string literal, with escape sequences where it needs them
+/// (LRM 5.9.1). RTLIL reads them the same way.
+pub fn quoted(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_ascii_control() => out.push_str(&format!("\\{:03o}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// [`Value::display`] of an integral value.
@@ -359,33 +490,66 @@ pub fn logic_text(v: &LogicVec) -> String {
         }
         return out;
     }
-    if w == 32 && v.is_signed() && v.is_known() {
-        return v.to_decimal_string();
-    }
-    let strip = |digits: String| {
-        let t = digits.trim_start_matches('0');
-        if t.is_empty() {
-            "0".to_string()
-        } else {
-            t.to_string()
-        }
-    };
-    if w < 8 {
-        return format!("{w}'{s}b{}", strip(v.to_binary_string()));
-    }
-    if !v.is_known() {
+    if w < 8 || !v.is_known() {
         let dec = v.to_decimal_string();
-        if dec == "x" || dec == "z" {
+        if w >= 8 && (dec == "x" || dec == "z") {
             return format!("{w}'{s}d{dec}");
         }
-        return format!("{w}'{s}h{}", strip(v.to_hex_string()).to_lowercase());
+        let bits = v.to_binary_string();
+        let mut digits = bits.trim_start_matches('0');
+        // LRM 5.7.1: a leftmost x or z digit fills the bits above it.
+        if digits.len() < bits.len() && !digits.starts_with('1') {
+            digits = &bits[bits.len() - digits.len() - 1..];
+        }
+        return format!("{w}'{s}b{digits}");
     }
     if w > 32 {
-        return format!("{w}'{s}h{}", strip(v.to_hex_string()));
+        let hex = v.to_hex_string();
+        return format!("{w}'{s}h{}", hex.trim_start_matches('0'));
     }
     let dec = v.to_decimal_string();
+    if w == 32 && v.is_signed() {
+        return dec;
+    }
     match dec.strip_prefix('-') {
         Some(abs) => format!("-{w}'{s}d{abs}"),
         None => format!("{w}'{s}d{dec}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use verilox_const::Bit;
+
+    use super::*;
+    use crate::eval::literal_value;
+
+    #[test]
+    fn text_reads_back_as_the_same_bits() {
+        let mut seed = 1u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % n
+        };
+        for _ in 0..4000 {
+            let width = 1 + next(80) as u32;
+            let kinds = 1 + next(4);
+            // Runs of equal bits, as whole digits of x and z differ.
+            let mut bits = Vec::new();
+            while bits.len() < width as usize {
+                let bit = [Bit::Zero, Bit::X, Bit::Z, Bit::One][next(kinds) as usize];
+                bits.resize(bits.len() + 1 + next(9) as usize, bit);
+            }
+            bits.truncate(width as usize);
+            let v = LogicVec::from_bits(&bits).with_signed(next(2) == 1);
+            let text = logic_text(&v);
+            let (negative, literal) = match text.strip_prefix('-') {
+                Some(t) => (true, t),
+                None => (false, text.as_str()),
+            };
+            let (read, _) = literal_value(literal).unwrap();
+            let read = if negative { read.neg() } else { read };
+            assert_eq!(read.with_signed(v.is_signed()), v, "{text}");
+        }
     }
 }

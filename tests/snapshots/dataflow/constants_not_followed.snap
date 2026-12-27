@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "fixed inputs of values that are not followed, which read whole signals"
+input_file: tests/fixtures/dataflow/constants_not_followed.sv
+---
+== diagnostics ==
+W-LOOP-UNROLL 14:5 loop cannot be unrolled, the values it assigns are unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.ones, top.y
+top.b
+  comb input
+top.c
+  comb input
+  read by top.ones
+top.ones
+  comb always_comb @10:3 <- unknown({2'b1, top.a[1:0]}, top.c, 4'b101)
+top.y
+  comb assign @19:10 <- ({2'b1, top.a[1:0]} & 4'b101)
+-- constants --
+top.b = 4'b101
+-- cones --
+fan-out of top.a: top.ones, top.y
+fan-out of top.b: (none)
+fan-out of top.c: top.ones
+fan-in of top.ones: top.a, top.c
+fan-in of top.y: top.a

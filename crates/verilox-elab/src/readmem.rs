@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::path::PathBuf;
 
-use verilox_const::{parse_literal, Base, Bit, LogicVec};
+use verilox_const::{parse_literal, Base, LogicVec};
 use verilox_diag::Code;
 use verilox_hir::internal as ast;
+use verilox_span::internal::read_file;
 use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::Elab;
+use crate::eval::bits_text;
 use crate::ir::{Expr, ExprKind, Stmt};
+use crate::lower::slice_expr;
 use crate::scope::Env;
 use crate::ty::Value;
 
@@ -16,18 +19,7 @@ use crate::ty::Value;
 fn text_of(v: Value) -> Option<String> {
     match v {
         Value::Str(s) => Some(s),
-        Value::Logic(l) => {
-            let bytes: Vec<u8> = (0..l.width() / 8)
-                .rev()
-                .map(|k| {
-                    (0..8).fold(0u8, |b, i| {
-                        b | (u8::from(l.get(k * 8 + i) == Bit::One) << i)
-                    })
-                })
-                .skip_while(|&b| b == 0)
-                .collect();
-            String::from_utf8(bytes).ok()
-        }
+        Value::Logic(l) => Some(bits_text(&l)),
         _ => None,
     }
 }
@@ -70,12 +62,11 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
 
 impl Elab<'_> {
     /// `$readmemh` or `$readmemb` with a constant file name, into a whole
-    /// unpacked array: an assignment of the contents, x where the file gives
-    /// none. Relative names are found in the folder of the file the call is
-    /// in.
+    /// unpacked array: assignments of the words that the file gives. Relative
+    /// names are found in the folder of the file the call is in.
     pub(crate) fn lower_readmem(&mut self, env: &Env, x: &SyntaxNode, span: Span) -> Option<Stmt> {
-        let name = ast::first_token(x)?.text().to_string();
-        let base = match name.as_str() {
+        let name = ast::first_text(x)?;
+        let base = match name {
             "$readmemh" => Base::Hex,
             "$readmemb" => Base::Binary,
             _ => return None,
@@ -102,26 +93,30 @@ impl Elab<'_> {
                 path = dir.join(path);
             }
         }
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(_) => {
+        let text = read_file(&path)
+            .ok()
+            .and_then(|t| String::from_utf8(t).ok());
+        let text = match text {
+            Some(t) => t,
+            None => {
                 let msg = format!("cannot read memory file '{file}'");
                 self.diag(Code::ReadMem, Some(span), msg);
                 return None;
             }
         };
-        let size = u32::try_from(high - low + 1).ok()?;
+        let size = u32::try_from(high.abs_diff(low)).ok()?.checked_add(1)?;
         let total = width.checked_mul(size)?;
-        let mut contents = LogicVec::from_bits(&vec![Bit::X; total as usize]);
+        let mut contents = LogicVec::xs(total);
+        let mut given = vec![false; size as usize];
         let step = if finish < start { -1 } else { 1 };
+        let addresses = low.max(start.min(finish))..=high.min(start.max(finish));
         let mut address = start;
         for token in tokens(&text) {
             let word = match token {
                 Token::Address(a) => {
                     let parsed = i64::from_str_radix(&a.replace('_', ""), 16);
-                    let outside = |n: i64| (n - start) * step < 0 || (finish - n) * step < 0;
                     match parsed {
-                        Ok(n) if !outside(n) && (low..=high).contains(&n) => address = n,
+                        Ok(n) if addresses.contains(&n) => address = n,
                         _ => {
                             let msg = format!(
                                 "invalid or out of range address '@{a}' in memory file '{file}'"
@@ -134,8 +129,7 @@ impl Elab<'_> {
                 }
                 Token::Word(w) => w,
             };
-            let outside = (address - start) * step < 0 || (finish - address) * step < 0;
-            if outside || address < low || address > high {
+            if !addresses.contains(&address) {
                 break;
             }
             let Ok(value) = parse_literal(Some(width), false, base, word) else {
@@ -149,20 +143,36 @@ impl Elab<'_> {
             for i in 0..width {
                 contents.set(lsb + i, value.value.get(i));
             }
+            if let Some(g) = given.get_mut((size - 1 - place) as usize) {
+                *g = true;
+            }
             address += step;
         }
-        let lhs = self.lower_lhs(env, mem, span);
-        let rhs = Expr {
-            kind: ExprKind::Const(contents),
-            width: total,
-            signed: false,
-            span,
-        };
-        Some(Stmt::Assign {
-            lhs,
-            rhs,
-            blocking: true,
-            span,
+        let [target] = self.lower_lhs(env, mem, span).try_into().ok()?;
+        // LRM 21.4: the other words keep what they hold.
+        let mut out = Vec::new();
+        let mut from = 0;
+        for run in given.chunk_by(|a, b| a == b) {
+            let (lsb, bits) = (from * width, run.len() as u32 * width);
+            from += run.len() as u32;
+            if run.first() != Some(&true) {
+                continue;
+            }
+            out.push(Stmt::Assign {
+                lhs: vec![slice_expr(&target, lsb, bits)],
+                rhs: Expr {
+                    kind: ExprKind::Const(contents.part_select(Some(lsb.into()), bits)),
+                    width: bits,
+                    signed: false,
+                    span,
+                },
+                blocking: true,
+                span,
+            });
+        }
+        Some(match out.len() {
+            1 => out.remove(0),
+            _ => Stmt::Block(out),
         })
     }
 }

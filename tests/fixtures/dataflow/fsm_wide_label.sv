@@ -2,6 +2,8 @@
 // @desc: a case label wider than the 2-bit state with bits the state cannot have never matches, so the next label decides state 1
 // @lrm: VLX-DATAFLOW, 12.5, 11.8.2
 // @top: top
+// @expect: warning
+// @diag: W-CASE-NEVER
 module top (input logic clk, rst, go, output logic [1:0] state);
   always_ff @(posedge clk)
     if (rst) state <= 2'd0;

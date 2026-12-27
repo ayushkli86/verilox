@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Tagged union values (LRM 11.9) and pattern matching (LRM 12.6).
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use verilox_const::{Bit, LogicVec};
+use verilox_diag::Code;
 use verilox_hir::internal as ast;
 use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
-use crate::elab::Elab;
+use crate::elab::{convert, truth, Elab};
+use crate::eval::{is_aggregate, is_structure, member_key, select_elem, Rest};
 use crate::ir::{BinaryOp, CaseKind, Expr, ExprKind, Qualifier, Stmt};
-use crate::lower::{case_kind, flatten, qualifier, slice_expr, total_width};
+use crate::lower::{
+    case_kind, flatten, qualifier, resize_expr, slice_expr, takes_type, total_width,
+};
 use crate::scope::{Env, ItemArg};
-use crate::ty::{Ty, Value};
+use crate::ty::{dim_size, Base, Ty, Value};
 
 pub(crate) fn is_pattern(k: SyntaxKind) -> bool {
     use SyntaxKind::*;
@@ -27,6 +32,13 @@ fn tagged_member(ty: &Ty, node: &SyntaxNode) -> Option<(u64, Ty)> {
     let name = ast::name_of(node)?;
     let k = ty.members.iter().position(|m| m.name == name)?;
     Some((k as u64, ty.members[k].ty.clone()))
+}
+
+/// The statement of an item of `case ... matches`.
+fn item_body(item: &SyntaxNode) -> Option<SyntaxNode> {
+    item.children()
+        .filter(|c| !is_pattern(c.kind()) && c.kind() != SyntaxKind::Attribute)
+        .last()
 }
 
 /// The sub-pattern of a tagged pattern, or the pattern of a member pattern.
@@ -86,27 +98,268 @@ fn bound(env: &Env, binds: &[ItemArg]) -> Env {
     inner
 }
 
+/// `1 value`, `2 values`.
+pub(crate) fn values(count: usize) -> String {
+    format!("{count} value{}", if count == 1 { "" } else { "s" })
+}
+
+/// The number of values in a positional assignment pattern.
+pub(crate) fn positional(e: &SyntaxNode) -> Option<usize> {
+    if e.kind() != SyntaxKind::AssignPatternExpr || e.children().any(|c| !ast::is_expr(c.kind())) {
+        return None;
+    }
+    let given = e.children().count();
+    let commas = ast::tokens(e)
+        .filter(|t| t.kind() == SyntaxKind::Comma)
+        .count();
+    (given == commas + 1).then_some(given)
+}
+
+/// LRM 10.9: the positional pattern that an assignment target is.
+pub(crate) fn target_pattern(e: &SyntaxNode) -> Option<SyntaxNode> {
+    match e.kind() {
+        SyntaxKind::AssignPatternExpr => positional(e).map(|_| e.clone()),
+        SyntaxKind::CastExpr => target_pattern(ast::last_expr(e).as_ref()?),
+        _ => None,
+    }
+}
+
+/// Whether a bit of a constant pattern matches any bit.
+fn is_wild(b: Bit, kind: CaseKind) -> bool {
+    match kind {
+        CaseKind::Casez => b == Bit::Z,
+        CaseKind::Casex => !b.is_known(),
+        CaseKind::Case | CaseKind::Inside => false,
+    }
+}
+
 /// Whether an expression holds a `matches` condition.
 pub(crate) fn has_matches(e: &SyntaxNode) -> bool {
     match e.kind() {
         SyntaxKind::MatchesExpr => true,
         SyntaxKind::BinaryExpr => {
-            ast::operator(e) == Some(SyntaxKind::AmpAmpAmp) && ast::exprs(e).iter().any(has_matches)
+            ast::operator(e) == Some(SyntaxKind::AmpAmpAmp)
+                && ast::exprs(e).any(|x| has_matches(&x))
         }
         _ => false,
     }
 }
 
+/// Most elements an array concatenation is taken apart into.
+const MAX_ELEMENTS: usize = 1 << 16;
+
 impl Elab<'_> {
+    /// LRM 10.10: the items of an array concatenation assigned to the array
+    /// type `ty`, with the type of those that are arrays of elements
+    /// themselves.
+    pub(crate) fn array_items(
+        &mut self,
+        env: &Env,
+        e: &SyntaxNode,
+        ty: &Ty,
+    ) -> Option<Vec<(SyntaxNode, Option<Ty>)>> {
+        if e.kind() != SyntaxKind::ConcatExpr || !takes_type(e, ty) {
+            return None;
+        }
+        let depth = ty.unpacked.len();
+        let mut items = Vec::new();
+        for x in ast::exprs(e) {
+            let array = self.array_ty(env, &x);
+            items.push((x, array.filter(|t| t.unpacked.len() >= depth)));
+        }
+        Some(items)
+    }
+
+    /// LRM 10.9: an assignment pattern has one value for each element or
+    /// member of its type `ty`.
+    pub(crate) fn check_pattern(&mut self, env: &Env, ty: &Ty, e: &SyntaxNode, span: Option<Span>) {
+        use Base::{Byte, Int, Integer, Longint, Shortint, Time};
+        let whole = matches!(ty.base, Byte | Shortint | Int | Longint | Integer | Time);
+        let bits = whole.then(|| (i64::from(ty.width()) - 1, 0));
+        let dim = ty.unpacked.first().or(ty.packed.first()).copied().or(bits);
+        let (want, what) = match dim {
+            Some(d) => (dim_size(d) as usize, "elements"),
+            None if ty.base == Base::Struct => (ty.members.len(), "members"),
+            None => return,
+        };
+        let items = self.pattern_items(env, e, ty);
+        let given = items.positional.len();
+        let keyed = !items.keyed.is_empty() || !items.rest.is_empty();
+        if given != want && !keyed {
+            let message = format!("assignment pattern has {} for {want} {what}", values(given));
+            self.diag(Code::PatternCount, span, message);
+        }
+        let elem = match ty.unpacked.is_empty() && ty.packed.is_empty() {
+            true => Ty::logic(1, false),
+            false => select_elem(ty),
+        };
+        let part = |k: usize| match dim {
+            Some(_) => Some(&elem),
+            None => ty.members.get(k).map(|m| &m.ty),
+        };
+        for (k, x) in items.positional.iter().enumerate() {
+            if let Some(t) = part(k) {
+                self.shape_check(env, t, x, self.lib.span(x));
+            }
+        }
+        let mut named = HashSet::new();
+        for (key, x) in &items.keyed {
+            let k = match dim {
+                Some((l, r)) => self.eval_self(env, key).as_i64().and_then(|i| {
+                    let k = if l <= r {
+                        i.checked_sub(l)
+                    } else {
+                        l.checked_sub(i)
+                    };
+                    usize::try_from(k?).ok().filter(|k| *k < want)
+                }),
+                None => member_key(ty, key),
+            };
+            let Some(k) = k else {
+                let text = ast::text(key);
+                let (code, message) = match dim {
+                    Some((l, r)) => (
+                        Code::PatternCount,
+                        format!(
+                            "assignment pattern has a value for element {text} outside [{l}:{r}]"
+                        ),
+                    ),
+                    None => (
+                        Code::Undeclared,
+                        format!("structure has no member '{text}'"),
+                    ),
+                };
+                self.diag(code, self.lib.span(key), message);
+                continue;
+            };
+            named.insert(k);
+            if let Some(t) = part(k) {
+                self.shape_check(env, t, x, self.lib.span(x));
+            }
+        }
+        let nested = |x: &SyntaxNode| takes_type(x, ty);
+        if items.rest.values().any(nested) {
+            for k in (0..want).filter(|k| *k >= given && !named.contains(k)) {
+                if let Some(t) = part(k) {
+                    self.check_rest(env, &items.rest, t);
+                }
+                if dim.is_some() {
+                    break;
+                }
+            }
+        }
+        if items.rest.is_empty() && !items.keyed.is_empty() && given == 0 && named.len() < want {
+            let given = values(named.len());
+            let message = format!("assignment pattern has {given} for {want} {what}");
+            self.diag(Code::PatternCount, span, message);
+        }
+    }
+
+    /// Checks the patterns that type keys and `default:` give to a `ty`.
+    fn check_rest(&mut self, env: &Env, rest: &Rest, ty: &Ty) {
+        if let Some(x) = self.rest_item(env, rest, ty) {
+            self.shape_check(env, ty, &x, self.lib.span(&x));
+        } else if is_structure(ty) {
+            for m in ty.members.iter() {
+                self.check_rest(env, rest, &m.ty);
+            }
+        } else if is_aggregate(ty) {
+            self.check_rest(env, rest, &select_elem(ty));
+        }
+    }
+
+    /// The type of an expression whose value is an unpacked array.
+    pub(crate) fn array_ty(&mut self, env: &Env, x: &SyntaxNode) -> Option<Ty> {
+        let ty = match x.kind() {
+            SyntaxKind::ParenExpr => self.array_ty(env, ast::first_expr(x).as_ref()?),
+            SyntaxKind::ConditionalExpr => self.array_ty(env, ast::nth_expr(x, 1).as_ref()?),
+            _ => self.expr_ty(env, x),
+        };
+        ty.filter(|t| !t.unpacked.is_empty())
+    }
+
+    pub(crate) fn eval_array_concat(
+        &mut self,
+        env: &Env,
+        e: &SyntaxNode,
+        ty: &Ty,
+    ) -> Option<Value> {
+        let items = self.array_items(env, e, ty)?;
+        let elem = select_elem(ty);
+        let count = ty.unpacked.first().map_or(0, |&d| dim_size(d) as usize);
+        let mut out = Vec::new();
+        for (x, array) in items {
+            match array.map(|from| convert(self.eval_self(env, &x), &from)) {
+                Some(Value::Array(v)) => out.extend(v.into_iter().map(|v| convert(v, &elem))),
+                _ => out.push(self.eval_to(env, &x, &elem)),
+            }
+        }
+        let unknown = convert(Value::Logic(LogicVec::xs(1)), &elem);
+        out.resize(count.min(MAX_ELEMENTS), unknown);
+        Some(Value::Array(out))
+    }
+
+    /// An array concatenation as one concatenation, its leftmost element in
+    /// the highest bits; `None` when it does not have the elements of `ty`.
+    pub(crate) fn lower_array_concat(
+        &mut self,
+        env: &Env,
+        e: &SyntaxNode,
+        ty: &Ty,
+        dflt: Span,
+    ) -> Option<Expr> {
+        let items = self.array_items(env, e, ty)?;
+        let elem = select_elem(ty);
+        let width = total_width(&elem);
+        let mut parts = Vec::new();
+        for (x, array) in items {
+            let Some(from) = array else {
+                parts.push(self.lower_to(env, &x, &elem, dflt));
+                continue;
+            };
+            let value = self.lower_expr(env, &x, dflt);
+            let one = select_elem(&from);
+            let each = total_width(&one);
+            if each == width {
+                parts.push(value);
+                continue;
+            }
+            let count = dim_size(*from.unpacked.first()?);
+            let arrays = !one.unpacked.is_empty() || !elem.unpacked.is_empty();
+            if arrays || count as usize > MAX_ELEMENTS {
+                return None;
+            }
+            for k in (0..count).rev() {
+                let bits = slice_expr(&value, k.checked_mul(each)?, each);
+                let signed = one.signed;
+                parts.push(resize_expr(Expr { signed, ..bits }, width));
+            }
+        }
+        let total = parts.iter().map(|p| p.width).fold(0, u32::saturating_add);
+        if total != total_width(ty) {
+            return None;
+        }
+        Some(Expr {
+            kind: match <[Expr; 1]>::try_from(parts) {
+                Ok([one]) => one.kind,
+                Err(parts) => ExprKind::Concat(parts),
+            },
+            width: total,
+            signed: false,
+            span: self.span_or(e, dflt),
+        })
+    }
+
     /// LRM 7.3.2: the tag in the high bits, the member value right-justified
     /// in the low bits, and the bits between them undefined.
     pub(crate) fn eval_tagged(&mut self, env: &Env, e: &SyntaxNode, ty: &Ty) -> Value {
         let width = total_width(ty).max(1);
         let Some((tag, member)) = tagged_member(ty, e) else {
+            self.no_value(env, e);
             return Value::Logic(LogicVec::xs(width));
         };
         let mw = total_width(&member);
-        let value = match ast::exprs(e).first() {
+        let value = match ast::first_expr(e).as_ref() {
             Some(x) if mw > 0 => flatten(&self.eval_to(env, x, &member)),
             _ => None,
         };
@@ -141,7 +394,7 @@ impl Elab<'_> {
             parts.push(konst(undefined(ty, gap), span));
         }
         if mw > 0 {
-            parts.push(match ast::exprs(e).first() {
+            parts.push(match ast::first_expr(e).as_ref() {
                 Some(x) => self.lower_to(env, x, &member, span),
                 None => konst(LogicVec::zeros(mw), span),
             });
@@ -261,11 +514,7 @@ impl Elab<'_> {
             }
             _ => {
                 let want = self.lower_to(env, pat, ty, span);
-                let wild = |b: Bit| match kind {
-                    CaseKind::Casez => b == Bit::Z,
-                    CaseKind::Casex => !b.is_known(),
-                    CaseKind::Case | CaseKind::Inside => false,
-                };
+                let wild = |b: Bit| is_wild(b, kind);
                 let mask = match &want.kind {
                     ExprKind::Const(v) if (0..v.width()).any(|i| wild(v.get(i))) => {
                         let bits: Vec<Bit> = (0..v.width())
@@ -293,6 +542,125 @@ impl Elab<'_> {
                 })
             }
         }
+    }
+
+    /// LRM 12.6: whether `pat` matches the constant `val` of type `ty`, as
+    /// `lower_match_pattern` decides it at run time.
+    fn matches_value(
+        &mut self,
+        env: &Env,
+        pat: &SyntaxNode,
+        val: &LogicVec,
+        ty: &Ty,
+        kind: CaseKind,
+        binds: &mut Vec<ItemArg>,
+    ) -> bool {
+        match pat.kind() {
+            SyntaxKind::VarPattern => {
+                binds.extend(ast::name_of(pat).map(|name| ItemArg {
+                    name,
+                    ty: ty.clone(),
+                    index: 0,
+                    value: Some(val.clone().with_signed(ty.signed)),
+                    expr: None,
+                }));
+                true
+            }
+            SyntaxKind::WildcardPattern => true,
+            SyntaxKind::TaggedPattern => {
+                let Some((tag, member)) = tagged_member(ty, pat) else {
+                    self.no_value(env, pat);
+                    return false;
+                };
+                let low = total_width(ty).max(1) - ty.tag_width;
+                let found = val.part_select(Some(i64::from(low)), ty.tag_width.max(1));
+                if ty.tag_width > 0 && found.to_u64() != Some(tag) {
+                    return false;
+                }
+                let part = val.part_select(Some(0), total_width(&member).max(1));
+                inner_pattern(pat)
+                    .is_none_or(|p| self.matches_value(env, &p, &part, &member, kind, binds))
+            }
+            SyntaxKind::StructPattern => struct_parts(ty, pat).into_iter().all(|(k, p)| {
+                let m = ty.members[k].clone();
+                let part = val.part_select(Some(m.offset.into()), total_width(&m.ty).max(1));
+                self.matches_value(env, &p, &part, &m.ty, kind, binds)
+            }),
+            _ => match flatten(&self.eval_to(env, pat, ty)) {
+                Some(want) => (0..want.width()).all(|i| {
+                    let b = want.get(i);
+                    is_wild(b, kind) || b == val.get(i)
+                }),
+                None => false,
+            },
+        }
+    }
+
+    /// Whether the constant condition `e` holds, and the pattern variables it
+    /// binds. LRM 12.4: an unknown condition does not hold.
+    pub(crate) fn cond_holds(&mut self, env: &Env, e: &SyntaxNode) -> (bool, Vec<ItemArg>) {
+        let mut binds = Vec::new();
+        (self.predicate_holds(env, e, &mut binds), binds)
+    }
+
+    fn predicate_holds(&mut self, env: &Env, e: &SyntaxNode, binds: &mut Vec<ItemArg>) -> bool {
+        let inner;
+        let at = match binds.is_empty() {
+            true => env,
+            false => {
+                inner = bound(env, binds);
+                &inner
+            }
+        };
+        match e.kind() {
+            SyntaxKind::BinaryExpr if ast::operator(e) == Some(SyntaxKind::AmpAmpAmp) => {
+                let parts: Vec<SyntaxNode> = ast::exprs(e).collect();
+                parts.iter().all(|x| self.predicate_holds(env, x, binds))
+            }
+            SyntaxKind::MatchesExpr => {
+                let mut c = e.children();
+                let (Some(sel), Some(pat)) = (c.next(), c.next()) else {
+                    return false;
+                };
+                let ty = self.selector_ty(at, &sel);
+                let val = flatten(&self.eval_to(at, &sel, &ty));
+                val.is_some_and(|v| self.matches_value(at, &pat, &v, &ty, CaseKind::Case, binds))
+            }
+            _ => truth(&self.eval_self(at, e)) == Some(true),
+        }
+    }
+
+    /// The statement that `case (selector) matches` runs when its selector is
+    /// constant, with the pattern variables it sees.
+    pub(crate) fn case_match(
+        &mut self,
+        env: &Env,
+        s: &SyntaxNode,
+        selector: &SyntaxNode,
+    ) -> Option<(SyntaxNode, Vec<ItemArg>)> {
+        let kind = case_kind(s);
+        let ty = self.selector_ty(env, selector);
+        let val = flatten(&self.eval_to(env, selector, &ty))?;
+        let mut default = None;
+        for item in ast::children(s, SyntaxKind::CaseItem) {
+            let body = item_body(&item);
+            if ast::has_token(&item, SyntaxKind::KwDefault) {
+                default = body;
+                continue;
+            }
+            let mut parts = item.children().filter(|c| is_pattern(c.kind()));
+            let Some(pat) = parts.next() else { continue };
+            let mut binds = Vec::new();
+            let hit = self.matches_value(env, &pat, &val, &ty, kind, &mut binds)
+                && parts.next().is_none_or(|guard| {
+                    let guard = self.eval_self(&bound(env, &binds), &guard);
+                    truth(&guard) == Some(true)
+                });
+            if hit {
+                return body.map(|b| (b, binds));
+            }
+        }
+        default.map(|b| (b, Vec::new()))
     }
 
     /// LRM 12.6.2: the condition `e matches p &&& c ...`, with the pattern
@@ -348,7 +716,7 @@ impl Elab<'_> {
         e: &SyntaxNode,
         dflt: Span,
     ) -> Option<Expr> {
-        let sub = ast::exprs(e);
+        let sub: Vec<SyntaxNode> = ast::exprs(e).collect();
         let (c, a, b) = (sub.first()?, sub.get(1)?, sub.get(2)?);
         let (cond, binds) = self.lower_cond_predicate(env, c, dflt)?;
         let inner = bound(env, &binds);
@@ -398,7 +766,7 @@ impl Elab<'_> {
     /// matches and whose `&&&` condition holds.
     pub(crate) fn lower_case_matches(&mut self, env: &mut Env, s: &SyntaxNode, span: Span) -> Stmt {
         let kind = case_kind(s);
-        let Some(selector) = ast::exprs(s).into_iter().next() else {
+        let Some(selector) = ast::first_expr(s) else {
             return Stmt::Null;
         };
         let ty = self.selector_ty(env, &selector);
@@ -407,10 +775,7 @@ impl Elab<'_> {
         let mut default = None;
         self.jumps.branches += 1;
         for item in ast::children(s, SyntaxKind::CaseItem) {
-            let body = item
-                .children()
-                .filter(|c| !is_pattern(c.kind()) && c.kind() != SyntaxKind::Attribute)
-                .last();
+            let body = item_body(&item);
             if ast::has_token(&item, SyntaxKind::KwDefault) {
                 default = Some(match body {
                     Some(b) => self.lower_stmt(env, &b, span),

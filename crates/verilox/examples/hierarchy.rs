@@ -28,14 +28,14 @@ fn main() -> ExitCode {
             .params
             .iter()
             .filter(|p| !p.local)
-            .map(|p| format!("{}={}", p.name, p.value.display()))
+            .map(|p| format!(" {}={}", p.name, p.value.display()))
             .collect();
         println!(
-            "{}{} ({}) {}",
+            "{}{} ({}){}",
             "  ".repeat(depth),
             inst.name,
             inst.definition,
-            params.join(" ")
+            params.concat()
         );
     }
     if compiled.has_errors() {

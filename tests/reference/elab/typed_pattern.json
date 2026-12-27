@@ -1,0 +1,58 @@
+{
+  "fixture": "elab/typed_pattern",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "A": "[4'b1,4'b10]",
+        "BITS": "9",
+        "CHOICE": "9'd5",
+        "CONST": "12",
+        "FROM_BITS": "[4'b101,4'b1010]",
+        "G": "4'b1000",
+        "K": "9'd8",
+        "LIKE": "9'd511",
+        "LIST": "[3,4]",
+        "MEMBER": "7",
+        "N": "13'd54",
+        "T": "type logic[3:0]",
+        "TARGETS": "67",
+        "U": "9'd9",
+        "V": "-2147483648",
+        "W": "8'd240"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "v",
+          "signed": false,
+          "type": "logic[3:0]$[0:1]",
+          "unpacked": [
+            2
+          ],
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "C": "9'd18",
+        "D": "4'b1111"
+      },
+      "path": "top.u",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

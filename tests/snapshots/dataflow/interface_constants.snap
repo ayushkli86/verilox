@@ -1,0 +1,54 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constants of the bound interface in expressions: an enum value, a member of a structure, a table at a run-time index, a string and a real"
+input_file: tests/fixtures/dataflow/interface_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.x
+  comb input
+  read by top.i.x
+top.k
+  comb input
+  read by top.u.k
+top.busy
+  comb connection @25:8 <- top.u.busy
+top.t
+  comb connection @25:8 <- top.u.t
+top.r
+  comb connection @25:8 <- top.u.r
+top.s
+  comb connection @25:8 <- top.u.s
+top.i.x
+  comb connection @24:10 <- top.x
+  read by top.i.state
+top.i.state
+  comb assign @11:10 <- top.i.x
+  read by top.u.busy
+top.u.k
+  comb connection @25:8 <- top.k
+  read by top.u.t
+top.u.busy
+  comb assign @17:10 <- (top.i.state == 2'b10)
+  read by top.busy
+top.u.t
+  comb assign @18:10 <- 64'h300000004[top.u.k * -32 + 32 +: 32]
+  read by top.t
+top.u.r
+  comb assign @19:10 <- 32'd5
+  read by top.r
+top.u.s
+  comb assign @20:10 <- 32'd8
+  read by top.s
+-- constants --
+top.u.r = 32'd5
+top.u.s = 32'd8
+-- cones --
+fan-out of top.x: top.busy
+fan-out of top.k: top.t
+fan-in of top.busy: top.x
+fan-in of top.t: top.k
+fan-in of top.r: (none)
+fan-in of top.s: (none)

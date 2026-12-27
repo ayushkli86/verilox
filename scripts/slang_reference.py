@@ -58,7 +58,7 @@ DIRECTIONS = {"In": "input", "Out": "output", "InOut": "inout", "Ref": "ref"}
 
 
 def header(src: str) -> dict:
-    h = {"define": [], "include": [], "library": []}
+    h = {"define": [], "parameter": [], "include": [], "library": []}
     for line in src.splitlines():
         s = line.strip()
         if not s:
@@ -69,7 +69,7 @@ def header(src: str) -> dict:
         if not m:
             continue
         key, val = m.group(1), (m.group(2) or "").strip()
-        if key in ("define", "include", "library"):
+        if key in ("define", "parameter", "include", "library"):
             h[key].append(val)
         else:
             h[key] = val or True
@@ -88,6 +88,8 @@ def compile_fixture(path: Path, h: dict):
         args += ["--single-unit", "--libraries-inherit-macros"]
     for d in h["define"]:
         args += ["-D", d]
+    for p in h["parameter"]:
+        args += ["-G", re.sub(r"(['\"])", r"\\\1", p.replace(" ", ""))]
     if h.get("top") not in (None, "auto"):
         args += ["--top", h["top"]]
     if h.get("blackbox"):
@@ -117,6 +119,21 @@ def param_value(v) -> str:
     return text
 
 
+def bit_width(t) -> int:
+    # slang gives unpacked structures 0 bits.
+    return int(t.bitstreamWidth if t.isUnpackedStruct else t.bitWidth)
+
+
+def type_param(t) -> str:
+    # verilox writes structures and enums without a name as a vector.
+    shape = t.canonicalType
+    if t.isAlias:
+        return str(t)
+    if shape.isStruct or shape.isEnum:
+        return f"logic[{bit_width(shape) - 1}:0]"
+    return str(t)
+
+
 def type_info(sym) -> dict:
     t = sym.type
     # slang gives unpacked arrays 0 bits and no signedness, so describe the
@@ -128,7 +145,7 @@ def type_info(sym) -> dict:
             raise RuntimeError(f"{sym.hierarchicalPath}: unsupported unpacked array type {t}")
         dims.append(int(elem.range.width))
         elem = elem.elementType.canonicalType
-    info = {"type": str(t), "width": int(elem.bitWidth), "signed": bool(elem.isSigned)}
+    info = {"type": str(t), "width": bit_width(elem), "signed": bool(elem.isSigned)}
     if dims:
         info["unpacked"] = dims
     return info
@@ -174,7 +191,7 @@ def walk(scope, inst_path: str, rec: dict, instances: list, in_generate: bool = 
                 rec["params"][m.name] = param_value(m.value)
         elif k == K.TypeParameter:
             if not in_generate:
-                rec["params"][m.name] = "type " + str(m.targetType.type)
+                rec["params"][m.name] = "type " + type_param(m.targetType.type)
         elif k == K.Port:
             rec["ports"].append({"name": m.name, "direction": DIRECTIONS[m.direction.name]})
         elif k == K.InterfacePort:

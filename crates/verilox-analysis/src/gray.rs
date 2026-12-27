@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap, HashSet};
+use std::slice::from_ref;
 
 use verilox_elab::SignalId;
 
+use crate::clock::Clock;
 use crate::dataflow::{Dataflow, DriverKind, Origin, Register, Reset};
 use crate::follow::{bit_of, End, Term};
+use crate::gating::{one_bit, Bit};
 use crate::node::{Node, NodeRef};
 use crate::select::SignalBits;
+use crate::stored::Registers;
 
 /// Most steps from a bit to the number it belongs to.
 const STEPS: usize = 256;
@@ -32,7 +36,8 @@ enum Digit {
 }
 
 /// Bit `at` of `n` past wires and selects.
-fn digit(df: &Dataflow, n: &NodeRef, at: u32) -> Digit {
+fn digit(all: &Registers, n: &NodeRef, at: u32) -> Digit {
+    let df = all.df;
     let (mut n, mut at, mut not) = (n.clone(), at, false);
     for _ in 0..STEPS {
         let next = match bit_of(&n, at) {
@@ -53,7 +58,13 @@ fn digit(df: &Dataflow, n: &NodeRef, at: u32) -> Digit {
                     (End::Logic, Some(d)) if !matches!(d.origin, Origin::Cell { .. }) => {
                         Some((d.value.clone(), root.bit - d.lsb))
                     }
-                    _ => return Digit::Of(Number::Signal(root.signal), root.bit, not),
+                    _ => {
+                        let (signal, bit) = match root.end {
+                            End::State(driver) => all.name(driver, (root.signal, root.bit)),
+                            _ => (root.signal, root.bit),
+                        };
+                        return Digit::Of(Number::Signal(signal), bit, not);
+                    }
                 }
             }
             Term::Logic => inner(&n, at),
@@ -67,7 +78,7 @@ fn digit(df: &Dataflow, n: &NodeRef, at: u32) -> Digit {
 }
 
 /// The operand that bit `at` of `n` is a bit of, when `n` only moves bits.
-fn inner(n: &NodeRef, at: u32) -> Option<(NodeRef, u32)> {
+pub(crate) fn inner(n: &NodeRef, at: u32) -> Option<(NodeRef, u32)> {
     match &**n {
         Node::Slice { base, lsb, .. } => Some((base.clone(), lsb.checked_add(at)?)),
         Node::Op { op, args, .. } => match (&**op, args.as_slice()) {
@@ -99,17 +110,17 @@ fn inner(n: &NodeRef, at: u32) -> Option<(NodeRef, u32)> {
 }
 
 /// The digits that bit `at` of `n` is the exclusive or of.
-fn terms(df: &Dataflow, n: &NodeRef, at: u32) -> Vec<Digit> {
-    let whole = digit(df, n, at);
+fn terms(all: &Registers, n: &NodeRef, at: u32) -> Vec<Digit> {
+    let whole = digit(all, n, at);
     if let Digit::Of(Number::Value(v), at, _) = &whole {
         if let Node::Op { op, args, .. } = &**v {
             let digits: Vec<Digit> = match (&**op, args.as_slice()) {
                 ("^" | "~^", [_, _]) => {
                     let inside = args.iter().filter(|a| a.width().is_none_or(|w| *at < w));
-                    inside.map(|a| digit(df, a, *at)).collect()
+                    inside.map(|a| digit(all, a, *at)).collect()
                 }
                 ("^" | "~^", [a]) if *at == 0 && a.width() == Some(2) => {
-                    vec![digit(df, a, 0), digit(df, a, 1)]
+                    vec![digit(all, a, 0), digit(all, a, 1)]
                 }
                 _ => return vec![whole],
             };
@@ -120,9 +131,9 @@ fn terms(df: &Dataflow, n: &NodeRef, at: u32) -> Vec<Digit> {
     vec![whole]
 }
 
-/// A bit of a register that crosses.
+/// A bit of a register that crosses, as the net that holds it.
 struct Place {
-    bit: SignalBits,
+    bit: Bit,
     /// Its register among those that cross, and the position in it.
     register: usize,
     at: u32,
@@ -137,17 +148,17 @@ enum Load {
     /// This number in Gray code.
     Gray(Number),
     /// The same bits of another signal.
-    Copy(Vec<SignalBits>),
+    Copy(Vec<Bit>),
 }
 
-fn load(df: &Dataflow, places: &[Place], values: &[NodeRef]) -> Option<Load> {
+fn load(all: &Registers, places: &[Place], values: &[NodeRef]) -> Option<Load> {
     let digits: Vec<(&Place, Vec<Digit>)> = places
         .iter()
-        .map(|p| (p, terms(df, &values[p.register], p.at)))
+        .map(|p| (p, terms(all, &values[p.register], p.at)))
         .collect();
     let keeps = |(p, d): &(&Place, Vec<Digit>)| match d.as_slice() {
         [Digit::Of(Number::Value(v), _, false)] => matches!(**v, Node::Hold),
-        [Digit::Of(Number::Signal(s), at, false)] => (*s, *at) == (p.bit.signal, p.bit.lsb),
+        [Digit::Of(Number::Signal(s), at, false)] => (*s, *at) == p.bit,
         _ => false,
     };
     if digits.iter().all(keeps) {
@@ -169,7 +180,7 @@ fn load(df: &Dataflow, places: &[Place], values: &[NodeRef]) -> Option<Load> {
             let Digit::Of(of, at, _) = d else {
                 return None;
             };
-            if *number.get_or_insert(of) != of || *of == Number::Signal(p.bit.signal) {
+            if *number.get_or_insert(of) != of || *of == Number::Signal(p.bit.0) {
                 return None;
             }
             own.push(*at);
@@ -186,7 +197,7 @@ fn load(df: &Dataflow, places: &[Place], values: &[NodeRef]) -> Option<Load> {
             }
             _ => return None,
         };
-        let moved = i64::from(low) - i64::from(p.bit.lsb);
+        let moved = i64::from(low) - i64::from(p.bit.1);
         if *offset.get_or_insert(moved) != moved {
             return None;
         }
@@ -197,8 +208,7 @@ fn load(df: &Dataflow, places: &[Place], values: &[NodeRef]) -> Option<Load> {
             Some(Load::Gray(n.clone()))
         }
         (_, Some(Number::Signal(s))) if pairs.is_empty() => {
-            let bits = single.iter().map(|at| SignalBits::new(*s, *at, 1));
-            Some(Load::Copy(bits.collect()))
+            Some(Load::Copy(single.iter().map(|at| (*s, *at)).collect()))
         }
         _ => None,
     }
@@ -219,6 +229,37 @@ fn related(numbers: &[&Number]) -> bool {
         shared.retain(|s| read.contains(s));
     }
     others.is_empty() || !shared.is_empty()
+}
+
+/// A condition or a clock as the bit that it copies, and whether that is
+/// inverted, when it only does that.
+fn copied(df: &Dataflow, n: &NodeRef) -> (NodeRef, bool) {
+    let Term::Copy {
+        signal,
+        bit,
+        inverted,
+    } = bit_of(n, 0)
+    else {
+        return (n.clone(), false);
+    };
+    let root = df.root(signal, bit);
+    let source = one_bit((root.signal, root.bit));
+    (source, root.inverted != inverted)
+}
+
+/// Whether two registers load at the same edges.
+fn same_clock(df: &Dataflow, a: &Register, b: &Register) -> bool {
+    let of = |c: &Clock| {
+        let (source, inverted) = copied(df, &c.value);
+        (source, c.edge, inverted)
+    };
+    a.clock == b.clock || a.clock.as_ref().map(of) == b.clock.as_ref().map(of)
+}
+
+/// Whether conditions of two registers are the same.
+fn same_conditions(df: &Dataflow, a: &[NodeRef], b: &[NodeRef]) -> bool {
+    let same = |(a, b)| a == b || copied(df, a) == copied(df, b);
+    a.len() == b.len() && a.iter().zip(b).all(same)
 }
 
 /// The value of the wire that `n` is, and in turn of the one it is.
@@ -266,43 +307,35 @@ fn chosen(values: &[NodeRef]) -> Option<[Vec<NodeRef>; 2]> {
 }
 
 impl Dataflow {
-    /// Whether these bits of a signal, all of registers, hold a number in
+    /// Whether these bits, as the nets that hold registers, are a number in
     /// Gray code, of which one changes at a time, or one such number in each
-    /// element of an array. `register` gives the register of a driver.
-    pub(crate) fn is_gray(
-        &self,
-        bits: &BTreeSet<SignalBits>,
-        register: &dyn Fn(usize) -> Option<usize>,
-    ) -> bool {
-        if self.is_gray_number(bits, register, DELAYS) {
+    /// element of an array.
+    pub(crate) fn is_gray(&self, bits: &BTreeSet<Bit>, all: &Registers) -> bool {
+        if self.is_gray_number(bits, all, DELAYS) {
             return true;
         }
-        let mut words: BTreeMap<u32, BTreeSet<SignalBits>> = BTreeMap::new();
+        let mut words: BTreeMap<Bit, BTreeSet<Bit>> = BTreeMap::new();
         for b in bits {
-            let word = b.lsb / self.numbers.word(b.signal).max(1);
-            words.entry(word).or_default().insert(*b);
+            let word = b.1 / self.numbers.word(b.0).max(1);
+            words.entry((b.0, word)).or_default().insert(*b);
         }
-        let is_gray = |w: &BTreeSet<_>| w.len() > 1 && self.is_gray_number(w, register, DELAYS);
+        let is_gray = |w: &BTreeSet<_>| w.len() > 1 && self.is_gray_number(w, all, DELAYS);
         words.len() > 1 && words.values().all(is_gray)
     }
 
-    fn is_gray_number(
-        &self,
-        bits: &BTreeSet<SignalBits>,
-        register: &dyn Fn(usize) -> Option<usize>,
-        delays: usize,
-    ) -> bool {
+    fn is_gray_number(&self, bits: &BTreeSet<Bit>, all: &Registers, delays: usize) -> bool {
         let mut registers: Vec<&Register> = Vec::new();
         let mut number_of = HashMap::new();
         let mut places = Vec::new();
         for &bit in bits {
-            let Some((i, d, ..)) = self.drivers_in(bit.signal, bit.lsb, bit.end()).next() else {
+            let root = self.root(bit.0, bit.1);
+            let End::State(driver) = root.end else {
                 return false;
             };
-            let place = match number_of.entry(i) {
+            let place = match number_of.entry(driver) {
                 Entry::Occupied(known) => *known.get(),
                 Entry::Vacant(new) => {
-                    let Some(r) = register(i).and_then(|r| self.registers.get(r)) else {
+                    let Some(r) = all.get(driver) else {
                         return false;
                     };
                     registers.push(r);
@@ -312,13 +345,15 @@ impl Dataflow {
             places.push(Place {
                 bit,
                 register: place,
-                at: bit.lsb - d.lsb,
+                at: root.bit - self.drivers[driver].lsb,
             });
         }
         let Some((first, others)) = registers.split_first() else {
             return false;
         };
-        let together = |r: &&Register| r.clock == first.clock && r.enables == first.enables;
+        let together = |r: &&Register| {
+            same_clock(self, r, first) && same_conditions(self, &r.enables, &first.enables)
+        };
         if !others.iter().all(together) {
             return false;
         }
@@ -330,7 +365,8 @@ impl Dataflow {
         for (i, reset) in resets[0].iter().enumerate() {
             let of_all: Vec<NodeRef> = resets
                 .iter()
-                .filter_map(|r| r.get(i).filter(|r| r.when == reset.when))
+                .filter_map(|r| r.get(i))
+                .filter(|r| same_conditions(self, from_ref(&r.when), from_ref(&reset.when)))
                 .map(|r| r.value.clone())
                 .collect();
             if of_all.len() < registers.len() {
@@ -353,7 +389,7 @@ impl Dataflow {
             let driven: Vec<NodeRef> = values.iter().map(|v| driven(self, v)).collect();
             match chosen(&driven) {
                 Some(both) => open.extend(both),
-                None => match load(self, &places, &values) {
+                None => match load(all, &places, &values) {
                     Some(l) if loads.contains(&l) => {}
                     Some(l) => loads.push(l),
                     None => return false,
@@ -383,23 +419,20 @@ impl Dataflow {
                 delays > 0
                     && first.enables.is_empty()
                     && rest.count() == 1
-                    && self.same_clock(&from, first, register)
-                    && self.is_gray_number(&from, register, delays - 1)
+                    && self.all_have_clock_of(&from, first, all)
+                    && self.is_gray_number(&from, all, delays - 1)
             }
         }
     }
 
     /// Whether all `bits` are of registers with the clock of `other`.
-    fn same_clock(
-        &self,
-        bits: &BTreeSet<SignalBits>,
-        other: &Register,
-        register: &dyn Fn(usize) -> Option<usize>,
-    ) -> bool {
+    fn all_have_clock_of(&self, bits: &BTreeSet<Bit>, other: &Register, all: &Registers) -> bool {
         bits.iter().all(|b| {
-            let driver = self.drivers_in(b.signal, b.lsb, b.end()).next();
-            let of = driver.and_then(|(i, ..)| register(i));
-            of.is_some_and(|r| self.registers[r].clock == other.clock)
+            let r = match self.root(b.0, b.1).end {
+                End::State(driver) => all.get(driver),
+                _ => None,
+            };
+            r.is_some_and(|r| same_clock(self, r, other))
         })
     }
 }

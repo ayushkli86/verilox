@@ -1,0 +1,74 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a read after a blocking write to a memory in the same block gives the new data where the addresses are equal, and is no race"
+input_file: tests/fixtures/dataflow/memory_new_data.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.we
+  comb input
+  read by top.q, top.flags, top.seen, top.ram
+top.be
+  comb input
+  read by top.bytes, top.lanes
+top.wa
+  comb input
+  read by top.q, top.bytes, top.ram, top.lanes
+top.ra
+  comb input
+  read by top.q, top.bytes
+top.d
+  comb input
+  read by top.q, top.bytes, top.flags, top.seen, top.ram, top.lanes
+top.at
+  comb input
+  read by top.flags, top.seen
+top.q
+  register always @8:3 <- ((top.we && (top.wa == top.ra)) ? top.d : top.ram[top.ra])
+top.bytes
+  register always @12:3 <- ((top.be[1] && (top.wa == top.ra)) ? {top.d[15:8], ((top.be[0] && (top.wa == top.ra)) ? {top.lanes[top.ra][15:8], top.d[7:0]} : top.lanes[top.ra])[7:0]} : ((top.be[0] && (top.wa == top.ra)) ? {top.lanes[top.ra][15:8], top.d[7:0]} : top.lanes[top.ra]))
+top.flags
+  memory <- write(top.at, top.d[0], top.we)
+  read by top.seen
+top.seen
+  register always @16:3 <- {((top.we && (top.at == 2'b11)) ? top.d[0] : top.flags[3]), ((top.we && (top.at == 2'b10)) ? top.d[0] : top.flags[2]), ((top.we && (top.at == 2'b1)) ? top.d[0] : top.flags[1]), ((top.we && (top.at == 2'b0)) ? top.d[0] : top.flags[0])}
+top.ram
+  memory <- write(top.wa, top.d, top.we)
+  read by top.q
+top.lanes
+  memory <- write(top.wa, top.d[7:0], top.be[0], top.wa, top.d[15:8], top.be[1])
+  read by top.bytes
+-- registers --
+top.q: clock posedge top.clk, next ((top.we && (top.wa == top.ra)) ? top.d : top.ram[top.ra])
+top.bytes: clock posedge top.clk, next ((top.be[1] && (top.wa == top.ra)) ? {top.d[15:8], ((top.be[0] && (top.wa == top.ra)) ? {top.lanes[top.ra][15:8], top.d[7:0]} : top.lanes[top.ra])[7:0]} : ((top.be[0] && (top.wa == top.ra)) ? {top.lanes[top.ra][15:8], top.d[7:0]} : top.lanes[top.ra]))
+top.seen: clock posedge top.clk, next {((top.we && (top.at == 2'b11)) ? top.d[0] : top.flags[3]), ((top.we && (top.at == 2'b10)) ? top.d[0] : top.flags[2]), ((top.we && (top.at == 2'b1)) ? top.d[0] : top.flags[1]), ((top.we && (top.at == 2'b0)) ? top.d[0] : top.flags[0])}
+-- memories --
+top.flags: 1 x 4
+  write: clock posedge top.clk, enable top.we, address top.at, data top.d[0]
+top.ram: 1024 x 16
+  write: clock posedge top.clk, enable top.we, address top.wa, data top.d
+  read: address top.ra to top.q, synchronous
+top.lanes: 1024 x 16
+  write: clock posedge top.clk, enable top.be[0], address top.wa, element top.lanes[top.wa][7:0], data top.d[7:0]
+  write: clock posedge top.clk, enable top.be[1], address top.wa, element top.lanes[top.wa][15:8], data top.d[15:8]
+  read: address top.ra to top.bytes, synchronous
+  read: address top.ra to top.bytes, synchronous
+  read: address top.ra to top.bytes, synchronous
+  read: address top.ra to top.bytes, synchronous
+-- cones --
+fan-out of top.clk: top.q, top.bytes, top.flags, top.seen, top.ram, top.lanes
+fan-out of top.we: top.q, top.flags, top.seen, top.ram
+fan-out of top.be: top.bytes, top.lanes
+fan-out of top.wa: top.q, top.bytes, top.ram, top.lanes
+fan-out of top.ra: top.q, top.bytes
+fan-out of top.d: top.q, top.bytes, top.flags, top.seen, top.ram, top.lanes
+fan-out of top.at: top.flags, top.seen
+fan-in of top.q: top.we, top.wa, top.ra, top.d, top.ram
+fan-in of top.bytes: top.be, top.wa, top.ra, top.d, top.lanes
+fan-in of top.flags: top.we, top.d, top.at
+fan-in of top.seen: top.we, top.d, top.at, top.flags

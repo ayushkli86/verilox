@@ -7,10 +7,12 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use verilox_const::{Bit, LogicVec};
-use verilox_elab::internal::logic_text;
+use verilox_elab::internal::{is_deep, logic_text, Tree};
 use verilox_elab::ir::Expr;
 use verilox_elab::{Design, SignalId, Ty};
+use verilox_span::internal::on_large_stack;
 
+use crate::exec::pure;
 use crate::select::write_select;
 
 /// A symbolic value: what a signal holds after a process runs, in terms of
@@ -38,6 +40,8 @@ pub enum Node {
         signal: SignalId,
         /// Position.
         index: NodeRef,
+        /// Whether the position is a signed number of the width of `index`.
+        signed: bool,
         /// Number of bits.
         width: u32,
         /// Bits between two positions, negative when a higher index is
@@ -53,6 +57,8 @@ pub enum Node {
         base: NodeRef,
         /// Position.
         index: NodeRef,
+        /// Whether the position is a signed number of the width of `index`.
+        signed: bool,
         /// Number of bits.
         width: u32,
         /// Bits between two positions, negative when a higher index is
@@ -73,7 +79,8 @@ pub enum Node {
         /// operator works on are extended, with their sign when `signed`.
         width: u32,
         /// Whether it works on signed numbers; for a comparison, whether it
-        /// compares them.
+        /// compares them. The exponent of `**` has a sign of its own: it is
+        /// signed when it is a signed constant or a `$signed`.
         signed: bool,
     },
     /// Bits of another value.
@@ -209,7 +216,10 @@ impl From<&Expr> for NodeRef {
     /// The value of an expression outside a procedure, such as a port
     /// connection.
     fn from(expr: &Expr) -> NodeRef {
-        crate::exec::pure(expr)
+        match is_deep([Tree::Expr(expr)]) {
+            true => on_large_stack(|| pure(expr)),
+            false => pure(expr),
+        }
     }
 }
 
@@ -316,6 +326,11 @@ impl NodeRef {
         shared.then(|| self.address())
     }
 
+    /// Whether some value has it as a part.
+    pub(crate) fn is_part(&self) -> bool {
+        Arc::strong_count(&self.0) > 1
+    }
+
     fn may_equal(&self, other: &NodeRef) -> bool {
         let (a, b) = (&self.0.facts, &other.0.facts);
         a.hash == b.hash && a.size == b.size && a.depth == b.depth
@@ -346,6 +361,9 @@ impl NodeRef {
 
 /// Something about each part of a value that is used more than once.
 pub(crate) type ByPart<T> = HashMap<*const Node, T, BuildHasherDefault<Mix>>;
+
+/// Something about values, by what they hold.
+pub(crate) type ByValue<T> = HashMap<NodeRef, T, BuildHasherDefault<Mix>>;
 
 pub(crate) type BySignal<T> = HashMap<SignalId, T, BuildHasherDefault<Mix>>;
 
@@ -393,9 +411,8 @@ impl Node {
             Node::Const(_) | Node::Signal { .. } | Node::Hold => {}
             Node::Dynamic { index: n, .. } | Node::Slice { base: n, .. } => *n = next(n),
             Node::Select { base, index, .. } => (*base, *index) = (next(base), next(index)),
-            Node::Op { args, .. } | Node::Unknown(args) => {
-                args.iter_mut().for_each(|a| *a = next(a));
-            }
+            Node::Op { op, args, .. } => *args = replaced(op, args, new.collect()),
+            Node::Unknown(args) => args.iter_mut().for_each(|a| *a = next(a)),
             Node::Mux {
                 cond,
                 then_value,
@@ -418,17 +435,19 @@ impl Node {
             Node::Signal { signal, lsb, width } => (signal, lsb, width).hash(state),
             Node::Dynamic {
                 signal,
+                signed,
                 width,
                 stride,
                 bias,
                 ..
-            } => (signal, width, stride, bias).hash(state),
+            } => (signal, signed, width, stride, bias).hash(state),
             Node::Select {
+                signed,
                 width,
                 stride,
                 bias,
                 ..
-            } => (width, stride, bias).hash(state),
+            } => (signed, width, stride, bias).hash(state),
             Node::Op {
                 op,
                 args,
@@ -457,6 +476,7 @@ impl Node {
             (
                 Node::Dynamic {
                     signal,
+                    signed,
                     width,
                     stride,
                     bias,
@@ -464,26 +484,29 @@ impl Node {
                 },
                 Node::Dynamic {
                     signal: s,
+                    signed: n,
                     width: w,
                     stride: t,
                     bias: b,
                     ..
                 },
-            ) => (signal, width, stride, bias) == (s, w, t, b),
+            ) => (signal, signed, width, stride, bias) == (s, n, w, t, b),
             (
                 Node::Select {
+                    signed,
                     width,
                     stride,
                     bias,
                     ..
                 },
                 Node::Select {
+                    signed: n,
                     width: w,
                     stride: t,
                     bias: b,
                     ..
                 },
-            ) => (width, stride, bias) == (w, t, b),
+            ) => (signed, width, stride, bias) == (n, w, t, b),
             (
                 Node::Op {
                     op,
@@ -520,21 +543,30 @@ impl Node {
     /// Calls `f` on this node and every node below it. A part that a value of
     /// more than 65,536 nodes uses several times is visited once.
     pub fn visit(&self, f: &mut impl FnMut(&Node)) {
-        self.walk(self.size() > LARGE, f);
+        self.walk(self.size() > LARGE, &[], f);
     }
 
     /// [`Node::visit`] that visits every part once.
     pub(crate) fn visit_parts(&self, f: &mut impl FnMut(&Node)) {
-        self.walk(true, f);
+        self.walk(true, &[], f);
     }
 
-    fn walk(&self, once: bool, f: &mut impl FnMut(&Node)) {
+    /// [`Node::visit_parts`] without the parts that equal one of `known`.
+    pub(crate) fn visit_unknown_parts(&self, known: &[NodeRef], f: &mut impl FnMut(&Node)) {
+        self.walk(true, known, f);
+    }
+
+    fn walk(&self, once: bool, skip: &[NodeRef], f: &mut impl FnMut(&Node)) {
         let mut seen: ByPart<()> = HashMap::default();
         let mut open = Vec::new();
         let mut n = self;
         loop {
-            f(n);
+            let skipped = skip.iter().any(|s| **s == *n);
+            if !skipped {
+                f(n);
+            }
             match n {
+                _ if skipped => {}
                 Node::Const(_) | Node::Signal { .. } | Node::Hold => {}
                 Node::Op { args, .. } | Node::Unknown(args) => open.extend(args.iter().rev()),
                 _ => open.extend(n.operands().rev()),
@@ -712,6 +744,79 @@ impl Node {
         }
     }
 
+    /// What stands before and after the index of a select from a signal, from
+    /// the names of the bits at two indexes that differ in nothing else.
+    fn around_index(
+        &self,
+        name: &impl Fn(&mut String, SignalId, u32, u32),
+    ) -> Option<(String, String)> {
+        let Node::Dynamic {
+            signal,
+            index,
+            width,
+            stride,
+            bias,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        // An index over several rows counts from the first word of all.
+        let most = index.width().filter(|w| *w < 32).map(|w| (1i64 << w) - 1);
+        let at = |k: i64| {
+            let lsb = bias.checked_add(k.checked_mul(*stride)?)?;
+            let mut text = String::new();
+            name(&mut text, *signal, u32::try_from(lsb).ok()?, *width);
+            Some(text)
+        };
+        // LRM 11.5.1: `+:` counts up from its index and `-:` down.
+        let kind = |text: &str, k: i64| {
+            if text == k.to_string() {
+                return Some(String::new());
+            }
+            let (a, b) = text.split_once(':')?;
+            let (a, b): (i64, i64) = (a.parse().ok()?, b.parse().ok()?);
+            let (low, high) = (a.min(b), a.max(b));
+            let count = high - low + 1;
+            match (low == k, high == k) {
+                (true, _) => Some(format!(" +: {count}")),
+                (_, true) => Some(format!(" -: {count}")),
+                _ => None,
+            }
+        };
+        let mut whole = String::new();
+        name(&mut whole, *signal, 0, u32::MAX);
+        let both = |k: i64| {
+            let (a, b) = (at(k)?, at(k + 1)?);
+            for (open, _) in a.match_indices('[') {
+                let index = |text: &'_ str| {
+                    let end = open + text.get(open..)?.find(']')?;
+                    Some((
+                        text.get(open + 1..end)?.to_string(),
+                        text[end..].to_string(),
+                    ))
+                };
+                let ((x, rest), (y, other)) = (index(&a)?, index(&b)?);
+                if x == y {
+                    continue;
+                }
+                let same = a[..=open] == b[..=open] && rest == other;
+                let row = |t: String| t.get(..=open) == a.get(..=open);
+                let leaves = most.is_none_or(|k| at(k).is_some_and(|t| !row(t)));
+                let inner = a[whole.len()..open].contains('[');
+                let first = at(-1).is_none_or(|t| t[whole.len()..].starts_with("[-"));
+                let same = same && !(inner && first && leaves);
+                let how = kind(&x, k).filter(|how| kind(&y, k + 1).as_ref() == Some(how));
+                return same.then_some((a[..=open].to_string(), how? + &rest));
+            }
+            None
+        };
+        const PROBES: i64 = 8;
+        let first = bias.checked_neg()?.checked_div(*stride)?;
+        let near = (first - 1..first + PROBES).chain(first - PROBES..first - 1);
+        both(0).or_else(|| near.filter_map(both).next())
+    }
+
     /// Appends the text up to the operand after the first `written` ones and
     /// returns that operand, or appends the end of the text.
     fn write_step<'a>(
@@ -725,6 +830,10 @@ impl Node {
             out.push_str(text);
             next.map(|n| &**n)
         };
+        let brackets = |n: &NodeRef| match is_unary(n) && !names.contains_key(&n.address()) {
+            true => ("(", ")"),
+            false => ("", ""),
+        };
         match self {
             Node::Const(v) => then(&logic_text(v), None),
             Node::Signal { signal, lsb, width } => {
@@ -732,23 +841,55 @@ impl Node {
                 None
             }
             Node::Dynamic { signal, index, .. } => {
+                let (before, after) = self.around_index(name).unwrap_or_else(|| {
+                    let mut before = String::new();
+                    name(&mut before, *signal, 0, u32::MAX);
+                    before.push('[');
+                    (before, "]".into())
+                });
                 if written > 0 {
-                    return then("]", None);
+                    return then(&after, None);
                 }
-                name(out, *signal, 0, u32::MAX);
-                out.push('[');
+                out.push_str(&before);
                 Some(index)
             }
-            Node::Select { base, index, .. } => match written {
-                0 => Some(base),
-                1 => then("[", Some(index)),
-                _ => then("]", None),
+            Node::Select {
+                base,
+                index,
+                width,
+                stride,
+                bias,
+                ..
+            } => match written {
+                0 => then(brackets(base).0, Some(base)),
+                1 => {
+                    then(brackets(base).1, None);
+                    then("[", Some(index))
+                }
+                _ => {
+                    let below = 1 - i64::from(*width);
+                    let _ = match (*stride, *bias) {
+                        (1, 0) if *width == 1 => Ok(()),
+                        (1, 0) => write!(out, " +: {width}"),
+                        (1, bias) if bias == below => write!(out, " -: {width}"),
+                        (stride, 0) => write!(out, " * {stride} +: {width}"),
+                        (stride, bias) if bias < 0 => {
+                            write!(out, " * {stride} - {} +: {width}", bias.unsigned_abs())
+                        }
+                        (stride, bias) => write!(out, " * {stride} + {bias} +: {width}"),
+                    };
+                    out.push(']');
+                    None
+                }
             },
             Node::Op { op, args, .. } => match (&**op, args.as_slice()) {
                 ("{}", _) => write_list(out, "{", args, written, "}"),
                 (o, [a]) if is_operator(o) => match written {
-                    0 => then(o, Some(a)),
-                    _ => None,
+                    0 => {
+                        then(o, None);
+                        then(brackets(a).0, Some(a))
+                    }
+                    _ => then(brackets(a).1, None),
                 },
                 (o, [a]) if is_replication(o) => {
                     let named = names.contains_key(&a.address());
@@ -777,8 +918,9 @@ impl Node {
             },
             Node::Slice { base, lsb, width } => {
                 if written == 0 {
-                    return Some(base);
+                    return then(brackets(base).0, Some(base));
                 }
+                then(brackets(base).1, None);
                 let hi = lsb.saturating_add(*width).saturating_sub(1);
                 let _ = if *width == 1 {
                     write!(out, "[{lsb}]")
@@ -838,6 +980,16 @@ pub fn node_text(design: &Design, node: &Node) -> String {
     out
 }
 
+/// Whether the text of a value starts with a unary operator. LRM A.8.3: the
+/// operand of another one is a primary.
+fn is_unary(n: &Node) -> bool {
+    match n {
+        Node::Const(v) => logic_text(v).starts_with('-'),
+        Node::Op { op, args, .. } => args.len() == 1 && is_operator(op),
+        _ => false,
+    }
+}
+
 /// Whether `op` is an operator symbol, not the name of a function.
 pub fn is_operator(op: &str) -> bool {
     op.chars().all(|c| "+-*/%&|^~!<>=?".contains(c))
@@ -846,6 +998,42 @@ pub fn is_operator(op: &str) -> bool {
 /// Whether `op` is a replication, spelled `{4{}}`.
 pub fn is_replication(op: &str) -> bool {
     op.starts_with('{') && op != "{}"
+}
+
+/// Whether the second operand of `**` is a signed number.
+pub(crate) fn is_signed_exponent(n: &Node) -> bool {
+    match n {
+        Node::Const(v) => v.is_signed(),
+        Node::Op { op, .. } => op == "$signed",
+        _ => false,
+    }
+}
+
+/// `v` as an exponent. The operator does not say its sign, which is its own
+/// (LRM 11.4.3).
+pub(crate) fn exponent(v: NodeRef, signed: bool) -> NodeRef {
+    let op = if signed { "$signed" } else { "$unsigned" };
+    let node = match (&*v, v.width()) {
+        _ if is_signed_exponent(&v) == signed => return v,
+        (Node::Const(c), _) => Node::Const(c.clone().with_signed(signed)),
+        (_, Some(width)) => Node::Op {
+            op: op.into(),
+            args: vec![v],
+            width,
+            signed,
+        },
+        _ => return v,
+    };
+    node.into()
+}
+
+/// The operands `new` of an operator in place of `old`. An exponent keeps the
+/// sign of the one before it.
+pub(crate) fn replaced(op: &str, old: &[NodeRef], mut new: Vec<NodeRef>) -> Vec<NodeRef> {
+    if let ("**", [_, before], [_, after]) = (op, old, new.as_mut_slice()) {
+        *after = exponent(after.clone(), is_signed_exponent(before));
+    }
+    new
 }
 
 /// Full name of a signal, with the member or the select that gives bits
@@ -944,7 +1132,13 @@ mod tests {
         let fill = |text: &str, parts: &[String]| {
             let numbered = parts.iter().enumerate().rev();
             numbered.fold(text.to_string(), |t, (i, p)| {
-                t.replace(&format!("${}", i + 1), p)
+                let name = format!("${}", i + 1);
+                if !p.starts_with('~') {
+                    return t.replace(&name, p);
+                }
+                t.replace(&format!("~{name}"), &format!("~({p})"))
+                    .replace(&format!("{name}["), &format!("({p})["))
+                    .replace(&name, p)
             })
         };
         while let Some((part, after)) = rest.split_once(&format!(", ${} = ", parts.len() + 2)) {

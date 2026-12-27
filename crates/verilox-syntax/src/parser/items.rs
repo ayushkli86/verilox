@@ -5,8 +5,8 @@ use super::stmt::{
     statement, step,
 };
 use super::types::{
-    at_strength, at_user_type_decl, data_type, data_type_or_implicit, declarators, is_direction,
-    is_net_type, is_type_keyword, strength, unpacked_dims,
+    at_strength, at_typed_value, at_user_type_decl, data_type, data_type_or_implicit, declarators,
+    is_direction, is_net_type, is_type_keyword, strength, unpacked_dims,
 };
 use super::{
     at_name, end_label, is_name_kind, name, skip_dims, skip_group, Nest, Parser, END_KEYWORDS,
@@ -205,7 +205,10 @@ pub(crate) fn module_item(p: &mut Parser) {
         }
         KwInitial => {
             let m = p.start();
-            p.note_nonsynth("initial", "initial block is kept but ignored by analysis");
+            p.note_nonsynth(
+                "initial",
+                "initial block is kept, analysis uses only the values it sets",
+            );
             p.bump();
             statement(p);
             m.complete(p, InitialConstruct);
@@ -337,9 +340,25 @@ fn ident_item(p: &mut Parser) {
                 data_decl(p);
             }
         }
+        Dot if is_name_kind(p.nth(2)) && is_name_kind(p.nth(3)) => {
+            let m = p.start();
+            interface_modport(p);
+            declarators(p);
+            p.expect(Semi);
+            m.complete(p, PortDecl);
+        }
         _ if at_user_type_decl(p) => data_decl(p),
         _ => p.error_bump("a module item"),
     }
+}
+
+/// `bus.slave` as the type of an interface port.
+fn interface_modport(p: &mut Parser) {
+    let t = p.start();
+    name(p);
+    p.bump();
+    name(p);
+    t.complete(p, InterfacePortType);
 }
 
 /// A declaration inside a block, function or task.
@@ -348,6 +367,7 @@ pub(crate) fn block_decl(p: &mut Parser) {
         KwParameter | KwLocalparam => param_decl(p, true),
         KwTypedef => typedef(p),
         k if is_direction(k) => port_decl(p),
+        KwConst if p.nth(1) == KwRef => port_decl(p),
         _ => data_decl(p),
     }
 }
@@ -356,7 +376,7 @@ pub(crate) fn block_decl(p: &mut Parser) {
 pub(crate) fn is_decl_start(p: &Parser) -> bool {
     let k = p.current();
     if is_type_keyword(k) {
-        return p.nth(1) != Apostrophe;
+        return !at_typed_value(p);
     }
     matches!(
         k,
@@ -407,7 +427,7 @@ fn net_decl(p: &mut Parser) {
 
 fn port_decl(p: &mut Parser) {
     let m = p.start();
-    p.bump();
+    direction(p);
     if is_net_type(p.current()) || p.at(KwVar) {
         p.bump();
     }
@@ -415,6 +435,19 @@ fn port_decl(p: &mut Parser) {
     declarators(p);
     p.expect(Semi);
     m.complete(p, PortDecl);
+}
+
+/// LRM A.2.7: `input`, `output`, `inout` or `[const] ref [static]`.
+fn direction(p: &mut Parser) {
+    if p.at(KwConst) && p.nth(1) == KwRef {
+        p.bump();
+    }
+    if p.at(KwRef) {
+        p.bump();
+        p.eat(KwStatic);
+    } else if is_direction(p.current()) {
+        p.bump();
+    }
 }
 
 /// LRM 6.6.7: `nettype data_type name [with resolution_function];`, where
@@ -430,9 +463,7 @@ fn nettype_decl(p: &mut Parser) {
             "nettype resolution functions are kept but ignored by analysis",
         );
         p.bump();
-        while is_name_kind(p.current()) || p.at(ColonColon) {
-            p.bump();
-        }
+        expect_expr(p);
     }
     p.expect(Semi);
     m.complete(p, NettypeDecl);
@@ -451,12 +482,35 @@ fn typedef(p: &mut Parser) {
         }
         name(p);
     } else {
-        data_type(p);
+        if at_port_type(p) {
+            let ty = p.start();
+            expect_expr(p);
+            ty.complete(p, DataType);
+        } else {
+            data_type(p);
+        }
         name(p);
         unpacked_dims(p);
     }
     p.expect(Semi);
     m.complete(p, TypedefDecl);
+}
+
+/// LRM 6.18: `b.t` or `b[0].t`, a type of the interface behind port `b`.
+fn at_port_type(p: &Parser) -> bool {
+    let mut at = 1;
+    let mut open = 0;
+    while at_name(p) && at < 64 {
+        match p.nth(at) {
+            LBracket => open += 1,
+            RBracket if open > 0 => open -= 1,
+            Dot if open == 0 => return true,
+            _ if open == 0 => return false,
+            _ => {}
+        }
+        at += 1;
+    }
+    false
 }
 
 /// `parameter`, `localparam` or `specparam` declaration. In a parameter
@@ -540,7 +594,7 @@ fn param_assign(p: &mut Parser, is_type: bool) {
         if is_type {
             data_type(p);
         } else {
-            expect_expr(p);
+            crate::parser::expr::expect_param_value(p);
         }
     }
     m.complete(p, ParamAssign);
@@ -660,11 +714,7 @@ fn ansi_port(p: &mut Parser) {
         }
         t.complete(p, InterfacePortType);
     } else if at_name(p) && p.nth(1) == Dot && is_name_kind(p.nth(2)) && is_name_kind(p.nth(3)) {
-        let t = p.start();
-        name(p);
-        p.bump();
-        name(p);
-        t.complete(p, InterfacePortType);
+        interface_modport(p);
     } else {
         data_type_or_implicit(p);
     }
@@ -973,9 +1023,7 @@ fn tf_port_list(p: &mut Parser) {
         loop {
             let t = p.start();
             attributes(p);
-            if is_direction(p.current()) {
-                p.bump();
-            }
+            direction(p);
             p.eat(KwVar);
             data_type_or_implicit(p);
             name(p);
@@ -1022,6 +1070,7 @@ fn modport(p: &mut Parser) {
         if p.expect(LParen) {
             loop {
                 let port = p.start();
+                attributes(p);
                 if is_direction(p.current()) || p.at_any(&[KwImport, KwExport, KwClocking]) {
                     p.bump();
                 }

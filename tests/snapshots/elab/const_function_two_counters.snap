@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a constant function whose for header declares two variables with one type
+input_file: tests/fixtures/elab/const_function_two_counters.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam S = 25
+  localparam W = 6
+  var d: logic[24:0] width 25
+-- specializations --
+top: 1

@@ -19,11 +19,16 @@ First release, as a Rust crate and a Python package.
 - Elaboration: parameters, generate blocks, packages, interfaces and types,
   with the width and signedness of every signal. Gate-level netlists work
   with a cell library or with undefined cells as black boxes.
+- Constant expressions and functions with integers of any width, real
+  numbers, strings and arrays, and a warning for a constant that uses
+  something verilox does not evaluate.
 - Enum methods and array reduction methods, with their `with` clauses, and
   hierarchical references up and across the design.
 - Errors for invalid code: redeclarations, variables with conflicting
-  drivers, procedural assignments to nets, enum assignments without a cast,
-  unknown types and undeclared names in constant expressions.
+  drivers, assignments to constants and procedural ones to nets, enum
+  assignments without a cast, interface ports without an interface that fits
+  them, unknown types, names that two package imports offer, and undeclared
+  names and signals in constant expressions.
 - Dataflow: drivers, fan-in and fan-out, registers with clocks, resets and
   sets, latches, memories and state machines, also of structure members and
   array elements, and through flip-flop modules. Loops are unrolled, and
@@ -35,10 +40,14 @@ First release, as a Rust crate and a Python package.
   value.
 - The dataflow with some inputs fixed, such as a test mode.
 - Lint for multiple drivers, latches, combinational loops, undriven bits,
-  unused signals, incomplete sensitivity lists, `case` items that are never
-  chosen, blocking assignments that race with another clocked block, constant
-  selects outside a signal, and comparisons with a constant that always have
-  the same result.
+  unused signals, incomplete sensitivity lists, `case` items that an earlier
+  one covers or no value matches, combinational blocks that read a variable
+  before they assign it, blocking assignments that race with another clocked
+  block, registers that an asynchronous reset leaves out or loads like a
+  clock, initializers that run only once, constant selects outside a signal,
+  comparisons with a constant that always have the same result, signed
+  operands that an unsigned one keeps from being signed, and conditions or
+  operands that are written twice.
 - Clock domains, the data and resets that cross between them and how each
   crossing is protected, also whether the bits of a bus can arrive a cycle
   apart. Clocks can be given as the same.
@@ -49,8 +58,10 @@ First release, as a Rust crate and a Python package.
   name.
 - A warning for what the dataflow does not follow, such as `force`, `tran`
   gates and waits inside an `always` block. RTLIL reports it as an error.
-- Sources from files, from text in memory, from the file lists of other
-  tools and from library folders that are searched for missing modules.
+- Sources from files, from text in memory, also in place of a file, from the
+  file lists of other tools and from library folders that are searched for
+  missing modules, and values for parameters. A module or package that two of
+  them define is reported.
 - Chains of any length in `else if`, `?:`, `case` and operators, on a thread
   with any stack size.
 - Elaboration without expanding instances (`expand` off), which holds each
@@ -64,3 +75,5 @@ First release, as a Rust crate and a Python package.
   the source file byte for byte.
 - Python bindings with type stubs, for CPython 3.10 and newer. Objects work
   on any thread, and a thread pool compiles several designs at once.
+- A guide with a tutorial, recipes with scripts to copy, and a reference.
+  Tests run its examples and compare what they print.

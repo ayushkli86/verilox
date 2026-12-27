@@ -4,7 +4,7 @@ description: one unsigned operand makes the compare unsigned; $signed restores i
 input_file: tests/fixtures/elab/signed_unsigned_mix.sv
 ---
 == diagnostics ==
-(none)
+W-SIGN-LOST 13:22 's' loses its sign in an unsigned expression
 == output ==
 top (module top)
   port input s: logic signed[7:0]

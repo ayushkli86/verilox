@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "targets in constant functions: streams, nested concatenations, slices and elements of any type, and selects partly outside a variable"
+input_file: tests/fixtures/elab/const_function_targets.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam SWAP = 16'd13330
+  localparam PARTS = 8'd94
+  localparam SLICES = 1567
+  localparam NAMES = "abc"
+  localparam ENDS = 8'd233
+-- specializations --
+top: 1

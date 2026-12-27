@@ -1,0 +1,53 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a member, and a select of one, of a value cast to a structure"
+input_file: tests/fixtures/dataflow/cast_member.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.raw
+  comb input
+  read by top.member, top.nested, top.sum, top.part, top.bit_k, top.word
+top.wide
+  comb input
+  read by top.cut
+top.narrow
+  comb input
+  read by top.extended, top.sign
+top.k
+  comb input
+  read by top.bit_k, top.word
+top.member
+  comb assign @12:10 <- top.raw[15:8]
+top.nested
+  comb assign @14:10 <- top.raw[7:0]
+top.cut
+  comb assign @17:10 <- top.wide[15:8]
+top.extended
+  comb assign @18:10 <- $unsigned({{9{top.narrow[6]}}, top.narrow})[15:8]
+top.sum
+  comb assign @19:10 <- ((top.raw + 16'd1)[15:8] + top.raw[7:0])
+top.part
+  comb assign @13:10 <- top.raw[6:3]
+top.bit_k
+  comb assign @15:10 <- top.raw[15:8][top.k]
+top.sign
+  comb assign @16:10 <- {{12{top.narrow[6]}}, top.narrow[6:3]}
+top.word
+  comb assign @20:10 <- {8'd0, top.raw[15:8][top.k[0] * -4 + 4 +: 4], top.raw[3:0]}
+-- cones --
+fan-out of top.raw: top.member, top.nested, top.sum, top.part, top.bit_k, top.word
+fan-out of top.wide: top.cut
+fan-out of top.narrow: top.extended, top.sign
+fan-out of top.k: top.bit_k, top.word
+fan-in of top.member: top.raw
+fan-in of top.nested: top.raw
+fan-in of top.cut: top.wide
+fan-in of top.extended: top.narrow
+fan-in of top.sum: top.raw
+fan-in of top.part: top.raw
+fan-in of top.bit_k: top.raw, top.k
+fan-in of top.sign: top.narrow
+fan-in of top.word: top.raw, top.k

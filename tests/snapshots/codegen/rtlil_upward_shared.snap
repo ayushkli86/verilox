@@ -1,0 +1,96 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "instances of one module share an RTLIL module when a name found above means the same place in each, and have their own when it does not"
+input_file: tests/fixtures/codegen/rtlil_upward_shared.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire width 2 output 3 \y
+  wire width 2 output 4 \z
+  wire \m1.k
+  cell \mid \m1
+    connect \a \a
+    connect \y \y [0]
+    connect \z \z [0]
+    connect \k \m1.k
+  end
+  cell \mid_2 \m2
+    connect \a \b
+    connect \y \y [1]
+    connect \z \z [1]
+    connect \top.m1.k \m1.k
+  end
+end
+module \mid
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire output 4 \k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \near \n
+    connect \y \y
+    connect \top.m1.k \k
+  end
+  cell \far \f
+    connect \y \z
+    connect \top.m1.k \k
+  end
+  connect \k $not$1_Y
+end
+module \far
+  wire output 1 \y
+  wire input 2 \top.m1.k
+  connect \y \top.m1.k
+end
+module \near
+  wire output 1 \y
+  wire input 2 \top.m1.k
+  connect \y \top.m1.k
+end
+module \mid_2
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire \k
+  wire input 4 \top.m1.k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \near_2 \n
+    connect \y \y
+    connect \top.m2.k \k
+  end
+  cell \far_2 \f
+    connect \y \z
+    connect \top.m1.k \top.m1.k
+  end
+  connect \k $not$1_Y
+end
+module \far_2
+  wire output 1 \y
+  wire input 2 \top.m1.k
+  connect \y \top.m1.k
+end
+module \near_2
+  wire output 1 \y
+  wire input 2 \top.m2.k
+  connect \y \top.m2.k
+end

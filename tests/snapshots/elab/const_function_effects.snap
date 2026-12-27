@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "assignments and increments inside expressions of constant functions: their value, which operands are evaluated, and initial values, conditions and results with them"
+input_file: tests/fixtures/elab/const_function_effects.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam CHAIN = 111005
+  localparam SKIP = 1819
+  localparam COUNT = 99
+  localparam TWICE = 3.75
+-- specializations --
+top: 1

@@ -32,6 +32,7 @@ lines in the header are free text. The header ends at the first line of code.
 | `@lrm: <refs>` | yes | yes | LRM clauses (IEEE 1800-2023) or `VLX-*` tags, comma-separated; must match the `TESTING.md` row |
 | `@top: <module>` | for `elab`, `dataflow` | no | Top module; `auto` tests top detection |
 | `@define: NAME[=VALUE]` | no | yes | Same as `+define+NAME=VALUE` |
+| `@parameter: NAME=VALUE` | no | yes | Value for a parameter of the top module, or of an instance below it when NAME is a path |
 | `@include: <dir>` | no | yes | Include dir, relative to the fixture |
 | `@library: <file>` | no | yes | Verilog file of cell definitions, relative to the fixture, used like `-v`: its modules resolve instances but are never tops |
 | `@phase: <n>` | no | no | Phase in which the fixture becomes active. Defaults to the stage's first phase |
@@ -132,12 +133,17 @@ becomes the source of truth and this table is generated from it.
 | `E-NESTING-DEPTH` | parse | Nesting deeper than the parser supports |
 | `W-VERIF-SKIP` | parse | Verification construct skipped |
 | `E-VERIF-SKIP` | parse | Same, in strict mode |
-| `N-NONSYNTH` | parse | Non-synthesizable construct kept but ignored by analysis |
+| `N-NONSYNTH` | parse | Non-synthesizable construct that analysis ignores or uses only in part |
 | `E-RESETALL` | parse | `` `resetall`` inside a design element |
+| `W-MODULE-REDEFINED` | elab | Module, interface, primitive or package defined twice; last definition wins |
 | `E-UNDECLARED` | elab | Undeclared identifier |
+| `E-AMBIGUOUS-IMPORT` | elab | Name that wildcard imports of two packages offer |
+| `E-NOT-CONST` | elab | Signal in an expression that has to be constant |
+| `W-CONST-UNKNOWN` | elab | Constant expression with a part that is not evaluated |
 | `E-UNKNOWN-MODULE` | elab | Instance of an undefined module |
 | `E-INSTANCE-NAME` | elab | Instance without a name of something that is not a primitive |
 | `E-MODPORT-DIR` | elab | Signal driven against its modport direction |
+| `E-INTERFACE-PORT` | elab | Interface port left open, or connected to something that does not fit it |
 | `E-PARAM-LOCAL` | elab | Override of a localparam |
 | `E-PARAM-UNKNOWN` | elab | Override of a parameter that does not exist |
 | `E-PORT-UNKNOWN` | elab | Connection to a port that does not exist |
@@ -148,16 +154,21 @@ becomes the source of truth and this table is generated from it.
 | `E-SPECPARAM` | elab | Specparam used in the value of a parameter |
 | `E-PACKED-INIT` | elab | Default value on a member of a packed structure |
 | `E-SELECT-WIDTH` | elab | Indexed part-select whose width is not positive |
+| `E-REPLICATION-COUNT` | elab | Replication count that is negative, unknown, or 0 outside a concatenation |
 | `E-STREAM-WIDTH` | elab | Stream wider than the value it is assigned to |
-| `E-PATTERN-COUNT` | elab | Positional assignment pattern with the wrong number of values |
+| `E-PATTERN-COUNT` | elab | Assignment pattern or array concatenation that does not give each element or member one value |
 | `E-REDECLARED` | elab | Name declared twice in one scope |
 | `E-VAR-DRIVERS` | elab | Variable with a continuous driver and another driver |
 | `E-PROC-NET` | elab | Procedural assignment to a net |
+| `E-CALL-ARGS` | elab | Call that leaves out an argument without a default, or gives one that does not exist |
+| `E-AUTOMATIC-NONBLOCKING` | elab | Nonblocking assignment to an automatic variable |
+| `E-CONST-ASSIGN` | elab | Assignment to a parameter, genvar or enum constant |
 | `E-VOID-RETURN` | elab | Return with a value from a void function |
-| `E-WIDTH-LIMIT` | elab | Dimension or packed type wider than 2^24 - 1 bits |
-| `E-ELAB-LIMIT` | elab | Instance array, generate loop, design or constant function over the supported size |
+| `E-WIDTH-LIMIT` | elab | Dimension, packed type or replication wider than 2^24 - 1 bits |
+| `E-ELAB-LIMIT` | elab | Instance array, generate loop, structure, let, constant array, constant function or design over the supported size |
 | `E-GENVAR-REPEAT` | elab | Generate loop whose genvar has the same value twice |
 | `E-RECURSIVE-INST` | elab | Unbounded recursive instantiation |
+| `E-RECURSIVE-DEF` | elab | Let, default argument or type in a function header that needs itself |
 | `E-NOT-EXPANDED` | dataflow | Dataflow of a design whose instances are not expanded |
 | `W-DEFPARAM` | elab | defparam used |
 | `W-WIDTH-TRUNC` | elab | Assignment truncates the value |
@@ -165,15 +176,23 @@ becomes the source of truth and this table is generated from it.
 | `W-PORT-WIDTH` | elab | Port connected with a different width |
 | `W-SELECT-RANGE` | elab | Constant select of bits or elements that do not exist |
 | `W-CONST-COMPARE` | elab | Comparison with a constant that has the same result for every value |
+| `W-CASE-NEVER` | elab | Case item that no value of the selector matches |
+| `W-COND-COVERED` | elab | Condition of an else if or ?: chain that repeats an earlier one |
+| `W-SAME-OPERANDS` | elab | Operator with the same operand twice |
+| `W-SIGN-LOST` | elab | Signed operand that an unsigned one keeps from being extended or compared with its sign |
 | `N-IMPLICIT-NET` | elab | Implicit net created |
 | `N-BLACKBOX` | elab | Undefined module treated as a black-box cell |
 | `N-UNCONNECTED` | elab | Input port left unconnected |
 | `W-MULTI-DRIVER` | dataflow | Same bits driven by more than one driver |
 | `W-LATCH-INFERRED` | dataflow | Latch inferred from incomplete assignment |
 | `W-COMB-LOOP` | dataflow | Combinational loop |
-| `W-CASE-COVERED` | dataflow | Case item that is never chosen, as an earlier one covers it |
+| `W-CASE-COVERED` | elab, dataflow | Case item that is never chosen, as an earlier one covers it |
 | `W-SENSITIVITY` | dataflow | Sensitivity list without a signal that the block reads |
+| `W-READ-FIRST` | dataflow | Combinational block that reads bits before it assigns them |
 | `W-RACE` | dataflow | Blocking assignment that another block reads on the same clock edge |
+| `W-RESET-STYLE` | dataflow | Asynchronous edge that loads a register as its clock does |
+| `W-RESET-HOLD` | dataflow | Register that the asynchronous reset of its block leaves out |
+| `W-INIT-ONCE` | elab, dataflow | Initializer that runs only once where it looks like logic |
 | `W-LOOP-UNROLL` | dataflow | Loop whose iterations are not known |
 | `W-UNFOLLOWED` | dataflow | Construct whose effect the dataflow does not have, or has only in part |
 | `W-READMEM` | elab | Memory contents file that cannot be read, or text in it that is not an address or a word |

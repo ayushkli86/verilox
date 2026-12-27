@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: attribute values are constants of the scope; of several with one name the last counts
+input_file: tests/fixtures/elab/attributes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param W = 3
+  port input a: logic
+  net a: logic width 1
+  net t: logic width 1
+top.u (module leaf)
+  port input i: logic
+  net i: logic width 1
+-- specializations --
+top W=3: 1
+leaf: 1

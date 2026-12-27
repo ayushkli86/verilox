@@ -4,7 +4,7 @@ description: "tagged union types and tagged expressions without a value, with a 
 input_file: tests/fixtures/parse/tagged_union_expr.sv
 ---
 == diagnostics ==
-N-NONSYNTH 9:3 initial block is kept but ignored by analysis
+N-NONSYNTH 9:3 initial block is kept, analysis uses only the values it sets
 == output ==
 SourceFile
   ModuleDecl

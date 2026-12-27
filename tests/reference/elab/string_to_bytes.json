@@ -1,0 +1,22 @@
+{
+  "fixture": "elab/string_to_bytes",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "LONGER": "[8'sd97,8'sd98,8'sd99,8'sd0,8'sd0,8'sd0]",
+        "SAME": "[8'sd97,8'sd98,8'sd99,8'sd100]",
+        "SHORTER": "[8'sd97,8'sd98]"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::env;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use verilox_span::internal::read_file;
 use verilox_syntax::{Define, KeywordVersion};
 
 use crate::CompileError;
@@ -15,7 +15,10 @@ pub struct Sources {
     /// Source files, in order.
     pub files: Vec<PathBuf>,
     /// Source text that is not in a file, as name and text, read after
-    /// `files`. Diagnostics and locations use the name.
+    /// `files`. Diagnostics and locations use the name. A text with the path
+    /// of a file as its name is read in place of that file where another
+    /// field, a source or a library folder leads to it, and as a source when
+    /// nothing does. The last of several texts for a file counts.
     pub texts: Vec<(String, String)>,
     /// Library files (`-v`): their modules resolve instances but are never
     /// tops.
@@ -37,6 +40,11 @@ pub struct Sources {
     pub strict: bool,
     /// Top modules; empty to pick every module that is never instantiated.
     pub tops: Vec<String>,
+    /// Values for parameters, as name and constant expression. A plain name
+    /// such as `WIDTH` is a parameter of the top modules, and a path such as
+    /// `u_core.g[1].DEPTH` one of an instance below them, as in a `defparam`.
+    /// The last value of a name counts. The text of a string has its quotes.
+    pub parameters: Vec<(String, String)>,
     /// Treat undefined modules as black-box cells.
     pub blackbox_unknown: bool,
     /// Elaborate what is inside every instance, the default; see
@@ -57,6 +65,7 @@ impl Default for Sources {
             keywords: KeywordVersion::default(),
             strict: false,
             tops: Vec::new(),
+            parameters: Vec::new(),
             blackbox_unknown: false,
             expand: true,
         }
@@ -67,9 +76,9 @@ impl Sources {
     /// Adds what a file list names, as other tools read it with `-f`: source
     /// files, and the options `+incdir+DIR`, `+define+NAME=VALUE`,
     /// `+libext+ENDING`, `-I DIR`, `-D NAME=VALUE`, `-v LIBRARY`, `-y DIR`,
-    /// `--top NAME` and `-f LIST`. Other options are ignored. Paths are
-    /// relative to the folder of the list, and `$NAME`, `${NAME}` and
-    /// `$(NAME)` stand for environment variables.
+    /// `--top NAME`, `-G NAME=VALUE` for a parameter and `-f LIST`. Other
+    /// options are ignored. Paths are relative to the folder of the list, and
+    /// `$NAME`, `${NAME}` and `$(NAME)` stand for environment variables.
     pub fn read_file_list(&mut self, path: impl AsRef<Path>) -> Result<(), CompileError> {
         self.read_list(path.as_ref(), &mut Vec::new())
     }
@@ -86,7 +95,7 @@ impl Sources {
                 "file list includes itself",
             )));
         }
-        let text = fs::read(path).map_err(failed)?;
+        let text = read_file(path).map_err(failed)?;
         open.push(canonical);
         let base = path.parent().unwrap_or(Path::new(""));
         let variable = |name: &str| env::var(name).ok();
@@ -112,10 +121,12 @@ impl Sources {
                 "-y" => self.library_dirs.extend(words.next().map(|w| base.join(w))),
                 "-I" | "-incdir" => self.include_dirs.extend(words.next().map(|w| base.join(w))),
                 "-D" | "-define" => self.defines.extend(words.next().map(|w| define(&w))),
+                "-G" => self.parameters.extend(words.next().map(|w| parameter(&w))),
                 _ if !word.starts_with('-') => self.files.push(base.join(&word)),
                 _ => {
                     self.include_dirs.extend(glued("-I").map(|d| base.join(d)));
                     self.defines.extend(glued("-D").map(|d| define(&d)));
+                    self.parameters.extend(glued("-G").map(|p| parameter(&p)));
                 }
             }
         }
@@ -167,6 +178,11 @@ pub(crate) fn define(text: &str) -> Define {
         name: name.to_string(),
         value,
     }
+}
+
+fn parameter(text: &str) -> (String, String) {
+    let (name, value) = text.split_once('=').unwrap_or((text, ""));
+    (name.to_string(), value.to_string())
 }
 
 /// The words of a file list, without comments and the quotes around a word.

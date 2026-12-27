@@ -15,9 +15,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from check_fixtures_with_slang import header, slang_ok
+from check_fixtures_with_slang import OUTSIDE_OK, SLANG_CANNOT, header, slang_ok
 
 VERILOX = os.environ.get("VERILOX", "target/release/verilox")
+
+# Fixtures for RTLIL with a name or type that elaborated Verilog reports as an
+# error.
+RTLIL_ONLY = {"rtlil_name_clash", "rtlil_type_specializations", "specialization_types"}
 
 
 def emit(path: Path, h: dict, out: Path) -> bool:
@@ -45,7 +49,7 @@ def main(files: list[str]) -> int:
             for stage in ("elab", "dataflow", "codegen"):
                 for path in sorted(Path("tests/fixtures", stage).glob("*.*v")):
                     h = header(path.read_text())
-                    if h.get("expect", "ok") == "error":
+                    if h.get("expect", "ok") == "error" or path.stem in RTLIL_ONLY | SLANG_CANNOT:
                         continue
                     out = Path(work, f"{stage}_{path.stem}.sv")
                     if emit(path, h, out):
@@ -56,6 +60,8 @@ def main(files: list[str]) -> int:
             sys.stdout.flush()
             checked += 1
             own = {**header(""), "blackbox": h.get("blackbox"), "diag": h["diag"]}
+            if path.stem in OUTSIDE_OK:
+                own["diag"] = own["diag"] + ["W-SELECT-RANGE"]
             if not slang_ok(out, own):
                 failures.append(f"{path}: slang rejects the elaborated Verilog")
     print(f"\nchecked {checked} files with slang")

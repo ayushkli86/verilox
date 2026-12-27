@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::expr::expr;
-use super::{at_name, name, user_type_then_name, Nest, Parser};
+use super::expr::{attributes, expr};
+use super::{at_name, name, skip_group, user_type_then_name, Nest, Parser};
 use crate::kind::SyntaxKind::{self, *};
 
 pub(crate) fn is_integer_vector(k: SyntaxKind) -> bool {
@@ -32,6 +32,21 @@ pub(crate) fn is_type_keyword(k: SyntaxKind) -> bool {
                 | KwType
                 | KwVirtual
         )
+}
+
+/// Whether a type starts here, not a cast or a pattern with a type in front.
+pub(crate) fn at_built_in_type(p: &Parser) -> bool {
+    is_type_keyword(p.current()) && !at_typed_value(p)
+}
+
+/// Whether the keyword here is the type of `int'(...)`, `int'{...}` or
+/// `type(x)'(...)`.
+pub(crate) fn at_typed_value(p: &Parser) -> bool {
+    let after = match p.current() {
+        KwType => skip_group(p, 1, LParen, RParen),
+        _ => 1,
+    };
+    matches!(p.nth(after), Apostrophe | ApostropheBrace)
 }
 
 pub(crate) fn is_net_type(k: SyntaxKind) -> bool {
@@ -89,7 +104,7 @@ pub(crate) fn dimension(p: &mut Parser, kind: SyntaxKind) {
     if p.at(Star) && p.nth(1) == RBracket {
         p.bump();
     } else if !p.at(RBracket) {
-        if super::types::is_type_keyword(p.current()) {
+        if at_built_in_type(p) {
             data_type(p);
         } else if expr(p).is_none() {
             p.error_expected("expression");
@@ -121,7 +136,7 @@ pub(crate) fn unpacked_dims(p: &mut Parser) {
 /// whether a type was parsed.
 pub(crate) fn data_type_or_implicit(p: &mut Parser) -> bool {
     let k = p.current();
-    if is_type_keyword(k) && p.nth(1) != Apostrophe {
+    if at_built_in_type(p) {
         data_type(p);
         true
     } else if matches!(k, KwSigned | KwUnsigned | LBracket) {
@@ -160,7 +175,7 @@ pub(crate) fn data_type(p: &mut Parser) {
         KwType => {
             p.bump();
             if p.eat(LParen) {
-                if is_type_keyword(p.current()) {
+                if at_built_in_type(p) {
                     data_type(p);
                 } else if expr(p).is_none() {
                     p.error_expected("expression or type");
@@ -223,6 +238,7 @@ fn struct_type(p: &mut Parser) {
 
 fn struct_member(p: &mut Parser) {
     let m = p.start();
+    attributes(p);
     while p.at_any(&[KwRand, KwRandc]) {
         p.bump();
     }

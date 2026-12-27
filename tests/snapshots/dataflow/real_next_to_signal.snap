@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a real constant alone is rounded into its target; in an expression with a signal it is reported as not followed
+input_file: tests/fixtures/dataflow/real_next_to_signal.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 9:18 'GAIN' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.z
+top.y
+  comb assign @8:10 <- 8'd14
+top.z
+  comb assign @9:10 <- (top.a * unknown())
+-- constants --
+top.y = 8'd14
+-- cones --
+fan-out of top.a: top.z
+fan-in of top.y: (none)
+fan-in of top.z: top.a

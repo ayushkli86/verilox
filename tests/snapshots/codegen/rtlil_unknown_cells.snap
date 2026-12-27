@@ -1,0 +1,49 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: pins of undefined modules by position and of an array whose wide pins only Yosys can split
+input_file: tests/fixtures/codegen/rtlil_unknown_cells.sv
+---
+== diagnostics ==
+N-BLACKBOX 7:8 undefined module 'CELL' is treated as a black box
+N-BLACKBOX 8:9 undefined module 'NAND2' is treated as a black box
+N-BLACKBOX 9:7 undefined module 'PAD' is treated as a black box
+N-BLACKBOX 10:7 undefined module 'INV' is treated as a black box
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \A
+  wire input 2 \b
+  wire width 2 input 3 \w
+  wire output 4 \Y
+  wire output 5 \z
+  wire width 2 output 6 \o
+  wire width 2 output 7 \p
+  cell \CELL \u
+    connect $1 \A
+    connect $2 \b
+    connect $3 \z
+  end
+  cell \NAND2 \n
+    connect \A \A
+    connect \B \b
+    connect \Y \Y
+  end
+  cell $array:1:2:\PAD \c[1]
+    connect \a \w
+    connect \en \b
+    connect \o \o
+  end
+  cell $array:0:2:\PAD \c[0]
+    connect \a \w
+    connect \en \b
+    connect \o \o
+  end
+  cell \INV \i[1]
+    connect \a \b
+  end
+  cell \INV \i[0]
+    connect \a \b
+  end
+  connect \p \w
+end

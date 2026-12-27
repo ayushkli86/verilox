@@ -1,0 +1,35 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a condition that an earlier one of an else if or ?: chain repeats, or a case item without a constant that does, is never true"
+input_file: tests/fixtures/elab/repeated_condition.sv
+---
+== diagnostics ==
+W-COND-COVERED 15:15 condition 'a' is never true here, as an earlier one is the same
+W-COND-COVERED 17:32 condition 'b' is never true here, as an earlier one is the same
+W-CASE-COVERED 22:7 an earlier case item covers 'a'
+== output ==
+top (module top)
+  port input a: logic
+  port input b: logic
+  port input c: logic
+  port input w: logic[3:0]
+  port input x: logic[3:0]
+  port input y: logic[3:0]
+  port input z: logic[3:0]
+  port output q: logic[3:0]
+  port output r: logic[3:0]
+  port output s: logic[3:0]
+  port output t: logic[3:0]
+  net a: logic width 1
+  net b: logic width 1
+  net c: logic width 1
+  net w: logic[3:0] width 4
+  net x: logic[3:0] width 4
+  net y: logic[3:0] width 4
+  net z: logic[3:0] width 4
+  var q: logic[3:0] width 4
+  var r: logic[3:0] width 4
+  var s: logic[3:0] width 4
+  var t: logic[3:0] width 4
+-- specializations --
+top: 1

@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output renames the value of a default item, not a key"
+input_file: tests/fixtures/codegen/emit_pattern_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output logic [7:0] y [0:1]);
+  typedef struct packed { logic [3:0] w, x; } s_t;
+  logic [3:0] \g[0].w ;
+  s_t \g[0].s ;
+  logic [3:0] \g[1].w ;
+  s_t \g[1].s ;
+  assign \g[0].w = a + 0;
+  assign \g[0].s = '{w: \g[0].w + 1, default: \g[0].w };
+  assign y[0] = \g[0].s ;
+  assign \g[1].w = a + 1;
+  assign \g[1].s = '{w: \g[1].w + 1, default: \g[1].w };
+  assign y[1] = \g[1].s ;
+endmodule

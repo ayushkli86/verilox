@@ -269,35 +269,55 @@ impl Expr {
         }
     }
 
-    pub(crate) fn visit_signals_mut(&mut self, f: &mut impl FnMut(&mut SignalId)) {
+    /// Calls `f` on this expression, and then on every subexpression.
+    fn visit_mut(&mut self, f: &mut impl FnMut(&mut Expr)) {
+        f(self);
         match &mut self.kind {
-            ExprKind::Const(_) | ExprKind::Local(_) | ExprKind::LocalBits { .. } => {}
-            ExprKind::Signal { signal, .. } => f(signal),
-            ExprKind::Dynamic { signal, index, .. } => {
-                f(signal);
-                index.visit_signals_mut(f);
-            }
-            ExprKind::Slice { base, .. } => base.visit_signals_mut(f),
+            ExprKind::Const(_)
+            | ExprKind::Signal { .. }
+            | ExprKind::Local(_)
+            | ExprKind::LocalBits { .. } => {}
+            ExprKind::Dynamic { index, .. } => index.visit_mut(f),
+            ExprKind::Slice { base, .. } => base.visit_mut(f),
             ExprKind::Select { base, index, .. } => {
-                base.visit_signals_mut(f);
-                index.visit_signals_mut(f);
+                base.visit_mut(f);
+                index.visit_mut(f);
             }
-            ExprKind::Unary(_, a) | ExprKind::Replicate(_, a) => a.visit_signals_mut(f),
+            ExprKind::Unary(_, a) | ExprKind::Replicate(_, a) => a.visit_mut(f),
             ExprKind::Binary(_, a, b) => {
-                a.visit_signals_mut(f);
-                b.visit_signals_mut(f);
+                a.visit_mut(f);
+                b.visit_mut(f);
             }
             ExprKind::Cond(c, a, b) => {
-                c.visit_signals_mut(f);
-                a.visit_signals_mut(f);
-                b.visit_signals_mut(f);
+                c.visit_mut(f);
+                a.visit_mut(f);
+                b.visit_mut(f);
             }
             ExprKind::Concat(v) | ExprKind::Call(_, v) | ExprKind::Opaque(v) => {
-                for e in v {
-                    e.visit_signals_mut(f);
-                }
+                v.iter_mut().for_each(|e| e.visit_mut(f));
             }
         }
+    }
+
+    pub(crate) fn visit_signals_mut(&mut self, f: &mut impl FnMut(&mut SignalId)) {
+        self.visit_mut(&mut |e| match &mut e.kind {
+            ExprKind::Signal { signal, .. } | ExprKind::Dynamic { signal, .. } => f(signal),
+            _ => {}
+        });
+    }
+
+    /// Puts signals in place of the locals for which `signal` gives one.
+    pub(crate) fn name_locals(&mut self, signal: &impl Fn(&str) -> Option<SignalId>) {
+        self.visit_mut(&mut |e| {
+            let (name, lsb) = match &e.kind {
+                ExprKind::Local(name) => (name, 0),
+                ExprKind::LocalBits { name, lsb } => (name, *lsb),
+                _ => return,
+            };
+            if let Some(signal) = signal(name) {
+                e.kind = ExprKind::Signal { signal, lsb };
+            }
+        });
     }
 
     /// Signals read by the expression.
@@ -423,13 +443,12 @@ pub enum Stmt {
 }
 
 impl Stmt {
-    pub(crate) fn visit_signals_mut(&mut self, f: &mut impl FnMut(&mut SignalId)) {
+    /// Calls `f` on every expression that is not part of another one.
+    fn visit_exprs_mut(&mut self, f: &mut impl FnMut(&mut Expr)) {
         match self {
             Stmt::Assign { lhs, rhs, .. } => {
-                for e in lhs {
-                    e.visit_signals_mut(f);
-                }
-                rhs.visit_signals_mut(f);
+                lhs.iter_mut().for_each(&mut *f);
+                f(rhs);
             }
             Stmt::If {
                 cond,
@@ -437,10 +456,10 @@ impl Stmt {
                 else_branch,
                 ..
             } => {
-                cond.visit_signals_mut(f);
-                then_branch.visit_signals_mut(f);
+                f(cond);
+                then_branch.visit_exprs_mut(f);
                 if let Some(s) = else_branch {
-                    s.visit_signals_mut(f);
+                    s.visit_exprs_mut(f);
                 }
             }
             Stmt::Case {
@@ -449,31 +468,30 @@ impl Stmt {
                 default,
                 ..
             } => {
-                selector.visit_signals_mut(f);
+                f(selector);
                 for item in items {
-                    for e in &mut item.labels {
-                        e.visit_signals_mut(f);
-                    }
-                    item.body.visit_signals_mut(f);
+                    item.labels.iter_mut().for_each(&mut *f);
+                    item.body.visit_exprs_mut(f);
                 }
                 if let Some(s) = default {
-                    s.visit_signals_mut(f);
+                    s.visit_exprs_mut(f);
                 }
             }
-            Stmt::Block(v) => {
-                for s in v {
-                    s.visit_signals_mut(f);
-                }
-            }
-            Stmt::Loop { body, .. } => body.visit_signals_mut(f),
-            Stmt::Call(_, v) => {
-                for e in v {
-                    e.visit_signals_mut(f);
-                }
-            }
-            Stmt::Return(Some(e)) => e.visit_signals_mut(f),
+            Stmt::Block(v) => v.iter_mut().for_each(|s| s.visit_exprs_mut(f)),
+            Stmt::Loop { body, .. } => body.visit_exprs_mut(f),
+            Stmt::Call(_, v) => v.iter_mut().for_each(f),
+            Stmt::Return(Some(e)) => f(e),
             Stmt::Return(None) | Stmt::Null => {}
         }
+    }
+
+    pub(crate) fn visit_signals_mut(&mut self, f: &mut impl FnMut(&mut SignalId)) {
+        self.visit_exprs_mut(&mut |e| e.visit_signals_mut(f));
+    }
+
+    /// Puts signals in place of the locals for which `signal` gives one.
+    pub(crate) fn name_locals(&mut self, signal: &impl Fn(&str) -> Option<SignalId>) {
+        self.visit_exprs_mut(&mut |e| e.name_locals(signal));
     }
 }
 
@@ -585,6 +603,9 @@ pub struct Process {
     /// Sensitivity list; empty for `@*`, `always_comb` and continuous
     /// assignments.
     pub events: Vec<Event>,
+    /// Whether an `always` block waits for `@*`: for a change of what its
+    /// statements read by name.
+    pub implicit: bool,
     /// Body.
     pub body: Stmt,
     /// Generate scope, relative to the instance.
@@ -608,8 +629,22 @@ impl Process {
 pub struct Connection {
     /// Port name; the position for unnamed black-box connections.
     pub port: Arc<str>,
-    /// Connected expression; `None` when left open.
+    /// Connected expression; `None` when left open. It is
+    /// [`ExprKind::Opaque`] for an interface port.
     pub expr: Option<Expr>,
+    /// What an interface port is connected to.
+    pub interface: Option<Box<ConnectedInterface>>,
     /// The connection, or the instantiation when it has none for the port.
     pub span: Span,
+}
+
+/// The interface connected to an interface port.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ConnectedInterface {
+    /// The interface instance, or one for each element of an array of ports,
+    /// leftmost first.
+    pub instances: Vec<InstanceId>,
+    /// The modport it is connected through, when one is named.
+    pub modport: Option<String>,
 }

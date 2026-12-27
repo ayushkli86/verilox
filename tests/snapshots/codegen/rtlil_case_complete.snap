@@ -1,0 +1,171 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil of a case whose labels cover every value, and of a unique if, has no latch"
+input_file: tests/fixtures/codegen/rtlil_case_complete.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \s
+  wire width 4 input 2 \a
+  wire width 4 output 3 \range
+  wire width 4 output 4 \reduced
+  wire width 4 output 5 \one
+  wire $eq$1_Y
+  wire width 4 $2\range
+  wire $ge$3_Y
+  wire $le$4_Y
+  wire $logic_and$5_Y
+  wire width 4 $6\range
+  wire width 4 $not$7_Y
+  wire width 4 $0\range
+  wire width 32 $div$9_Y
+  wire width 4 $10\reduced
+  wire width 4 $not$11_Y
+  wire width 4 $0\reduced
+  wire $eq$13_Y
+  wire width 4 $14\one
+  wire $ne$15_Y
+  wire width 4 $16\one
+  wire width 4 $0\one
+  cell $eq $eq$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \B 1'0
+    connect \Y $eq$1_Y
+  end
+  cell $ge $ge$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \B 1'1
+    connect \Y $ge$3_Y
+  end
+  cell $le $le$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \B 2'10
+    connect \Y $le$4_Y
+  end
+  cell $logic_and $logic_and$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $ge$3_Y
+    connect \B $le$4_Y
+    connect \Y $logic_and$5_Y
+  end
+  cell $not $not$7
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$7_Y
+  end
+  cell $div $div$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 30'000000000000000000000000000000 \s }
+    connect \B 32'00000000000000000000000000000010
+    connect \Y $div$9_Y
+  end
+  cell $not $not$11
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$11_Y
+  end
+  cell $eq $eq$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \B 1'0
+    connect \Y $eq$13_Y
+  end
+  cell $ne $ne$15
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \B 1'0
+    connect \Y $ne$15_Y
+  end
+  process $proc$8
+    assign $2\range \range
+    assign $0\range $2\range
+    switch $eq$1_Y
+      case 1'1
+        assign $2\range \a
+      case 
+        assign $6\range \range
+        assign $2\range $6\range
+        switch $logic_and$5_Y
+          case 1'1
+            assign $6\range $not$7_Y
+          case 
+            assign $6\range 4'0011
+        end
+    end
+    sync always
+      update \range $0\range
+  end
+  process $proc$12
+    assign $10\reduced \reduced
+    assign $0\reduced $10\reduced
+    attribute \full_case 1
+    switch $div$9_Y
+      case 32'00000000000000000000000000000000
+        assign $10\reduced \a
+      case 32'00000000000000000000000000000001
+        assign $10\reduced $not$11_Y
+      case 
+        assign $10\reduced 4'xxxx
+    end
+    sync always
+      update \reduced $0\reduced
+  end
+  process $proc$17
+    assign $14\one \one
+    assign $0\one $14\one
+    switch $eq$13_Y
+      case 1'1
+        assign $14\one 4'0000
+      case 
+        assign $16\one \one
+        assign $14\one $16\one
+        switch $ne$15_Y
+          case 1'1
+            assign $16\one \a
+          case 
+            assign $16\one 4'xxxx
+        end
+    end
+    sync always
+      update \one $0\one
+  end
+end

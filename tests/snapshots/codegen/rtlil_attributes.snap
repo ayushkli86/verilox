@@ -1,0 +1,93 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil has the attributes of the top module, wires, memories and cells, strings as strings"
+input_file: tests/fixtures/codegen/rtlil_attributes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+attribute \keep_hierarchy "yes"
+attribute \version 3
+module \top
+  wire input 1 \clk
+  attribute \cxxrtl_edge "p"
+  wire input 2 \d
+  wire output 3 \q
+  wire width 2 output 4 \s
+  wire width 8 output 5 \m
+  attribute \keep 1
+  wire \a
+  attribute \index 0
+  wire \g[0].t
+  attribute \index 1
+  wire \g[1].t
+  wire width 2 $memwr\mem$1_ADDR
+  wire width 8 $memwr\mem$1_DATA
+  wire width 8 $memwr\mem$1_EN
+  wire $0\q
+  wire width 8 $memrd\mem$3_DATA
+  attribute \ram_style "block"
+  attribute \depth 4
+  attribute \mask 8'00001x0z
+  memory width 8 size 4 \mem
+  cell $memrd $memrd\mem$3
+    parameter \MEMID "\\mem"
+    parameter \ABITS 2
+    parameter \WIDTH 8
+    parameter \CLK_ENABLE 0
+    parameter \CLK_POLARITY 0
+    parameter \TRANSPARENT 0
+    connect \CLK 1'x
+    connect \EN 1'x
+    connect \ADDR 2'00
+    connect \DATA $memrd\mem$3_DATA
+  end
+  attribute \keep_hierarchy "no"
+  cell \leaf \u
+    connect \i \d
+    connect \o \a
+  end
+  attribute \index 0
+  attribute \name "a  b"
+  cell \leaf \g[0].v
+    connect \i \a
+    connect \o \g[0].t
+  end
+  attribute \index 1
+  attribute \name "a  b"
+  cell \leaf \g[1].v
+    connect \i \a
+    connect \o \g[1].t
+  end
+  process $proc$2
+    assign $memwr\mem$1_ADDR 2'xx
+    assign $memwr\mem$1_DATA 8'xxxxxxxx
+    assign $memwr\mem$1_EN 8'00000000
+    assign $memwr\mem$1_ADDR { \a \d }
+    assign $memwr\mem$1_DATA { \d \d \d \d \d \d \d \d }
+    assign $memwr\mem$1_EN 8'11111111
+    assign $0\q \a
+    sync posedge \clk
+      update \q $0\q
+      memwr \mem $memwr\mem$1_ADDR $memwr\mem$1_DATA $memwr\mem$1_EN 0'x
+  end
+  connect \s [0] \g[0].t
+  connect \s [1] \g[1].t
+  connect \m $memrd\mem$3_DATA
+end
+attribute \leaf_mark 1
+module \leaf
+  wire input 1 \i
+  wire output 2 \o
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \i
+    connect \Y $not$1_Y
+  end
+  connect \o $not$1_Y
+end

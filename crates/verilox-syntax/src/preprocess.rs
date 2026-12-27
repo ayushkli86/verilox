@@ -226,6 +226,7 @@ pub struct Event {
     /// Expansion containing the directive, if it came from macro text.
     pub expansion: Option<ExpansionId>,
     /// Index in [`Preprocessed::tokens`] from which the directive applies.
+    #[doc(hidden)]
     pub token: usize,
     /// What the directive does.
     pub kind: EventKind,
@@ -250,6 +251,7 @@ pub struct Preprocessed {
 
 impl Preprocessed {
     /// Tokens the parser sees.
+    #[doc(hidden)]
     pub fn significant(&self) -> impl Iterator<Item = &PpToken> {
         self.tokens.iter().filter(|t| t.role == Role::Significant)
     }
@@ -321,7 +323,7 @@ impl Preprocessed {
 
 /// Preprocesses `main` and everything it includes.
 pub fn preprocess(db: &mut SourceDb, main: FileId, options: &Options) -> Preprocessed {
-    preprocess_file(db, main, options, &mut None)
+    preprocess_next(db, main, options, &mut UnitMacros::default())
 }
 
 /// Preprocesses files in order as one compilation unit (LRM 3.12.1): a
@@ -335,30 +337,27 @@ pub fn preprocess_all(db: &mut SourceDb, files: &[FileId], options: &Options) ->
         .collect()
 }
 
-/// The macros that the files of a compilation unit have defined so far.
+/// What the files of a compilation unit leave to the files after them.
 #[derive(Debug, Default)]
-pub struct UnitMacros(Option<Macros>);
+pub struct UnitMacros {
+    /// `None` before the first file.
+    macros: Option<HashMap<String, Rc<MacroDef>>>,
+    inactive: InactiveText,
+}
+
+/// Where inactive text starts, and the start of the line that ends it. What
+/// ends it does not depend on macros, so a header whose guard is set is read
+/// only once.
+type InactiveText = HashMap<(FileId, usize), usize>;
 
 /// Preprocesses one more file of the compilation unit that `unit` is of.
 pub fn preprocess_next(
     db: &mut SourceDb,
-    file: FileId,
+    main: FileId,
     options: &Options,
     unit: &mut UnitMacros,
 ) -> Preprocessed {
-    preprocess_file(db, file, options, &mut unit.0)
-}
-
-type Macros = HashMap<String, Rc<MacroDef>>;
-
-/// `macros` holds the macros of the files before, `None` for the first.
-fn preprocess_file(
-    db: &mut SourceDb,
-    main: FileId,
-    options: &Options,
-    macros: &mut Option<Macros>,
-) -> Preprocessed {
-    let known = macros.take();
+    let known = unit.macros.take();
     let first = known.is_none();
     let generated = db.add("<generated>", "");
     let cmdline = db.add("<command line>", "");
@@ -368,6 +367,7 @@ fn preprocess_file(
         sources: Vec::new(),
         pushback: Vec::new(),
         macros: known.unwrap_or_default(),
+        inactive_text: std::mem::take(&mut unit.inactive),
         conds: Vec::new(),
         versions: vec![options.keyword_version],
         out: Vec::new(),
@@ -412,7 +412,8 @@ fn preprocess_file(
             format!("`{} without a matching `endif", cond.name),
         ));
     }
-    *macros = Some(pp.macros);
+    unit.macros = Some(pp.macros);
+    unit.inactive = pp.inactive_text;
     Preprocessed {
         main,
         tokens: pp.out,
@@ -465,6 +466,8 @@ struct Cond {
     taken: bool,
     parent_active: bool,
     has_else: bool,
+    /// Start of the inactive text being read, unless its end is known.
+    inactive_from: Option<(FileId, usize)>,
 }
 
 struct Pieces {
@@ -481,7 +484,8 @@ struct Pp<'a> {
     options: &'a Options,
     sources: Vec<Source>,
     pushback: Vec<Raw>,
-    macros: Macros,
+    macros: HashMap<String, Rc<MacroDef>>,
+    inactive_text: InactiveText,
     conds: Vec<Cond>,
     versions: Vec<KeywordVersion>,
     out: Vec<PpToken>,
@@ -541,6 +545,16 @@ fn is_space(kind: SyntaxKind) -> bool {
             | SyntaxKind::BlockComment
             | SyntaxKind::LineContinuation
     )
+}
+
+/// The two marks of a `(*` or `*)` that belongs to no attribute.
+fn split_pair(raw: Raw, kinds: (SyntaxKind, SyntaxKind)) -> (Raw, Raw) {
+    let (mut first, mut second) = (raw, raw);
+    first.tok.kind = kinds.0;
+    first.tok.span.end = raw.tok.span.start + 1;
+    second.tok.kind = kinds.1;
+    second.tok.span.start = raw.tok.span.start + 1;
+    (first, second)
 }
 
 fn trim(toks: &[Raw]) -> Vec<Raw> {
@@ -838,6 +852,9 @@ impl Pp<'_> {
         } else {
             Role::Inactive
         };
+        if !matches!(name, "ifdef" | "ifndef") {
+            self.leave_text(raw);
+        }
         self.emit(raw, role);
         match name {
             "ifdef" | "ifndef" => {
@@ -853,7 +870,9 @@ impl Pp<'_> {
                     taken: value,
                     parent_active: report,
                     has_else: false,
+                    inactive_from: None,
                 });
+                self.enter_text();
             }
             "elsif" => {
                 let Some(top) = self.conds.last() else {
@@ -876,6 +895,7 @@ impl Pp<'_> {
                     top.active = open && value;
                     top.taken |= top.active;
                 }
+                self.enter_text();
             }
             "else" => {
                 let Some(top) = self.conds.last_mut() else {
@@ -893,6 +913,7 @@ impl Pp<'_> {
                 if repeated {
                     self.bad_directive(raw, "second `else for the same `ifdef");
                 }
+                self.enter_text();
             }
             _ => {
                 if self.conds.pop().is_none() {
@@ -903,6 +924,45 @@ impl Pp<'_> {
                     );
                 }
             }
+        }
+    }
+
+    /// At the start of the text of a branch: skips text that is inactive
+    /// again up to the line that ends it.
+    fn enter_text(&mut self) {
+        let (Some(cond), Some(Source::File { lexer })) =
+            (self.conds.last_mut(), self.sources.last_mut())
+        else {
+            return;
+        };
+        if cond.active || !cond.parent_active || !self.pushback.is_empty() {
+            return;
+        }
+        let from = (lexer.file(), lexer.position());
+        let Some(&end) = self.inactive_text.get(&from) else {
+            cond.inactive_from = Some(from);
+            return;
+        };
+        lexer.skip_to(end);
+        let tok = Token {
+            kind: SyntaxKind::InactiveTrivia,
+            span: Span::new(from.0, from.1, end),
+        };
+        self.emit(Raw { tok, exp: None }, Role::Inactive);
+    }
+
+    /// At the directive that ends the text of a branch: remembers the last
+    /// line break in it, when all of it was inactive text of one file.
+    fn leave_text(&mut self, raw: Raw) {
+        let from = self.conds.last_mut().and_then(|c| c.inactive_from.take());
+        let Some((file, start)) = from.filter(|(f, _)| *f == raw.tok.span.file) else {
+            return;
+        };
+        let inside = |t: &&PpToken| t.span.file == file && t.span.start as usize >= start;
+        let mut text = self.out.iter().rev().take_while(inside);
+        if let Some(newline) = text.find(|t| t.kind == SyntaxKind::Newline) {
+            let end = newline.span.end as usize;
+            self.inactive_text.insert((file, start), end);
         }
     }
 
@@ -1476,6 +1536,11 @@ impl Pp<'_> {
                     self.emit(r, Role::MacroUse);
                     break;
                 }
+                Some(r) if r.kind() == SyntaxKind::AttrOpen => {
+                    let (open, star) = split_pair(r, (SyntaxKind::LParen, SyntaxKind::Star));
+                    self.pushback.push(star);
+                    self.pushback.push(open);
+                }
                 other => {
                     for p in pending {
                         self.emit(p, Role::Trivia);
@@ -1494,8 +1559,9 @@ impl Pp<'_> {
         }
         let mut args = vec![Vec::new()];
         let mut depth = 0usize;
+        let mut attributes = 0usize;
         loop {
-            let Some(r) = self.next_raw(floor) else {
+            let Some(mut r) = self.next_raw(floor) else {
                 self.diag(
                     Code::MacroArgs,
                     raw,
@@ -1503,6 +1569,16 @@ impl Pp<'_> {
                 );
                 return None;
             };
+            match r.kind() {
+                SyntaxKind::AttrOpen => attributes += 1,
+                SyntaxKind::AttrClose if attributes > 0 => attributes -= 1,
+                SyntaxKind::AttrClose => {
+                    let (star, close) = split_pair(r, (SyntaxKind::Star, SyntaxKind::RParen));
+                    self.pushback.push(close);
+                    r = star;
+                }
+                _ => {}
+            }
             self.emit(r, Role::MacroUse);
             match r.kind() {
                 SyntaxKind::RParen if depth == 0 => return Some((args, r.tok.span)),
@@ -2407,6 +2483,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert!(pp.diagnostics.is_empty(), "{:?}", pp.diagnostics);
         assert_eq!(pp.expanded_text(&db), "wire w;\nx\n");
+    }
+
+    #[test]
+    fn guarded_header_is_read_once() {
+        let dir = std::env::temp_dir().join(format!("verilox-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("g.vh");
+        let header = "`ifndef G\n`define G\nwire w; // w\n  `endif x\n";
+        std::fs::write(&path, header).unwrap();
+        let name = path.display().to_string().replace('\\', "/");
+        let mut db = SourceDb::new();
+        let files = ["a", "b", "c"].map(|f| db.add(f, format!("`include \"{name}\"\n")));
+        let pps = preprocess_all(&mut db, &files, &Options::default());
+        std::fs::remove_dir_all(&dir).ok();
+        let file = db.load(&path).unwrap();
+        let count = |pp: &Preprocessed| pp.tokens.iter().filter(|t| t.span.file == file).count();
+        for pp in &pps {
+            assert!(pp.diagnostics.is_empty(), "{:?}", pp.diagnostics);
+            assert_eq!(pp.original_text(&db, file), header);
+        }
+        assert_eq!(count(&pps[0]), count(&pps[1]));
+        assert!(count(&pps[2]) < count(&pps[1]));
+        let texts = pps.iter().map(|pp| pp.expanded_text(&db));
+        assert_eq!(texts.collect::<Vec<_>>(), ["wire w;\n  x\n", "x\n", "x\n"]);
     }
 
     #[test]

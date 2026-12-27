@@ -1,0 +1,40 @@
+{
+  "fixture": "elab/slice_types",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ATOM": "32",
+        "BITS": "16",
+        "DIFFERENT": "1'b0",
+        "DOWN": "1",
+        "HIGH": "31",
+        "INNER": "8",
+        "LEFT": "2",
+        "SAME": "1'b1",
+        "SIZE": "2",
+        "SLICE": "1'b1",
+        "U": "[3,2,1]",
+        "ULEFT": "2",
+        "UP": "2"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "p",
+          "signed": false,
+          "type": "logic[3:0][7:0]",
+          "width": 32
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,0 +1,36 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: each element of an array of undefined cells drives its part of a connection
+input_file: tests/fixtures/dataflow/cell_array.v
+---
+== diagnostics ==
+N-BLACKBOX 8:10 undefined module 'BUF_X1' is treated as a black box
+N-BLACKBOX 9:7 undefined module 'PAD' is treated as a black box
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.p, top.n
+top.en
+  comb input
+  read by top.p, top.n
+top.y
+  [0] comb cell top.u[0].Z @8:26 <- BUF_X1(top.a)
+  [1] comb cell top.u[1].Z @8:26 <- BUF_X1(top.a)
+  [2] comb cell top.u[2].Z @8:26 <- BUF_X1(top.a)
+  [3] comb cell top.u[3].Z @8:26 <- BUF_X1(top.a)
+top.p
+  [0] comb cell top.w[0].Y @9:86 <- PAD(top.a[3:2], top.en)
+  [1] comb cell top.w[1].Y @9:86 <- PAD(top.a[3:2], top.en)
+top.q
+  comb assign @10:10 <- top.n
+top.n
+  [0] comb cell top.v[0].Y @9:37 <- PAD(top.a[1:0], top.en)
+  [1] comb cell top.v[1].Y @9:37 <- PAD(top.a[1:0], top.en)
+  read by top.q
+-- cones --
+fan-out of top.a: top.y, top.p, top.q
+fan-out of top.en: top.p, top.q
+fan-in of top.y: top.a via top.u[3], top.u[2], top.u[1], top.u[0]
+fan-in of top.p: top.a, top.en via top.w[1], top.w[0]
+fan-in of top.q: top.a, top.en via top.v[0], top.v[1]

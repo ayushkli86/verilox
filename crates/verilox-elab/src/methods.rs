@@ -5,7 +5,7 @@ use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::Elab;
-use crate::eval::{select_elem, Shape, INT};
+use crate::eval::{char_bits, select_elem, string_ty, text_of, Shape, INT};
 use crate::ir::{BinaryOp, Expr, ExprKind};
 use crate::lower::{flatten, isolate, resize_expr, slice_expr, with_sign};
 use crate::scope::{Env, ItemArg};
@@ -18,17 +18,28 @@ pub(crate) enum Method {
     Num,
     Next,
     Prev,
+    Name,
     Reduce(BinaryOp),
+    Len,
+    Getc,
+    Substr,
+    ToUpper,
+    ToLower,
+    Compare,
+    Icompare,
+    /// `atoi` and the like, with the base of the digits.
+    Integer(u32),
+    AtoReal,
 }
 
-/// A call of an enum method (LRM 6.19.5) or an array reduction method
-/// (LRM 7.12.3) on a fixed-size array.
+/// A call of an enum method (LRM 6.19.5), of an array reduction method
+/// (LRM 7.12.3) on a fixed-size array or of a string method (LRM 6.16).
 pub(crate) struct MethodCall {
     pub method: Method,
     pub base: SyntaxNode,
-    /// The enum type, or the type of the array.
+    /// The type of the object.
     pub ty: Ty,
-    pub arg: Option<SyntaxNode>,
+    pub args: Vec<SyntaxNode>,
     pub with: Option<With>,
 }
 
@@ -54,7 +65,11 @@ impl With {
 impl MethodCall {
     pub(crate) fn ty(&self) -> Ty {
         match self.method {
-            Method::Num => Ty::int(),
+            Method::Num | Method::Len | Method::Compare | Method::Icompare => Ty::int(),
+            Method::Integer(_) => Ty::integer(),
+            Method::AtoReal => Ty::simple(Base::Real, 64, true),
+            Method::Getc => select_elem(&self.ty),
+            Method::Name => string_ty(),
             Method::Reduce(_) => match &self.with {
                 Some(w) => w.ty.clone(),
                 None => select_elem(&self.ty),
@@ -65,7 +80,7 @@ impl MethodCall {
 
     pub(crate) fn shape(&self) -> Shape {
         match self.method {
-            Method::Num => INT,
+            Method::Num | Method::Len => INT,
             _ => {
                 let t = self.ty();
                 Shape {
@@ -100,13 +115,14 @@ impl MethodCall {
         }
     }
 
-    fn step(&self, from: usize, n: i64) -> &LogicVec {
-        let len = self.values().len() as i64;
+    fn step(&self, from: usize, n: u64) -> &LogicVec {
+        let len = self.values().len();
+        let n = (n % len as u64) as usize;
         let at = match self.method {
-            Method::Prev => (from as i64 - n).rem_euclid(len),
-            _ => (from as i64 + n).rem_euclid(len),
+            Method::Prev => (from + len - n) % len,
+            _ => (from + n) % len,
         };
-        &self.values()[at as usize].1
+        &self.values()[at].1
     }
 }
 
@@ -117,6 +133,19 @@ fn method_of(name: &str) -> Option<Method> {
         "num" => Method::Num,
         "next" => Method::Next,
         "prev" => Method::Prev,
+        "name" => Method::Name,
+        "len" => Method::Len,
+        "getc" => Method::Getc,
+        "substr" => Method::Substr,
+        "toupper" => Method::ToUpper,
+        "tolower" => Method::ToLower,
+        "compare" => Method::Compare,
+        "icompare" => Method::Icompare,
+        "atoi" => Method::Integer(10),
+        "atohex" => Method::Integer(16),
+        "atooct" => Method::Integer(8),
+        "atobin" => Method::Integer(2),
+        "atoreal" => Method::AtoReal,
         "sum" => Method::Reduce(BinaryOp::Add),
         "product" => Method::Reduce(BinaryOp::Mul),
         "and" => Method::Reduce(BinaryOp::And),
@@ -154,17 +183,23 @@ impl Elab<'_> {
             _ => return None,
         };
         let method = method_of(&ast::name_of(&member)?)?;
-        let base = ast::exprs(&member).into_iter().next()?;
+        let base = ast::first_expr(&member)?;
         let ty = self.expr_ty(env, &base)?;
         let fits = match method {
             Method::Reduce(_) => {
                 ty.unpacked.len() == 1 && !ty.resizable && select_elem(&ty).is_integral()
             }
-            _ => {
+            Method::First
+            | Method::Last
+            | Method::Num
+            | Method::Next
+            | Method::Prev
+            | Method::Name => {
                 ty.base == Base::Enum
                     && ty.unpacked.is_empty()
                     && ty.enum_values.first().map(|v| v.1.width()) == Some(ty.width())
             }
+            _ => ty.is_string() && ty.unpacked.is_empty(),
         };
         if !fits {
             return None;
@@ -187,7 +222,7 @@ impl Elab<'_> {
                     Some(_) => return None,
                     None => "item".to_string(),
                 };
-                let expr = ast::exprs(&c).into_iter().next()?;
+                let expr = ast::first_expr(&c)?;
                 let mut w = With {
                     name,
                     expr,
@@ -200,21 +235,26 @@ impl Elab<'_> {
                     method,
                     base,
                     ty,
-                    arg: None,
+                    args: Vec::new(),
                     with: Some(w),
                 });
             }
             None => None,
         };
-        let most = usize::from(matches!(method, Method::Next | Method::Prev));
-        if args.len() > most {
+        let (least, most) = match method {
+            Method::Next | Method::Prev => (0, 1),
+            Method::Getc | Method::Compare | Method::Icompare => (1, 1),
+            Method::Substr => (2, 2),
+            _ => (0, 0),
+        };
+        if !(least..=most).contains(&args.len()) {
             return None;
         }
         Some(MethodCall {
             method,
             base,
             ty,
-            arg: args.into_iter().next(),
+            args,
             with,
         })
     }
@@ -247,9 +287,6 @@ impl Elab<'_> {
     pub(crate) fn method_is_const(&mut self, env: &Env, m: &MethodCall) -> bool {
         match m.method {
             Method::First | Method::Last | Method::Num => true,
-            Method::Next | Method::Prev => {
-                self.is_const(env, &m.base) && m.arg.iter().all(|a| self.is_const(env, a))
-            }
             Method::Reduce(_) => {
                 if !self.is_const(env, &m.base) {
                     return false;
@@ -263,30 +300,42 @@ impl Elab<'_> {
                     None => true,
                 }
             }
+            _ => self.is_const(env, &m.base) && m.args.iter().all(|a| self.is_const(env, a)),
         }
     }
 
-    fn step_count(&mut self, env: &Env, m: &MethodCall) -> Option<i64> {
-        match &m.arg {
-            Some(a) => self.try_const(env, a)?.as_i64(),
-            None => Some(1),
+    /// LRM 6.19.5.3: the count is an `int unsigned`.
+    fn step_count(&mut self, env: &Env, m: &MethodCall) -> Option<u64> {
+        let Some(a) = m.args.first() else {
+            return Some(1);
+        };
+        if !self.is_const(env, a) {
+            return None;
         }
+        let count = Ty::simple(Base::Int, 32, false);
+        flatten(&self.eval_to(env, a, &count))?.to_u64()
     }
 
     /// The value of a method call whose operands are constant.
-    pub(crate) fn method_value(&mut self, env: &Env, m: &MethodCall) -> Option<LogicVec> {
+    pub(crate) fn method_value(&mut self, env: &Env, m: &MethodCall) -> Option<Value> {
         let values = m.values();
+        let int = |v: i64| Some(Value::Logic(LogicVec::from_i64(32, v, true)));
         match m.method {
-            Method::First => values.first().map(|v| v.1.clone()),
-            Method::Last => values.last().map(|v| v.1.clone()),
-            Method::Num => Some(LogicVec::from_i64(32, values.len() as i64, true)),
-            Method::Next | Method::Prev => {
-                let n = self.step_count(env, m)?;
+            Method::First => values.first().map(|v| Value::Logic(v.1.clone())),
+            Method::Last => values.last().map(|v| Value::Logic(v.1.clone())),
+            Method::Num => int(values.len() as i64),
+            Method::Next | Method::Prev | Method::Name => {
                 let v = flatten(&self.eval_to(env, &m.base, &m.ty))?;
-                Some(match values.iter().position(|(_, x)| same_bits(x, &v)) {
+                let at = values.iter().position(|(_, x)| same_bits(x, &v));
+                if m.method == Method::Name {
+                    let name = at.and_then(|i| values.get(i)).map(|(n, _)| n.clone());
+                    return Some(Value::Str(name.unwrap_or_default()));
+                }
+                let n = self.step_count(env, m)?;
+                Some(Value::Logic(match at {
                     Some(i) => m.step(i, n).clone(),
                     None => m.outside(),
-                })
+                }))
             }
             Method::Reduce(op) => {
                 let Value::Array(items) = self.eval_self(env, &m.base) else {
@@ -314,8 +363,63 @@ impl Elab<'_> {
                         None => v,
                     });
                 }
-                acc
+                acc.map(Value::Logic)
             }
+            _ => self.string_method(env, m),
+        }
+    }
+
+    fn string_method(&mut self, env: &Env, m: &MethodCall) -> Option<Value> {
+        let Value::Str(s) = self.eval_self(env, &m.base) else {
+            return None;
+        };
+        let int = |v: i64| Some(Value::Logic(LogicVec::from_i64(32, v, true)));
+        let mut index = |k: usize| self.eval_self(env, m.args.get(k)?).as_i64();
+        match m.method {
+            Method::Len => int(s.len() as i64),
+            Method::Getc => Some(Value::Logic(char_bits(&s, index(0)?))),
+            Method::Substr => {
+                let (from, to) = (usize::try_from(index(0)?), usize::try_from(index(1)?));
+                let part = from
+                    .ok()
+                    .zip(to.ok())
+                    .and_then(|(a, b)| s.as_bytes().get(a..=b));
+                Some(Value::Str(text_of(part.unwrap_or_default().to_vec())))
+            }
+            Method::ToUpper => Some(Value::Str(s.to_ascii_uppercase())),
+            Method::ToLower => Some(Value::Str(s.to_ascii_lowercase())),
+            Method::Compare | Method::Icompare => {
+                let Value::Str(t) = self.eval_to(env, m.args.first()?, &string_ty()) else {
+                    return None;
+                };
+                int(match m.method {
+                    Method::Compare => s.as_bytes().cmp(t.as_bytes()),
+                    _ => s.to_ascii_lowercase().cmp(&t.to_ascii_lowercase()),
+                } as i64)
+            }
+            Method::Integer(radix) => {
+                let (negative, digits) = match s.strip_prefix('-') {
+                    Some(rest) => (true, rest),
+                    None => (false, s.as_str()),
+                };
+                let digits = digits.chars().filter(|&c| c != '_');
+                let value = digits.map_while(|c| c.to_digit(radix)).fold(0i64, |v, d| {
+                    v.wrapping_mul(radix.into()).wrapping_add(d.into())
+                });
+                int(if negative {
+                    value.wrapping_neg()
+                } else {
+                    value
+                })
+            }
+            Method::AtoReal => {
+                let number =
+                    |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E');
+                let end = s.find(|c| !number(c)).unwrap_or(s.len()).min(1 << 10);
+                let known = (0..=end).rev().find_map(|k| s.get(..k)?.parse().ok());
+                Some(Value::Real(known.unwrap_or(0.0)))
+            }
+            _ => None,
         }
     }
 
@@ -398,9 +502,11 @@ impl Elab<'_> {
                 }
                 acc.map(isolate)
             }
-            Method::First | Method::Last | Method::Num => self
-                .method_value(env, m)
-                .map(|v| konst(v.with_signed(s.signed))),
+            _ if self.method_is_const(env, m) => match self.method_value(env, m)? {
+                Value::Logic(v) => Some(konst(v.with_signed(s.signed))),
+                _ => None,
+            },
+            _ => None,
         }
     }
 }

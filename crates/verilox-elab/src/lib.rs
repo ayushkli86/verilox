@@ -3,8 +3,10 @@
 //! generate blocks, ports and signals
 
 mod check;
+mod cover;
 mod dump;
 mod elab;
+mod equal;
 mod eval;
 mod inline;
 pub mod ir;
@@ -12,10 +14,13 @@ mod lint;
 mod list;
 mod lower;
 mod methods;
+mod nesting;
 mod pattern;
 mod range;
 mod readmem;
+mod repeat;
 mod scope;
+mod statics;
 mod ty;
 mod udp;
 mod unroll;
@@ -28,7 +33,6 @@ use std::path::PathBuf;
 use la_arena::{Idx, RawIdx};
 use verilox_const::LogicVec;
 use verilox_diag::Diagnostic;
-use verilox_hir::internal::with_stack;
 use verilox_hir::Library;
 use verilox_span::internal::{drop_on_large_stack, on_large_stack};
 use verilox_span::{FileId, Span};
@@ -261,6 +265,17 @@ impl ParamValue {
             ParamValue::Type(t) => t.display(),
         }
     }
+
+    fn key(&self) -> String {
+        match self {
+            // The members of a structure depend on its type.
+            ParamValue::Value(v, t) if !t.members.is_empty() => {
+                format!("{}:{}", v.key(), t.key())
+            }
+            ParamValue::Value(v, _) => v.key(),
+            ParamValue::Type(t) => t.key(),
+        }
+    }
 }
 
 /// A parameter of an instance.
@@ -287,8 +302,21 @@ pub struct Port {
     pub direction: Direction,
     /// Type; `None` for interface ports.
     pub ty: Option<Ty>,
+    /// Attributes of the declaration.
+    pub attributes: List<Attribute>,
     /// Declaration.
     pub span: Span,
+}
+
+/// An attribute of a declaration or an instance: `(* keep = 1 *)`
+/// (LRM 5.12).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Attribute {
+    /// Name.
+    pub name: String,
+    /// Value; `1'b1` for an attribute without one.
+    pub value: Value,
 }
 
 /// A net or variable of an instance.
@@ -303,6 +331,8 @@ pub struct Signal {
     pub ty: Ty,
     /// Created implicitly by a use (LRM 6.10).
     pub implicit: bool,
+    /// Attributes of the declaration, or of the declaration of its port.
+    pub attributes: List<Attribute>,
     /// Declaration.
     pub span: Span,
 }
@@ -318,7 +348,7 @@ pub struct Scope {
 }
 
 /// A design element placed in a scope of an instance, for later analysis.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[doc(hidden)]
 pub struct Item {
     /// The item node: continuous assignment, procedural block, instance.
@@ -337,6 +367,28 @@ impl Item {
     /// or one built from the same parses.
     pub fn node(&self, lib: &verilox_hir::Library) -> Option<SyntaxNode> {
         self.node.try_to_node(&lib.units.get(self.unit)?.root)
+    }
+}
+
+/// An interface port, or an element of an array of them, and what it is
+/// bound to.
+#[derive(Clone, Debug, PartialEq)]
+#[doc(hidden)]
+pub struct BoundPort {
+    /// Port name.
+    pub port: String,
+    /// Index of the element, empty for a port that is no array.
+    pub index: Vec<i64>,
+    /// The interface instance.
+    pub interface: InstanceId,
+    /// The modport it is used through.
+    pub modport: Option<String>,
+}
+
+impl BoundPort {
+    /// The port as the module names it: `b` or `b[1]`.
+    pub fn name(&self) -> String {
+        elab::element_name(&self.port, &self.index)
     }
 }
 
@@ -371,9 +423,8 @@ pub struct Instance {
     pub(crate) block_decls: List<Item>,
     /// Values input ports have when they are not connected (LRM 23.2.2.4).
     pub(crate) port_defaults: List<(String, LogicVec)>,
-    /// The interface instance each interface port is bound to, and the
-    /// modport it is used through.
-    pub(crate) interface_ports: List<(String, InstanceId, Option<String>)>,
+    /// The interface ports and elements of arrays of them that are bound.
+    pub(crate) interface_ports: List<BoundPort>,
     /// Nets whose drivers combine: `wor`/`trior` (true) and `wand`/`triand`.
     pub(crate) wired: List<(String, bool)>,
     /// Continuous assignments and procedural blocks, references resolved.
@@ -385,6 +436,14 @@ pub struct Instance {
     /// The module that holds the children and processes of this instance, in
     /// a design that is not expanded.
     pub module: Option<InstanceId>,
+    /// For such a module, the one it was elaborated in and the path of its
+    /// instance there. Names it finds above mean what they mean from there.
+    pub(crate) around: Option<Box<(InstanceId, String)>>,
+    /// Attributes of the instantiation.
+    pub attributes: List<Attribute>,
+    /// Attributes of the definition.
+    pub module_attributes: List<Attribute>,
+    pub(crate) definition_span: Option<Span>,
     /// Instantiation, or the definition for tops.
     pub span: Span,
 }
@@ -419,6 +478,10 @@ impl Instance {
             functions: Vec::new(),
             connections: Vec::new(),
             module: None,
+            around: None,
+            attributes: List::default(),
+            module_attributes: List::default(),
+            definition_span: None,
             span,
         }
     }
@@ -426,6 +489,12 @@ impl Instance {
     pub(crate) fn default_of(&self, port: &str) -> Option<&LogicVec> {
         let mut defaults = self.port_defaults.iter();
         defaults.find(|(name, _)| name == port).map(|(_, v)| v)
+    }
+
+    /// `path`, of something in this instance, seen from it.
+    pub(crate) fn relative<'p>(&self, path: &'p str) -> &'p str {
+        let below = path.strip_prefix(self.path.as_str());
+        below.and_then(|p| p.strip_prefix('.')).unwrap_or("")
     }
 
     /// The signal named `name`, relative to the instance.
@@ -441,12 +510,18 @@ impl Instance {
     /// Key that is equal for instances of the same definition with the same
     /// parameter values; localparams follow from those and are left out.
     pub fn specialization(&self) -> String {
+        self.with_params(ParamValue::key)
+    }
+
+    /// The definition name with the parameters that are not local, written by
+    /// `text`.
+    pub(crate) fn with_params(&self, text: fn(&ParamValue) -> String) -> String {
         let mut key = self.definition.clone();
         for p in self.params.iter().filter(|p| !p.local) {
             key.push(' ');
             key.push_str(&p.name);
             key.push('=');
-            key.push_str(&p.value.display());
+            key.push_str(&text(&p.value));
         }
         key
     }
@@ -457,6 +532,8 @@ impl Instance {
 #[non_exhaustive]
 pub struct Design {
     instances: Instances,
+    /// Which instances were made as copies, in order.
+    copies: Vec<elab::Copied>,
     /// Top-level instances in name order.
     pub tops: Vec<InstanceId>,
     /// Elaborated with [`Options::expand`].
@@ -474,6 +551,14 @@ impl Index<InstanceId> for Design {
 }
 
 impl Design {
+    /// The instance that was elaborated where `id` is a copy.
+    fn original(&self, mut id: InstanceId) -> InstanceId {
+        while let Some((_, source)) = elab::Copied::find(&self.copies, id) {
+            id = source;
+        }
+        id
+    }
+
     /// The instance `id`, or `None` when `id` is not from this design.
     pub fn instance(&self, id: InstanceId) -> Option<&Instance> {
         self.instances.get(id)
@@ -532,32 +617,80 @@ impl Design {
 
 /// Elaborates the definitions of `lib`.
 pub fn elaborate(lib: &Library, options: &Options) -> Design {
-    with_stack(lib, |lib| elab::Elab::new(lib, options, true).run())
+    elab::run(lib, options, true)
 }
 
 /// Items that sibling crates use. Not part of the API.
 #[doc(hidden)]
 pub mod internal {
     use verilox_const::LogicVec;
-    use verilox_hir::internal::with_stack;
     use verilox_hir::Library;
 
     use crate::{Design, InstanceId, Options};
 
+    pub use crate::cover::{covers_all, declared_full};
+    pub use crate::equal::{interfaces_behind, same_contents};
     pub use crate::lower::{pull, supply};
+    pub use crate::nesting::{is_deep, Tree};
     pub use crate::range::Range;
-    pub use crate::ty::logic_text;
-    pub use crate::Item;
+    pub use crate::ty::{logic_text, quoted};
+    pub use crate::{BoundPort, Item};
 
     /// [`elaborate`](crate::elaborate) without copying equal instances.
     pub fn elaborate_each(lib: &Library, options: &Options) -> Design {
-        with_stack(lib, |lib| crate::elab::Elab::new(lib, options, false).run())
+        crate::elab::run(lib, options, false)
     }
 
     /// Typedef name of the element of a packed array, and the number of
     /// packed dimensions over it.
     pub fn elem_name(ty: &crate::Ty) -> Option<(&str, usize)> {
         ty.elem_name.as_ref().map(|e| (e.0.as_str(), e.1 as usize))
+    }
+
+    /// The elements of a constant of the unpacked array type `ty`, or the
+    /// members of one of an unpacked structure type, with their types.
+    pub fn parts(value: &crate::Value, ty: &crate::Ty) -> Option<Vec<(crate::Value, crate::Ty)>> {
+        use crate::eval::{select_elem, unflatten};
+        let bits = crate::lower::flatten(value);
+        if ty.unpacked.is_empty() {
+            let packed = is_packed(ty) || ty.base != crate::Base::Struct || !ty.packed.is_empty();
+            let bits = bits.filter(|_| !packed)?;
+            let part = |m: &crate::Member| {
+                let width = crate::lower::total_width(&m.ty);
+                let bits = bits.part_select(Some(i64::from(m.offset)), width);
+                (unflatten(&bits, &m.ty), m.ty.clone())
+            };
+            return Some(ty.members.iter().map(part).collect());
+        }
+        let items = match (value, bits) {
+            (crate::Value::Array(items), _) => items.clone(),
+            (_, Some(bits)) => match unflatten(&bits, ty) {
+                crate::Value::Array(items) => items,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let elem = select_elem(ty);
+        Some(items.into_iter().map(|v| (v, elem.clone())).collect())
+    }
+
+    /// The bits of a constant, those of the leftmost element highest.
+    pub fn bits(value: &crate::Value) -> Option<verilox_const::LogicVec> {
+        crate::lower::flatten(value)
+    }
+
+    /// What a member of a variable starts with (LRM 7.2.2).
+    pub fn member_default(member: &crate::Member) -> Option<&crate::Value> {
+        member.default.as_ref()
+    }
+
+    /// Whether what is left of `ty` after its outermost `dims` packed
+    /// dimensions are selected is signed (LRM 7.4.1).
+    pub fn is_element_signed(ty: &crate::Ty, dims: usize) -> bool {
+        match dims.checked_sub(1) {
+            Some(k) => k < 64 && ty.elem_signs >> k & 1 != 0,
+            None => ty.signed,
+        }
     }
 
     /// How many of the last unpacked dimensions are part of the typedef.
@@ -585,6 +718,11 @@ pub mod internal {
         inst.default_of(port)
     }
 
+    /// The definition of `inst`, or the instantiation of a black box.
+    pub fn definition_span(inst: &crate::Instance) -> verilox_span::Span {
+        inst.definition_span.unwrap_or(inst.span)
+    }
+
     /// Whether the net `name` of `inst` is wired-or (true) or wired-and
     /// (false), as `wor` and `wand` declare (LRM 6.6.3).
     pub fn wired(inst: &crate::Instance, name: &str) -> Option<bool> {
@@ -594,20 +732,46 @@ pub mod internal {
             .map(|(_, or)| *or)
     }
 
-    /// The interface instance an interface port of `inst` is bound to.
-    pub fn port_interface(inst: &crate::Instance, port: &str) -> Option<InstanceId> {
-        inst.interface_ports
-            .iter()
-            .find(|(p, _, _)| p == port)
-            .map(|(_, i, _)| *i)
+    /// The arrays of undefined modules among the children of `id`: for each
+    /// element its position from the right and the number of elements.
+    pub fn cell_arrays(design: &Design, id: InstanceId) -> Vec<(InstanceId, u32, u32)> {
+        // The elements are next to each other, the leftmost first.
+        let array = |id: InstanceId| {
+            let c = &design[id];
+            (c.span, c.path.strip_suffix(c.name.as_str()))
+        };
+        let children = &design[id].children;
+        let groups = children.chunk_by(|a, b| array(*a) == array(*b));
+        let unknown =
+            |g: &&[InstanceId]| g.len() > 1 && design[g[0]].kind == crate::InstanceKind::Blackbox;
+        let elements = |g: &[InstanceId]| {
+            let count = g.len() as u32;
+            let places = (0..count).rev();
+            let of: Vec<_> = g.iter().zip(places).map(|(&c, k)| (c, k, count)).collect();
+            of
+        };
+        groups.filter(unknown).flat_map(elements).collect()
     }
 
-    /// The modport an interface port of `inst` is used through.
-    pub fn port_modport<'a>(inst: &'a crate::Instance, port: &str) -> Option<&'a str> {
-        inst.interface_ports
-            .iter()
-            .find(|(p, _, _)| p == port)
-            .and_then(|(_, _, m)| m.as_deref())
+    /// Path of an instance below one above it, empty for that one.
+    pub fn path_below(design: &Design, id: InstanceId, above: InstanceId) -> &str {
+        design[above].relative(&design[id].path)
+    }
+
+    /// The interface ports of `inst` that are bound.
+    pub fn interface_ports(inst: &crate::Instance) -> &[BoundPort] {
+        &inst.interface_ports
+    }
+
+    /// The instance around `id` and the path of `id` from there. In a design
+    /// that is not expanded these are of the first instance of the module.
+    pub fn around(design: &Design, id: InstanceId) -> Option<(InstanceId, &str)> {
+        let inst = &design[id];
+        if let Some(around) = &inst.around {
+            return Some((around.0, &around.1));
+        }
+        let parent = inst.parent?;
+        Some((parent, design[parent].relative(&inst.path)))
     }
 
     /// Items of the body of `inst`, generate blocks unrolled.

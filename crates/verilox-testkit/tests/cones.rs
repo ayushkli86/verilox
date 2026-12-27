@@ -4,10 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use verilox_analysis::{analyze, Dataflow, DriverKind, Origin, SignalBits};
+use verilox_analysis::{analyze, Dataflow, DriverKind, Node, Origin, SignalBits};
 use verilox_elab::Design;
+use verilox_testkit::evaluate::number;
 use verilox_testkit::invariants::for_each_active;
 use verilox_testkit::pipeline::elaborate_fixture;
+use verilox_testkit::queries::answers_agree;
 use verilox_testkit::Stage;
 
 fn check(property: impl Fn(&Design, &Dataflow) -> Result<(), String> + Sync) {
@@ -36,7 +38,7 @@ fn ambiguous(design: &Design, text: &str) -> bool {
 }
 
 /// The registers of another clock in the fan-in of a register are what its
-/// crossings come from.
+/// crossings come from, and some of those in the fan-in of its clock.
 #[test]
 fn crossings_are_what_cones_say() {
     type Names = BTreeSet<String>;
@@ -46,24 +48,46 @@ fn crossings_are_what_cones_say() {
     check(|design, df| {
         let domains = df.clock_domains(&[]);
         let mut registers = Vec::new();
+        let mut clock_bits = Vec::new();
         for domain in &domains {
             for r in &domain.registers {
                 let d = &df.drivers[df.registers[*r].driver];
                 let bits = SignalBits::new(d.signal, d.lsb, d.width);
                 registers.push((bits, clocks(design, &domain.clocks)));
+                let mut read = Vec::new();
+                let clock = df.registers[*r].clock.as_ref();
+                clock.into_iter().for_each(|c| {
+                    c.value.visit(&mut |n| match n {
+                        Node::Signal {
+                            signal, lsb, width, ..
+                        } => read.push(SignalBits::new(*signal, *lsb, *width)),
+                        Node::Dynamic { signal, .. } => read.push(SignalBits::all(*signal)),
+                        _ => {}
+                    });
+                });
+                clock_bits.push(read);
             }
         }
         let overlap = |a: &SignalBits, b: &SignalBits| {
             a.signal == b.signal && a.lsb < b.lsb + b.width && b.lsb < a.lsb + a.width
         };
+        let none = BTreeSet::new();
         let mut expected: BTreeSet<(SignalBits, Names, SignalBits)> = BTreeSet::new();
-        for (to, clock) in &registers {
-            for end in df.fan_in_bits(*to, &BTreeSet::new()).bits {
-                let from = registers.iter().filter(|(r, _)| overlap(r, &end));
-                let other = from.filter(|(_, c)| c != clock);
-                expected.extend(other.map(|(r, c)| (*r, c.clone(), *to)));
+        let mut possible = BTreeSet::new();
+        for ((to, clock), clock_bits) in registers.iter().zip(&clock_bits) {
+            let others = |ends: Vec<SignalBits>| -> Vec<_> {
+                let made = |r: &SignalBits| ends.iter().any(|end| overlap(r, end));
+                let from = registers.iter().filter(|(r, c)| c != clock && made(r));
+                from.map(|(r, c)| (*r, c.clone(), *to)).collect()
+            };
+            expected.extend(others(df.fan_in_bits(*to, &none).bits));
+            for bits in clock_bits {
+                let mut ends = df.fan_in_bits(*bits, &none).bits;
+                ends.push(*bits);
+                possible.extend(others(ends));
             }
         }
+        possible.extend(expected.iter().cloned());
         let mut found = BTreeSet::new();
         for c in df.clock_crossings(design, &[]) {
             let from_clocks = clocks(design, &c.from_clocks);
@@ -75,7 +99,7 @@ fn crossings_are_what_cones_say() {
                 }
             }
         }
-        match found == expected {
+        match found.is_superset(&expected) && possible.is_superset(&found) {
             true => Ok(()),
             false => Err(format!("crossings {found:?}, cones {expected:?}")),
         }
@@ -133,4 +157,10 @@ fn cones_paths_and_drivers_agree() {
         }
         Ok(())
     });
+}
+
+#[test]
+fn answers_with_other_settings_agree() {
+    let seed = number("VERILOX_SEED", 1);
+    check(|design, df| answers_agree(design, df, seed));
 }

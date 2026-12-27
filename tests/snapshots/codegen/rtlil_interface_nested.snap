@@ -1,0 +1,142 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil of interfaces inside an interface, passed on whole and one by one, of an interface with an output port and one with an interface port, which is read through both, and of two ports bound to one interface"
+input_file: tests/fixtures/codegen/rtlil_interface_nested.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \x
+  wire output 2 \any
+  wire width 4 output 3 \y
+  wire width 4 output 4 \z
+  wire \g.any
+  wire width 4 \e.v
+  wire width 4 \f.v
+  wire width 8 \t.v
+  wire width 4 \g.c[0].v
+  wire width 4 \g.c[1].v
+  wire width 4 $xor$1_Y
+  wire $reduce_or$2_Y
+  wire $reduce_or$3_Y
+  wire $or$4_Y
+  wire width 4 $unconnected$5
+  wire width 4 $unconnected$6
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \e.v
+    connect \B \f.v
+    connect \Y $xor$1_Y
+  end
+  cell $reduce_or $reduce_or$2
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \g.c[0].v
+    connect \Y $reduce_or$2_Y
+  end
+  cell $reduce_or $reduce_or$3
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \g.c[1].v
+    connect \Y $reduce_or$3_Y
+  end
+  cell $or $or$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $reduce_or$2_Y
+    connect \B $reduce_or$3_Y
+    connect \Y $or$4_Y
+  end
+  cell \fill \u
+    connect \x \x
+    connect \g.any \g.any
+    connect \g.c[0].v \g.c[0].v
+    connect \g.c[1].v \g.c[1].v
+  end
+  cell \copy__from_cell_if_to_cell_if \v
+    connect \from.v \g.c[0].v
+    connect \to.v { \e.v [3:1] $unconnected$5 [0] }
+    connect \to.v.in { 3'xxx \e.v [0] }
+  end
+  cell \copy__from_cell_if_to_cell_if_2 \w
+    connect \from.v { \f.v [3:1] $unconnected$6 [0] }
+    connect \from.v.in { 3'xxx \f.v [0] }
+  end
+  cell \double \d
+    connect \y \z
+    connect \t.v \t.v
+    connect \t.p.v \g.c[1].v
+  end
+  connect \e.v [0] \x [3]
+  connect \f.v [0] \x [0]
+  connect \y $xor$1_Y
+  connect \g.any $or$4_Y
+  connect \t.v { \g.c[1].v \g.c[1].v }
+  connect \any \g.any
+end
+module \double
+  wire width 4 output 2 \y
+  wire width 8 input 3 \t.v
+  wire width 4 input 4 \t.p.v
+  wire width 4 $and$1_Y
+  cell $and $and$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \t.v [7:4]
+    connect \B \t.p.v
+    connect \Y $and$1_Y
+  end
+  connect \y $and$1_Y
+end
+module \fill
+  wire width 4 input 2 \x
+  wire input 3 \g.any
+  wire width 4 output 4 \g.c[0].v
+  wire width 4 output 5 \g.c[1].v
+  wire width 4 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \x
+    connect \Y $not$1_Y
+  end
+  cell \drive \u
+    connect \x \x
+    connect \e.v \g.c[0].v
+  end
+  connect \g.c[1].v $not$1_Y
+end
+module \drive
+  wire width 4 input 2 \x
+  wire width 4 output 3 \e.v
+  connect \e.v \x
+end
+module \copy__from_cell_if_to_cell_if
+  wire width 4 input 3 \from.v
+  wire width 4 output 4 \to.v
+  wire width 4 input 5 \to.v.in
+  connect \to.v [0] \to.v.in [0]
+  connect \to.v [3:1] \from.v [2:0]
+end
+module \copy__from_cell_if_to_cell_if_2
+  wire width 4 output 3 \from.v
+  wire width 4 input 4 \from.v.in
+  connect \from.v [0] \from.v.in [0]
+  connect \from.v [3:1] \from.v [2:0]
+end

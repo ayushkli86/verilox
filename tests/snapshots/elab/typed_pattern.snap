@@ -1,0 +1,32 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: assignment patterns with a type in front and casts with a keyword in constant expressions
+input_file: tests/fixtures/elab/typed_pattern.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param T = type logic[3:0]
+  localparam K = 9'd8
+  localparam A = [4'b1,4'b10]
+  localparam FROM_BITS = [4'b101,4'b1010]
+  localparam N = 13'd54
+  localparam G = 4'b1000
+  localparam BITS = 9
+  localparam MEMBER = 7
+  localparam U = 9'd9
+  localparam V = -2147483648
+  localparam W = 8'd240
+  localparam CHOICE = 9'd5
+  localparam LIST = [3,4]
+  localparam CONST = 12
+  localparam LIKE = 9'd511
+  localparam TARGETS = 67
+  var v: logic[3:0]$[0:1] width 4 unpacked [2]
+top.u (module leaf)
+  param C = 9'd18
+  param D = 4'b1111
+-- specializations --
+top T=logic[3:0]: 1
+leaf C=9'd18 D=4'b1111: 1

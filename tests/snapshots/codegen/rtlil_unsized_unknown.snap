@@ -1,0 +1,77 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil of unsized literals that start with x or z in wide contexts: a released bus, a branch, a casez label, a wildcard comparison and a port"
+input_file: tests/fixtures/codegen/rtlil_unsized_unknown.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \oe
+  wire width 40 input 2 \d
+  wire width 40 inout 3 \bus
+  wire width 40 output 4 \o
+  wire output 5 \e
+  wire output 6 \c
+  wire width 40 $mux$1_Y
+  wire $eq$3_Y
+  wire $4\c
+  wire $0\c
+  wire width 40 $mux$6_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 40
+    connect \A \d
+    connect \EN \oe
+    connect \Y \bus
+  end
+  cell $eq $eq$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \B_WIDTH 3
+    parameter \Y_WIDTH 1
+    connect \A \d [2:0]
+    connect \B 3'101
+    connect \Y $eq$3_Y
+  end
+  cell $mux $mux$6
+    parameter \WIDTH 40
+    connect \A 40'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0101
+    connect \B \d
+    connect \S \oe
+    connect \Y $mux$6_Y
+  end
+  cell \leaf \u
+    connect \i $mux$6_Y
+    connect \o \o
+  end
+  process $proc$5
+    assign $4\c \c
+    assign $0\c $4\c
+    switch \d
+      case 40'--------------------------------------11
+        assign $4\c 1'1
+      case 
+        assign $4\c 1'0
+    end
+    sync always
+      update \c $0\c
+  end
+  connect $mux$1_Y \bus
+  connect \e $eq$3_Y
+end
+module \leaf
+  wire width 40 input 1 \i
+  wire width 40 output 2 \o
+  wire width 40 $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 40
+    parameter \Y_WIDTH 40
+    connect \A \i
+    connect \Y $not$1_Y
+  end
+  connect \o $not$1_Y
+end

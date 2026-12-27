@@ -2,6 +2,8 @@
 // @desc: a cast in a wider expression is evaluated at its own width, so the carry is cut off
 // @lrm: VLX-RTLIL, 6.24.1, 11.6.1
 // @top: top
+// @expect: warning
+// @diag: W-SIGN-LOST
 module top (
     input  logic [7:0]        a,
     input  logic [7:0]        b,

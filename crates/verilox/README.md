@@ -13,21 +13,34 @@ as Verilog or as RTLIL for Yosys. It needs no external tools.
 verilox = "0.1"
 ```
 
+The design of this example is
+[blink.sv](https://github.com/ranaumarnadeem/verilox/blob/main/examples/blink.sv):
+
 ```rust
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut sources = verilox::Sources::default();
-    sources.files = vec!["top.sv".into()];
+    sources.files = vec!["blink.sv".into()];
     let compiled = verilox::compile(&sources)?;
     for d in &compiled.diagnostics {
         eprintln!("{}", d.render(&compiled.db));
     }
     for id in compiled.design.preorder() {
         let inst = &compiled.design[id];
-        println!("{} ({})", inst.path, inst.definition);
+        println!("{} is a {}", inst.path, inst.definition);
     }
-    println!("{} registers", compiled.dataflow().registers.len());
+    let dataflow = compiled.dataflow();
+    for fsm in verilox::analysis::state_machines(&compiled.design, &dataflow) {
+        println!("a state machine with {} states", fsm.states.len());
+    }
+    println!("{} registers", dataflow.registers.len());
     Ok(())
 }
+```
+
+```text
+blink is a blink
+a state machine with 2 states
+2 registers
 ```
 
 | Module | Contents |
@@ -49,6 +62,8 @@ This crate re-exports the stage crates (`verilox-syntax`, `verilox-hir`,
 `verilox` rather than on them directly.
 
 - API documentation: <https://docs.rs/verilox>
+- [Examples](https://github.com/ranaumarnadeem/verilox/tree/main/crates/verilox/examples):
+  instances, drivers, lint, edits, RTLIL and syntax trees
 - Guide, including the
   [Rust library](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/library.md)
   and [Stability](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/stability.md)

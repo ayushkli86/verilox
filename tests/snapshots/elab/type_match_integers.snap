@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a predefined integer type matches the vector of its shape
+input_file: tests/fixtures/elab/type_match_integers.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam INT = 1'b1
+  localparam UNSIGNED = 1'b1
+  localparam INTEGER = 1'b1
+  localparam TIME = 1'b1
+  localparam SIGN = 1'b0
+  localparam STATES = 1'b0
+  localparam RANGE = 1'b0
+  localparam KEYS = 130'h400000008000000000000000c
+-- specializations --
+top: 1

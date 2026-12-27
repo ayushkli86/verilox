@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "streaming concatenations in constants, also of arrays and strings, into a wider target and into an array, and casts between an array and a vector"
+input_file: tests/fixtures/elab/streaming_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam W = 32'd287454020
+  localparam B = [8'd1,8'd2,8'd3,8'd4]
+  localparam S = "abc"
+  localparam BYTES = 32'd1144201745
+  localparam BITS = 32'd583812232
+  localparam UNEVEN = 32'd2308456593
+  localparam SAME = 32'd287454020
+  localparam NESTED = 32'd287454020
+  localparam LEFT = 40'h4433221100
+  localparam ARRAY = 32'd67305985
+  localparam TEXT = 24'd6513249
+  localparam SPREAD = [8'd68,8'd51,8'd34,8'd17]
+  localparam FROM = [8'd17,8'd34,8'd51,8'd68]
+  localparam BACK = 32'd16909060
+  localparam TAIL = [16'd772,16'd1286]
+  localparam ONE = [16'd1286]
+  scope good
+  var good.q: logic width 1
+-- specializations --
+top: 1

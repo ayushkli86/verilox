@@ -1,0 +1,82 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "typedef of a type of the interface behind a port or an element of an array of ports, next to a packed array of a named type"
+input_file: tests/fixtures/parse/typedef_interface_type.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  InterfaceDecl `interface bus_if; typedef logic [3:0] req_t; endinterface`
+    Name `bus_if`
+    TypedefDecl `typedef logic [3:0] req_t;`
+      DataType `logic [3:0]`
+        PackedDim `[3:0]`
+          LiteralExpr `3`
+          LiteralExpr `0`
+      Name `req_t`
+  ModuleDecl
+    Name `user`
+    PortList `(bus_if b, bus_if p [2])`
+      AnsiPort `bus_if b`
+        DataType `bus_if`
+          TypeName `bus_if`
+        Name `b`
+      AnsiPort `bus_if p [2]`
+        DataType `bus_if`
+          TypeName `bus_if`
+        Name `p`
+        UnpackedDim `[2]`
+          LiteralExpr `2`
+    TypedefDecl `typedef b.req_t req_t;`
+      DataType `b.req_t`
+        MemberExpr `b.req_t`
+          NameExpr `b`
+          Name `req_t`
+      Name `req_t`
+    TypedefDecl `typedef p[0].req_t pair_t [2];`
+      DataType `p[0].req_t`
+        MemberExpr `p[0].req_t`
+          SelectExpr `p[0]`
+            NameExpr `p`
+            LiteralExpr `0`
+          Name `req_t`
+      Name `pair_t`
+      UnpackedDim `[2]`
+        LiteralExpr `2`
+    TypedefDecl `typedef req_t [3:0] four_t;`
+      DataType `req_t [3:0]`
+        TypeName `req_t`
+        PackedDim `[3:0]`
+          LiteralExpr `3`
+          LiteralExpr `0`
+      Name `four_t`
+    TypedefDecl `typedef req_t next_t;`
+      DataType `req_t`
+        TypeName `req_t`
+      Name `next_t`
+  ModuleDecl
+    Name `top`
+    Instantiation `bus_if b ();`
+      TypeName `bus_if`
+      HierInstance `b ()`
+        Name `b`
+        ArgList `()`
+    Instantiation `bus_if p [2] ();`
+      TypeName `bus_if`
+      HierInstance `p [2] ()`
+        Name `p`
+        UnpackedDim `[2]`
+          LiteralExpr `2`
+        ArgList `()`
+    Instantiation `user u (.b(b), .p(p));`
+      TypeName `user`
+      HierInstance `u (.b(b), .p(p))`
+        Name `u`
+        ArgList `(.b(b), .p(p))`
+          NamedArg `.b(b)`
+            Name `b`
+            NameExpr `b`
+          NamedArg `.p(p)`
+            Name `p`
+            NameExpr `p`

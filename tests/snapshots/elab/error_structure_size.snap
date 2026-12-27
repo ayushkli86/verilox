@@ -1,0 +1,13 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "structures of structures that double in members at each level, without adding bits, are limited"
+input_file: tests/fixtures/elab/error_structure_size.sv
+---
+== diagnostics ==
+E-ELAB-LIMIT 16:11 structure has more than 65536 members
+== output ==
+top (module top)
+  var fits: top.t7 width 0
+  var v: top.t8 width 1
+-- specializations --
+top: 1

@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "strings in constants: comparison, concatenation, characters, methods, the name of an enum value and a constant function that reads digits"
+input_file: tests/fixtures/elab/string_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param NAME = "fifo"
+  localparam ST = 2'b10
+  localparam TYPES = ["sync","async"]
+  localparam SAME = 1'b1
+  localparam OTHER = 1'b0
+  localparam BEFORE = 1'b1
+  localparam FULL = "fifo_async"
+  localparam TWICE = "fifofifo"
+  localparam LEN = 10
+  localparam BITS = 32
+  localparam PART = "asy"
+  localparam UPPER = "FIFO"
+  localparam FIRST = 8'sd102
+  localparam PAST = 8'sd0
+  localparam ORDER = 1'b1
+  localparam KNOWN = 1'b1
+  localparam STATE = "BUSY"
+  localparam LETTERS = "abc"
+  localparam N = 1204
+-- specializations --
+top NAME="fifo": 1

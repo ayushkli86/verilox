@@ -1,0 +1,44 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "defparam through the index of a generate loop, two levels down, from inside a block and with the name of the top module"
+input_file: tests/fixtures/elab/defparam_paths.sv
+---
+== diagnostics ==
+W-DEFPARAM 23:14 defparam of 'u.W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 27:12 defparam of 'g[K-1].u.W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 28:12 defparam of 'p.v.W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 29:12 defparam of 'top.w.W' is deprecated; override the parameter in the instantiation
+== output ==
+top (module top)
+  localparam K = 2
+  scope g[0]
+  scope g[1]
+  scope g[2]
+  scope b
+top.b.u (module leaf)
+  param W = 6
+  var q: logic[5:0] width 6
+top.g[0].u (module leaf)
+  param W = 1
+  var q: logic[0:0] width 1
+top.g[1].u (module leaf)
+  param W = 5
+  var q: logic[4:0] width 5
+top.g[2].u (module leaf)
+  param W = 1
+  var q: logic[0:0] width 1
+top.p (module pair)
+top.p.v (module leaf)
+  param W = 4
+  var q: logic[3:0] width 4
+top.w (module leaf)
+  param W = 7
+  var q: logic[6:0] width 7
+-- specializations --
+top: 1
+leaf W=6: 1
+leaf W=1: 2
+leaf W=5: 1
+pair: 1
+leaf W=4: 1
+leaf W=7: 1

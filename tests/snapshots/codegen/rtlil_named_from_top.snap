@@ -1,0 +1,168 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a signal named from the top is the same one in every instance, also below the one that holds it"
+input_file: tests/fixtures/codegen/rtlil_named_from_top.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 2 output 2 \x
+  wire width 2 output 3 \y
+  wire \n
+  wire $reduce_xor$1_Y
+  wire \m1.k
+  cell $reduce_xor $reduce_xor$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $reduce_xor$1_Y
+  end
+  cell \mid \m1
+    connect \a \a [0]
+    connect \x \x [0]
+    connect \y \y [0]
+    connect \k \m1.k
+    connect \top.n \n
+  end
+  cell \mid_2 \m2
+    connect \a \a [1]
+    connect \x \x [1]
+    connect \y \y [1]
+    connect \top.n \n
+    connect \top.m1.k \m1.k
+  end
+  connect \n $reduce_xor$1_Y
+end
+module \mid
+  wire input 1 \a
+  wire output 2 \x
+  wire output 3 \y
+  wire output 4 \k
+  wire input 5 \top.n
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf \l
+    connect \i \k
+    connect \x \x
+    connect \y \y
+    connect \top.n \top.n
+    connect \top.m1.k \k
+  end
+  connect \k $not$1_Y
+end
+module \leaf
+  wire input 1 \i
+  wire output 2 \x
+  wire output 3 \y
+  wire input 4 \top.n
+  wire input 5 \top.m1.k
+  wire $xor$1_Y
+  wire $xor$2_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.m1.k
+    connect \B \i
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.n
+    connect \B \x
+    connect \Y $xor$2_Y
+  end
+  cell \inv \u
+    connect \i $xor$2_Y
+    connect \o \y
+  end
+  connect \x $xor$1_Y
+end
+module \inv
+  wire input 1 \i
+  wire output 2 \o
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \i
+    connect \Y $not$1_Y
+  end
+  connect \o $not$1_Y
+end
+module \mid_2
+  wire input 1 \a
+  wire output 2 \x
+  wire output 3 \y
+  wire \k
+  wire input 4 \top.n
+  wire input 5 \top.m1.k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf_2 \l
+    connect \i \k
+    connect \x \x
+    connect \y \y
+    connect \top.n \top.n
+    connect \top.m1.k \top.m1.k
+  end
+  connect \k $not$1_Y
+end
+module \leaf_2
+  wire input 1 \i
+  wire output 2 \x
+  wire output 3 \y
+  wire input 4 \top.n
+  wire input 5 \top.m1.k
+  wire $xor$1_Y
+  wire $xor$2_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.m1.k
+    connect \B \i
+    connect \Y $xor$1_Y
+  end
+  cell $xor $xor$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.n
+    connect \B \x
+    connect \Y $xor$2_Y
+  end
+  cell \inv \u
+    connect \i $xor$2_Y
+    connect \o \y
+  end
+  connect \x $xor$1_Y
+end

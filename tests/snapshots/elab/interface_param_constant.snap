@@ -1,0 +1,35 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "parameters and localparams of the bound interface are constants, also through a modport: P 12, H 6, q 12 bits, x 12 bits, scope wide"
+input_file: tests/fixtures/elab/interface_param_constant.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input x: logic[11:0]
+  port output n: logic[7:0]
+  net x: logic[11:0] width 12
+  var n: logic[7:0] width 8
+top.i (interface bus)
+  param W = 12
+  localparam H = 6
+  modport slave: input data
+  var data: logic[11:0] width 12
+top.r (module reader)
+  port interface b
+  port output n: logic[7:0]
+  scope wide
+  var n: logic[7:0] width 8
+top.u (module user)
+  localparam P = 12
+  localparam H = 6
+  port interface b
+  port input x: logic[11:0]
+  net x: logic[11:0] width 12
+  var q: logic[11:0] width 12
+-- specializations --
+top: 1
+bus W=12: 1
+reader: 1
+user: 1

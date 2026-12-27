@@ -1,0 +1,341 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil of inside with unpacked arrays in the set compares with every element, also one row of a table chosen at run time"
+input_file: tests/fixtures/codegen/rtlil_inside_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 8 input 1 \a
+  wire width 16 input 2 \tab
+  wire input 3 \s
+  wire output 4 \y
+  wire output 5 \z
+  wire output 6 \w
+  wire width 2 output 7 \k
+  wire $eq$1_Y
+  wire $eq$2_Y
+  wire $logic_or$3_Y
+  wire $eq$4_Y
+  wire $logic_or$5_Y
+  wire $eq$6_Y
+  wire $eq$7_Y
+  wire $logic_or$8_Y
+  wire $eq$9_Y
+  wire $logic_or$10_Y
+  wire width 64 $mul$11_Y
+  wire width 64 $add$12_Y
+  wire width 8 $shiftx$13_Y
+  wire $eq$14_Y
+  wire width 64 $mul$15_Y
+  wire width 64 $add$16_Y
+  wire width 8 $shiftx$17_Y
+  wire $eq$18_Y
+  wire $logic_or$19_Y
+  wire $eq$20_Y
+  wire $eq$21_Y
+  wire $logic_or$22_Y
+  wire $eq$23_Y
+  wire $logic_or$24_Y
+  wire width 2 $25\k
+  wire $eq$26_Y
+  wire $eq$27_Y
+  wire $logic_or$28_Y
+  wire width 2 $29\k
+  wire width 2 $0\k
+  cell $eq $eq$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 5
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 5'10000
+    connect \Y $eq$1_Y
+  end
+  cell $eq $eq$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a [7:4]
+    connect \B 4'0010
+    connect \Y $eq$2_Y
+  end
+  cell $logic_or $logic_or$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$1_Y
+    connect \B $eq$2_Y
+    connect \Y $logic_or$3_Y
+  end
+  cell $eq $eq$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 6'110000
+    connect \Y $eq$4_Y
+  end
+  cell $logic_or $logic_or$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $logic_or$3_Y
+    connect \B $eq$4_Y
+    connect \Y $logic_or$5_Y
+  end
+  cell $eq $eq$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \tab [15:8]
+    connect \Y $eq$6_Y
+  end
+  cell $eq $eq$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \tab [7:0]
+    connect \Y $eq$7_Y
+  end
+  cell $logic_or $logic_or$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$6_Y
+    connect \B $eq$7_Y
+    connect \Y $logic_or$8_Y
+  end
+  cell $eq $eq$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 8'11111111
+    connect \Y $eq$9_Y
+  end
+  cell $logic_or $logic_or$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $logic_or$8_Y
+    connect \B $eq$9_Y
+    connect \Y $logic_or$10_Y
+  end
+  cell $mul $mul$11
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \s }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111000
+    connect \Y $mul$11_Y
+  end
+  cell $add $add$12
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$11_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000001000
+    connect \Y $add$12_Y
+  end
+  cell $shiftx $shiftx$13
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A 16'0001001000110100
+    connect \B $add$12_Y
+    connect \Y $shiftx$13_Y
+  end
+  cell $eq $eq$14
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a [3:0]
+    connect \B $shiftx$13_Y [7:4]
+    connect \Y $eq$14_Y
+  end
+  cell $mul $mul$15
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 63'000000000000000000000000000000000000000000000000000000000000000 \s }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111000
+    connect \Y $mul$15_Y
+  end
+  cell $add $add$16
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$15_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000001000
+    connect \Y $add$16_Y
+  end
+  cell $shiftx $shiftx$17
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 16
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A 16'0001001000110100
+    connect \B $add$16_Y
+    connect \Y $shiftx$17_Y
+  end
+  cell $eq $eq$18
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a [3:0]
+    connect \B $shiftx$17_Y [3:0]
+    connect \Y $eq$18_Y
+  end
+  cell $logic_or $logic_or$19
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$14_Y
+    connect \B $eq$18_Y
+    connect \Y $logic_or$19_Y
+  end
+  cell $eq $eq$20
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 5
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 5'10000
+    connect \Y $eq$20_Y
+  end
+  cell $eq $eq$21
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a [7:4]
+    connect \B 4'0010
+    connect \Y $eq$21_Y
+  end
+  cell $logic_or $logic_or$22
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$20_Y
+    connect \B $eq$21_Y
+    connect \Y $logic_or$22_Y
+  end
+  cell $eq $eq$23
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 6'110000
+    connect \Y $eq$23_Y
+  end
+  cell $logic_or $logic_or$24
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $logic_or$22_Y
+    connect \B $eq$23_Y
+    connect \Y $logic_or$24_Y
+  end
+  cell $eq $eq$26
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \tab [15:8]
+    connect \Y $eq$26_Y
+  end
+  cell $eq $eq$27
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 8
+    parameter \B_WIDTH 8
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \tab [7:0]
+    connect \Y $eq$27_Y
+  end
+  cell $logic_or $logic_or$28
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$26_Y
+    connect \B $eq$27_Y
+    connect \Y $logic_or$28_Y
+  end
+  process $proc$30
+    assign $25\k \k
+    assign $0\k $25\k
+    switch $logic_or$24_Y
+      case 1'1
+        assign $25\k 2'01
+      case 
+        assign $29\k \k
+        assign $25\k $29\k
+        switch $logic_or$28_Y
+          case 1'1
+            assign $29\k 2'10
+          case 
+            assign $29\k 2'00
+        end
+    end
+    sync always
+      update \k $0\k
+  end
+  connect \y $logic_or$5_Y
+  connect \z $logic_or$10_Y
+  connect \w $logic_or$19_Y
+end

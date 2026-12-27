@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: type keys and defaults in assignment patterns with signals as values
+input_file: tests/fixtures/dataflow/pattern_type_keys.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.z, top.w
+top.b
+  comb input
+  read by top.z, top.k
+top.s
+  comb input
+  read by top.y, top.z
+top.y
+  comb assign @10:10 <- {top.a, {1'b0, top.s}, top.s, {2{top.a}}, {1'b0, top.s}}
+top.z
+  comb assign @11:10 <- {top.b, 2'b1, top.s, {2{top.a}}, 2'b1}
+top.w
+  comb assign @12:10 <- {{2'b0, top.a[1:0]}, top.a[1:0], 1'b0, {2{2'b0, top.a[1:0]}}, top.a[1:0]}
+top.v
+  comb assign @14:10 <- (top.k[0] ^ top.k[1])
+top.k
+  comb assign @13:10 <- {{{3'b0, top.b[0]}, {1'b0, top.b[0]}, top.b[0], {2{3'b0, top.b[0]}}, {1'b0, top.b[0]}}, {top.b, 2'b0, 1'b0, {2{top.b}}, 2'b0}}
+  read by top.v
+-- cones --
+fan-out of top.a: top.y, top.z, top.w
+fan-out of top.b: top.z, top.v
+fan-out of top.s: top.y, top.z
+fan-in of top.y: top.a, top.s
+fan-in of top.z: top.a, top.b, top.s
+fan-in of top.w: top.a
+fan-in of top.v: top.b

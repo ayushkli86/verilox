@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "typedefs of an interface port that name something it does not declare, or a signal"
+input_file: tests/fixtures/elab/error_typedef_interface_type.sv
+---
+== diagnostics ==
+E-UNKNOWN-TYPE 12:11 unknown type 'b.word_t'
+E-UNKNOWN-TYPE 13:11 unknown type 'b.d'
+== output ==
+top (module top)
+top.b (interface bus)
+  var d: logic width 1
+top.u (module user)
+  port interface b
+  var w: user.word_t width 1
+  var d: user.d_t width 1
+-- specializations --
+top: 1
+bus: 1
+user: 1

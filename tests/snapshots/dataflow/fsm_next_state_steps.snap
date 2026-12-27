@@ -1,0 +1,71 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "the next state is followed through a module of its own and several signals, and tests of the state decide which of many nested choices can be reached"
+input_file: tests/fixtures/dataflow/fsm_next_state_steps.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst
+  comb input
+  read by top.state, top.s, event control
+top.go
+  comb input
+  read by top.n, top.u_next.go
+top.clr
+  comb input
+  read by top.nq
+top.back
+  comb input
+  read by top.n
+top.o
+  comb assign @26:10 <- ((top.state == 0) && (top.s == 0))
+top.state
+  register always_ff @19:3 <- (top.rst ? 2'b0 : top.nq)
+  read by top.o, top.u_next.cur
+top.nx
+  comb connection @17:40 <- top.u_next.nx
+  read by top.nq
+top.nq
+  comb assign @18:10 <- (top.clr ? 2'b0 : top.nx)
+  read by top.state
+top.s
+  register always_ff @25:3 <- (top.rst ? 2'b0 : top.n)
+  read by top.o, top.n
+top.n
+  comb always_comb @20:3 <- (let $1 = ((top.s == 0) ? (top.go ? 2'b1 : top.s) : ((top.s == 1) ? 2'b10 : 2'b0)), $2 = ((top.s == 2) ? (top.back ? 2'b1 : $1) : $1), $3 = ((top.s == 2) ? (top.back ? 2'b1 : $2) : $2), $4 = ((top.s == 2) ? (top.back ? 2'b1 : $3) : $3), $5 = ((top.s == 2) ? (top.back ? 2'b1 : $4) : $4), $6 = ((top.s == 2) ? (top.back ? 2'b1 : $5) : $5), $7 = ((top.s == 2) ? (top.back ? 2'b1 : $6) : $6), $8 = ((top.s == 2) ? (top.back ? 2'b1 : $7) : $7), $9 = ((top.s == 2) ? (top.back ? 2'b1 : $8) : $8), $10 = ((top.s == 2) ? (top.back ? 2'b1 : $9) : $9), $11 = ((top.s == 2) ? (top.back ? 2'b1 : $10) : $10), $12 = ((top.s == 2) ? (top.back ? 2'b1 : $11) : $11), $13 = ((top.s == 2) ? (top.back ? 2'b1 : $12) : $12), $14 = ((top.s == 2) ? (top.back ? 2'b1 : $13) : $13), $15 = ((top.s == 2) ? (top.back ? 2'b1 : $14) : $14), $16 = ((top.s == 2) ? (top.back ? 2'b1 : $15) : $15), $17 = ((top.s == 2) ? (top.back ? 2'b1 : $16) : $16), $18 = ((top.s == 2) ? (top.back ? 2'b1 : $17) : $17), $19 = ((top.s == 2) ? (top.back ? 2'b1 : $18) : $18), $20 = ((top.s == 2) ? (top.back ? 2'b1 : $19) : $19) in ((top.s == 2) ? (top.back ? 2'b1 : $20) : $20))
+  read by top.s
+top.u_next.cur
+  comb connection @17:22 <- top.state
+  read by top.u_next.nx
+top.u_next.go
+  comb connection @17:35 <- top.go
+  read by top.u_next.nx
+top.u_next.nx
+  comb always_comb @6:3 <- ((top.u_next.cur == 0) ? (top.u_next.go ? 2'b1 : top.u_next.cur) : ((top.u_next.cur == 1) ? 2'b10 : 2'b0))
+  read by top.nx
+-- registers --
+top.state: clock posedge top.clk, async reset when top.rst to 2'b0, next top.nq
+top.s: clock posedge top.clk, async reset when top.rst to 2'b0, next top.n
+-- state machines --
+top.state: states 2'b0, 2'b1, 2'b10, reset 2'b0
+  2'b1, 2'b10 -> 2'b0 when top.clr
+  2'b0 -> 2'b1 when !top.clr && top.u_next.go
+  2'b1 -> 2'b10 when !top.clr
+  2'b10 -> 2'b0 when !top.clr
+top.s: states 2'b0, 2'b1, 2'b10, reset 2'b0
+  2'b10 -> 2'b1 when top.back
+  2'b10 -> 2'b0 when !top.back
+  2'b0 -> 2'b1 when top.go
+  2'b1 -> 2'b10
+-- cones --
+fan-out of top.clk: top.state, top.s
+fan-out of top.rst: top.state, top.s
+fan-out of top.go: top.state, top.s
+fan-out of top.clr: top.state
+fan-out of top.back: top.s
+fan-in of top.o: top.state, top.s

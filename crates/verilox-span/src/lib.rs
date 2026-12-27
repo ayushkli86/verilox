@@ -2,7 +2,6 @@
 //! Source files, spans and source maps for verilox
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::io;
 use std::ops::Range;
 use std::path::{absolute, Path, PathBuf};
@@ -85,6 +84,8 @@ pub struct Location {
     pub pos: LineCol,
 }
 
+const BYTE_ORDER_MARK: char = '\u{FEFF}';
+
 #[derive(Clone, Debug)]
 struct LineRemap {
     from_line: u32,
@@ -98,6 +99,7 @@ pub struct SourceFile {
     name: String,
     path: Option<PathBuf>,
     text: String,
+    utf8: bool,
     line_starts: Vec<u32>,
     remaps: Vec<LineRemap>,
 }
@@ -108,6 +110,7 @@ impl SourceFile {
             name,
             path,
             text: String::new(),
+            utf8: true,
             line_starts: vec![0],
             remaps: Vec::new(),
         };
@@ -131,7 +134,7 @@ impl SourceFile {
         &self.name
     }
 
-    /// Canonical path, for files loaded from disk.
+    /// Canonical path, for files loaded from disk and texts in place of one.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
@@ -141,11 +144,20 @@ impl SourceFile {
         &self.text
     }
 
+    /// Whether the file is UTF-8. In the text of one that is not, U+FFFD
+    /// stands for the bytes that are not.
+    pub fn is_utf8(&self) -> bool {
+        self.utf8
+    }
+
     /// Line and column of a byte offset.
     pub fn line_col(&self, offset: usize) -> LineCol {
         let offset = offset.min(self.text.len());
         let line = self.line_starts.partition_point(|&s| s as usize <= offset) - 1;
-        let start = self.line_starts[line] as usize;
+        let mut start = self.line_starts[line] as usize;
+        if start == 0 && self.text.starts_with(BYTE_ORDER_MARK) {
+            start = BYTE_ORDER_MARK.len_utf8().min(offset);
+        }
         let col = match self.text.get(start..offset) {
             Some(s) => s.chars().count(),
             None => offset - start,
@@ -234,9 +246,28 @@ impl SourceDb {
 
     /// Adds a text that does not come from disk.
     pub fn add(&mut self, name: impl Into<String>, text: impl Into<String>) -> FileId {
+        self.push(name.into(), None, text.into())
+    }
+
+    /// Adds a text to read in place of the file `name`, when there is one:
+    /// [`SourceDb::load`] of that file gives this text. It takes the place of
+    /// what the database already has for the file.
+    pub fn add_in_place(&mut self, name: impl Into<String>, text: impl Into<String>) -> FileId {
+        let name = name.into();
+        let file = Path::new(&name).canonicalize().ok();
+        let file = file.filter(|p| p.is_file());
+        if let Some(id) = file.as_deref().and_then(|p| self.find(p)) {
+            self.files[id.index()] = SourceFile::new(name, file, text.into());
+            return id;
+        }
+        let id = self.push(name, file.clone(), text.into());
+        self.paths.extend(file.map(|p| (p, id)));
+        id
+    }
+
+    fn push(&mut self, name: String, path: Option<PathBuf>, text: String) -> FileId {
         let id = FileId(self.files.len() as u32);
-        self.files
-            .push(SourceFile::new(name.into(), None, text.into()));
+        self.files.push(SourceFile::new(name, path, text));
         id
     }
 
@@ -251,10 +282,10 @@ impl SourceDb {
             self.paths.insert(path, id);
             return Ok(id);
         }
-        let bytes = fs::read(&canonical)?;
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+        let bytes = internal::read_file(&canonical)?;
+        let (text, utf8) = match String::from_utf8(bytes) {
+            Ok(text) => (text, true),
+            Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), false),
         };
         if text.len() >= u32::MAX as usize {
             return Err(io::Error::new(
@@ -263,11 +294,10 @@ impl SourceDb {
             ));
         }
         let name = self.display_path(&canonical);
-        let id = FileId(self.files.len() as u32);
+        let id = self.push(name, Some(canonical.clone()), text);
         self.paths.insert(path, id);
-        self.paths.insert(canonical.clone(), id);
-        self.files
-            .push(SourceFile::new(name, Some(canonical), text));
+        self.files[id.index()].utf8 = utf8;
+        self.paths.insert(canonical, id);
         Ok(id)
     }
 
@@ -380,12 +410,48 @@ impl SourceDb {
             .as_deref()
             .and_then(|root| path.strip_prefix(root).ok())
             .unwrap_or(path);
-        shown.to_string_lossy().replace('\\', "/")
+        let shown = shown.to_string_lossy().replace('\\', "/");
+        // Windows resolves a path to `\\?\C:\...`, which few programs read.
+        if let Some(share) = shown.strip_prefix("//?/UNC/") {
+            return format!("//{share}");
+        }
+        match shown.strip_prefix("//?/") {
+            Some(path) if path.get(1..2) == Some(":") => path.to_string(),
+            _ => shown,
+        }
     }
 }
 
 #[doc(hidden)]
 pub mod internal {
+    use std::fs::File;
+    use std::io::{self, Read};
+    use std::path::Path;
+
+    /// Most bytes read from one file.
+    const MAX_FILE: u64 = 1 << 32;
+
+    /// The contents of a file, up to 4 GiB of them. A device is refused, as
+    /// it may have no end.
+    pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileTypeExt;
+            let kind = path.metadata()?.file_type();
+            if kind.is_char_device() || kind.is_block_device() {
+                let message = "it is a device";
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+            }
+        }
+        let mut file = File::open(path)?;
+        let size = file.metadata()?.len().min(MAX_FILE);
+        let mut bytes = Vec::new();
+        let room = bytes.try_reserve_exact(size as usize);
+        room.map_err(|_| io::ErrorKind::OutOfMemory)?;
+        file.by_ref().take(MAX_FILE).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
     /// Only the part that is used is committed.
     const STACK: usize = 1 << 30;
 
@@ -426,6 +492,17 @@ mod tests {
         assert_eq!(at(6), LineCol { line: 2, col: 3 });
         assert_eq!(at(9), LineCol { line: 3, col: 1 });
         assert_eq!(at(99), LineCol { line: 3, col: 2 });
+    }
+
+    #[test]
+    fn columns_do_not_count_a_byte_order_mark() {
+        let mut db = SourceDb::new();
+        let f = db.add("t", "\u{FEFF}ab\nc");
+        let at = |o| db.file(f).line_col(o);
+        assert_eq!(at(0), LineCol { line: 1, col: 1 });
+        assert_eq!(at(3), LineCol { line: 1, col: 1 });
+        assert_eq!(at(4), LineCol { line: 1, col: 2 });
+        assert_eq!(at(6), LineCol { line: 2, col: 1 });
     }
 
     #[test]

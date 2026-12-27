@@ -1,0 +1,115 @@
+{
+  "fixture": "elab/repeated_operand",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "N": "0"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "bad"
+        },
+        {
+          "direction": "output",
+          "name": "good"
+        },
+        {
+          "direction": "input",
+          "name": "tag"
+        }
+      ],
+      "scopes": [
+        "g[0]",
+        "g[1]",
+        "g[2]",
+        "g[3]"
+      ],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "b",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "bad",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "good",
+          "signed": false,
+          "type": "logic[9:0]",
+          "width": 10
+        },
+        {
+          "kind": "net",
+          "name": "tag",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "inv",
+      "kind": "module",
+      "params": {},
+      "path": "top.u",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

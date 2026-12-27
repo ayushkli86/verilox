@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a generic interface port of a top module has no interface to take names from
+input_file: tests/fixtures/elab/error_interface_port_generic.sv
+---
+== diagnostics ==
+E-INTERFACE-PORT 7:13 interface port 'b' of a top module has no interface
+== output ==
+top (module top)
+  port interface b
+  port output y: logic
+  var y: logic width 1
+-- specializations --
+top: 1

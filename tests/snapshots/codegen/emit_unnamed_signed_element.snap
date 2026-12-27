@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output reports elements of a signed type that a module only gets as a parameter
+input_file: tests/fixtures/codegen/emit_unnamed_signed_element.sv
+---
+== diagnostics ==
+E-EMIT-UNSUPPORTED 8:5 'x' has elements of a signed type that has no name in this module
+== output ==
+module top (input logic [7:0] i, output logic [15:0] y, output logic [15:0] z);
+  typedef logic signed [3:0] nib_t;
+  typedef nib_t [1:0] pair_t;
+  struct packed signed { logic [1:0] a; logic [1:0] b; } [1:0] s;
+  assign s = i;
+  assign z = s[1];
+  leaf u (.i(i), .y(y));
+endmodule
+
+module leaf (input logic [7:0] i, output logic [15:0] y);
+  localparam type T = logic [1:0] [3:0];
+  logic [1:0] [3:0] x;
+  assign x = i;
+  assign y = x[1];
+endmodule

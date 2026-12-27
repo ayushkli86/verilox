@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output keeps the parameters of black-box cells, given by name, position or defparam"
+input_file: tests/fixtures/codegen/emit_blackbox_params.sv
+---
+== diagnostics ==
+N-BLACKBOX 9:81 undefined module 'VENDOR_CELL' is treated as a black box
+W-DEFPARAM 15:12 defparam of 'x.DEPTH' is deprecated; override the parameter in the instantiation
+== output ==
+module top (input logic a, output logic [4:0] y);
+  VENDOR_CELL #(.NAME("a  \"b\""), .RATE(1.5), .MASK(4'b1x0z), .T(logic [3:0])) u (.i(a), .o(y[0]));
+  VENDOR_CELL #("SDP", 2) v (.i(a), .o(y[1]));
+  VENDOR_CELL #(.DEPTH(1)) \g[0].w (.i(a), .o(y[2 + 0]));
+  VENDOR_CELL #(.DEPTH(2)) \g[1].w (.i(a), .o(y[2 + 1]));
+  VENDOR_CELL #(.DEPTH(8)) x (.i(a), .o(y[4]));
+endmodule

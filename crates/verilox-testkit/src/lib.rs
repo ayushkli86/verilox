@@ -7,9 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod catalogue;
+pub mod evaluate;
 pub mod invariants;
 pub mod modules;
 pub mod pipeline;
+pub mod queries;
 
 /// Fixtures whose phase is above this are validated but not run.
 pub const CURRENT_PHASE: u8 = 3;
@@ -122,6 +124,8 @@ pub struct Directives {
     pub top: Option<String>,
     /// Preprocessor defines (`@define`, repeatable).
     pub defines: Vec<Define>,
+    /// Values for parameters (`@parameter`, repeatable).
+    pub parameters: Vec<(String, String)>,
     /// Include directories relative to the fixture (`@include`, repeatable).
     pub include_dirs: Vec<String>,
     /// Cell library files relative to the fixture, used like `-v`
@@ -224,6 +228,7 @@ pub fn parse_directives(source: &str) -> Result<Directives, DirectiveError> {
     let mut lrm = Vec::new();
     let mut diags = Vec::new();
     let mut defines = Vec::new();
+    let mut parameters = Vec::new();
     let mut include_dirs = Vec::new();
     let mut library_files = Vec::new();
 
@@ -304,6 +309,13 @@ pub fn parse_directives(source: &str) -> Result<Directives, DirectiveError> {
                     },
                 };
                 defines.push(def);
+            }
+            "parameter" => {
+                let v = need_value(value)?;
+                let (name, value) = v.split_once('=').ok_or_else(|| {
+                    err(line_no, format!("@parameter must be NAME=VALUE, got '{v}'"))
+                })?;
+                parameters.push((name.trim().to_string(), value.trim().to_string()));
             }
             "constant" => {
                 let v = need_value(value)?;
@@ -409,6 +421,7 @@ pub fn parse_directives(source: &str) -> Result<Directives, DirectiveError> {
         diags,
         top,
         defines,
+        parameters,
         include_dirs,
         library_files,
         phase,

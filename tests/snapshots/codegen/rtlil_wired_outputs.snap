@@ -1,0 +1,110 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "outputs of instances take part in the or and the and of wired nets, also those in an interface"
+input_file: tests/fixtures/codegen/rtlil_wired_outputs.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire input 3 \c
+  wire width 2 output 4 \y
+  wire width 2 output 5 \z
+  wire output 6 \v
+  wire output 7 \s
+  wire width 2 \w
+  wire width 2 \n
+  wire \r.req
+  wire width 2 \i1.o
+  wire width 2 $driver$1
+  wire width 2 $driver$2
+  wire width 2 $driver$3
+  wire $driver$4
+  wire $driver$5
+  wire width 2 $or$6_Y
+  wire width 2 $and$7_Y
+  wire $or$8_Y
+  cell \inv \i1
+    connect \a \a
+    connect \o $driver$1
+  end
+  cell \inv \i2
+    connect \a \b
+    connect \o $driver$2
+  end
+  cell \inv \i3
+    connect \a \c
+    connect \o $driver$3
+  end
+  cell \ask \k1
+    connect \a \a
+    connect \r.req $driver$4
+    connect \r.req.in \r.req
+  end
+  cell \ask \k2
+    connect \a \b
+    connect \r.req $driver$5
+    connect \r.req.in \r.req
+  end
+  cell $or $or$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A $driver$1
+    connect \B $driver$2
+    connect \Y $or$6_Y
+  end
+  cell $and $and$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A { \a \b }
+    connect \B $driver$3
+    connect \Y $and$7_Y
+  end
+  cell $or $or$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $driver$4
+    connect \B $driver$5
+    connect \Y $or$8_Y
+  end
+  connect \y \w
+  connect \z \n
+  connect \v \r.req
+  connect \s \i1.o [0]
+  connect \i1.o $driver$1
+  connect \w $or$6_Y
+  connect \n $and$7_Y
+  connect \r.req $or$8_Y
+end
+module \inv
+  wire input 1 \a
+  wire width 2 output 2 \o
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  connect \o { \a $not$1_Y }
+end
+module \ask
+  wire input 2 \a
+  wire output 3 \r.req
+  wire input 4 \r.req.in
+  connect \r.req \a
+end

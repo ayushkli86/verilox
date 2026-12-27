@@ -1,0 +1,126 @@
+{
+  "fixture": "elab/interface_param_constant",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "n"
+        },
+        {
+          "direction": "input",
+          "name": "x"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "n",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "x",
+          "signed": false,
+          "type": "logic[11:0]",
+          "width": 12
+        }
+      ]
+    },
+    {
+      "definition": "bus",
+      "kind": "interface",
+      "params": {
+        "H": "6",
+        "W": "12"
+      },
+      "path": "top.i",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "data",
+          "signed": false,
+          "type": "logic[11:0]",
+          "width": 12
+        }
+      ]
+    },
+    {
+      "definition": "reader",
+      "kind": "module",
+      "params": {},
+      "path": "top.r",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "n"
+        }
+      ],
+      "scopes": [
+        "wide"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "n",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "user",
+      "kind": "module",
+      "params": {
+        "H": "6",
+        "P": "12"
+      },
+      "path": "top.u",
+      "ports": [
+        {
+          "direction": "interface",
+          "name": "b"
+        },
+        {
+          "direction": "input",
+          "name": "x"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[11:0]",
+          "width": 12
+        },
+        {
+          "kind": "net",
+          "name": "x",
+          "signed": false,
+          "type": "logic[11:0]",
+          "width": 12
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

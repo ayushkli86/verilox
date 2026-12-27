@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "of min:typ:max values a parameter takes the typical one"
+input_file: tests/fixtures/elab/param_min_typ_max.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param A = 2
+  localparam B = 7
+  localparam R = 1.5
+  localparam W = 8'd9
+  var q: logic[1:0] width 2
+-- specializations --
+top A=2: 1

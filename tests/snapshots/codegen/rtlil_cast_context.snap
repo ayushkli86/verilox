@@ -4,7 +4,9 @@ description: rtlil of a cast to fewer bits keeps the sign the operands get from 
 input_file: tests/fixtures/codegen/rtlil_cast_context.sv
 ---
 == diagnostics ==
-(none)
+W-SIGN-LOST 8:34 's' loses its sign in an unsigned expression
+W-SIGN-LOST 9:36 's' loses its sign in an unsigned expression
+W-SIGN-LOST 10:29 'three' loses its sign in an unsigned expression
 == output ==
 autoidx 1
 attribute \top 1

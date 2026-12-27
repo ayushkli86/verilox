@@ -11,7 +11,7 @@ top.a
   comb input
   read by top.y
 top.y
-  comb always @6:3 <- (!(top.a[0] || top.a[1]) ? 2'b10 : (!top.a[0] ? 2'b1 : 2'b0))
+  comb always @6:3 <- (top.a[0] ? 2'b0 : (top.a[1] ? 2'b1 : 2'b10))
 -- cones --
 fan-out of top.a: top.y
 fan-in of top.y: top.a

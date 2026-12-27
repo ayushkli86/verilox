@@ -5,7 +5,7 @@ input_file: tests/fixtures/parse/verif_skip_inline_constraint.sv
 ---
 == diagnostics ==
 W-VERIF-SKIP 6:1 skipped class declaration
-N-NONSYNTH 13:3 initial block is kept but ignored by analysis
+N-NONSYNTH 13:3 initial block is kept, analysis uses only the values it sets
 W-VERIF-SKIP 15:24 skipped inline constraint
 W-VERIF-SKIP 16:24 skipped inline constraint
 W-VERIF-SKIP 17:30 skipped inline constraint

@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a named type with packed dimensions as a type argument
+input_file: tests/fixtures/elab/type_argument_dims.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param D = type logic signed[2:0][3:0]
+  localparam BITS = 20
+  localparam SIZE = 7
+  localparam LEFT = 0
+  localparam SAME = 1'b1
+  localparam SELECT = 6
+  var v: p::s_t[1:0] width 12
+top.by_name (module leaf)
+  param T = type logic signed[1:0][3:0]
+  param U = type logic[1:0]
+  localparam B = 8
+  localparam C = 2
+  var t: logic signed[1:0][3:0] width 8
+top.by_position (module leaf)
+  param T = type p::s_t[3:0]
+  param U = type logic signed[1:0][2:0][3:0]
+  localparam B = 24
+  localparam C = 24
+  var t: p::s_t[3:0] width 24
+top.nested (module leaf)
+  param T = type logic signed[1:0][2:0][2:0][3:0]
+  param U = type logic[1:0]
+  localparam B = 72
+  localparam C = 2
+  var t: logic signed[1:0][2:0][2:0][3:0] width 72
+-- specializations --
+top D=logic signed[2:0][3:0]: 1
+leaf T=logic signed[1:0][3:0] U=logic[1:0]: 1
+leaf T=p::s_t[3:0] U=logic signed[1:0][2:0][3:0]: 1
+leaf T=logic signed[1:0][2:0][2:0][3:0] U=logic[1:0]: 1

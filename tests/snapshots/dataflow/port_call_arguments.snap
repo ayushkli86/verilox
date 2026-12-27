@@ -1,0 +1,42 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the arguments of a call inside a port connection are not taken for connections of the instance
+input_file: tests/fixtures/dataflow/port_call_arguments.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.p
+  comb input
+  read by top.u0.a, top.u1.a
+top.q
+  comb input
+  read by top.u0.a, top.u0.b, top.u1.b
+top.y
+  comb connection @13:41 <- top.u0.y
+top.z
+  comb connection @14:27 <- top.u1.y
+top.u0.a
+  comb connection @13:12 <- (top.p & top.q)
+  read by top.u0.y
+top.u0.b
+  comb connection @13:25 <- (top.q & 4'b11)
+  read by top.u0.y
+top.u0.y
+  comb assign @6:10 <- (top.u0.a ^ top.u0.b)
+  read by top.y
+top.u1.a
+  comb connection @14:12 <- (top.p & 4'b1)
+  read by top.u1.y
+top.u1.b
+  comb connection @14:24 <- top.q
+  read by top.u1.y
+top.u1.y
+  comb assign @6:10 <- (top.u1.a ^ top.u1.b)
+  read by top.z
+-- cones --
+fan-out of top.p: top.y, top.z
+fan-out of top.q: top.y, top.z
+fan-in of top.y: top.p, top.q
+fan-in of top.z: top.p, top.q

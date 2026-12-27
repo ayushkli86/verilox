@@ -93,6 +93,8 @@ pub enum RewriteError {
     },
     /// Two edits change the same text of this file.
     Overlap(PathBuf),
+    /// The file is not UTF-8, so its new text would not keep all its bytes.
+    NotUtf8(PathBuf),
     /// An edit the rewriter cannot make, described.
     Unsupported(String),
 }
@@ -129,6 +131,7 @@ impl fmt::Display for RewriteError {
             RewriteError::Overlap(p) => {
                 write!(f, "two edits change the same text of {}", p.display())
             }
+            RewriteError::NotUtf8(p) => write!(f, "{} is not UTF-8", p.display()),
             RewriteError::Unsupported(what) => write!(f, "{what} is not supported"),
         }
     }
@@ -145,6 +148,8 @@ pub struct Rewriter {
     edits: Vec<Edit>,
     ports: Vec<NewPort>,
     removed: Vec<(String, String)>,
+    /// Module, old name and new name of each rename.
+    renamed: Vec<(String, String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,6 +158,12 @@ struct Edit {
     start: usize,
     end: usize,
     text: String,
+}
+
+impl Edit {
+    fn overlaps(&self, other: &Edit) -> bool {
+        self.file == other.file && self.start < other.end && other.start < self.end
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -183,15 +194,55 @@ impl Rewriter {
         old: &str,
         new: &str,
     ) -> Result<(), RewriteError> {
-        let edits = on_large_stack(|| renamed(&Opened::new(c), module, old, new))?;
+        if self.adds(module, new) {
+            return Err(already_declared(module, new));
+        }
+        let edits = on_large_stack(|| {
+            let c = &Opened::new(c);
+            if self.removed.iter().any(|(m, p)| m == module && p == old) {
+                let file = find_module(c, module)?.file;
+                return Err(RewriteError::Overlap(path_of(c.db, file)));
+            }
+            let edits = renamed(c, module, old, new)?;
+            self.check_overlap(c, &edits)?;
+            let removals = self.removals(c)?;
+            match edits
+                .iter()
+                .find(|e| removals.iter().any(|o| o.overlaps(e)))
+            {
+                Some(e) => Err(RewriteError::Overlap(path_of(c.db, e.file))),
+                None => Ok(edits),
+            }
+        })?;
         self.edits.extend(edits);
+        self.renamed.push((module.into(), old.into(), new.into()));
         Ok(())
+    }
+
+    /// Whether an earlier edit gives something in `module` this name.
+    fn adds(&self, module: &str, name: &str) -> bool {
+        self.renamed
+            .iter()
+            .any(|(m, _, n)| m == module && n == name)
+            || self
+                .ports
+                .iter()
+                .any(|p| p.module == module && p.name == name)
+    }
+
+    fn check_overlap(&self, c: &Opened, edits: &[Edit]) -> Result<(), RewriteError> {
+        let clash = |e: &&Edit| self.edits.iter().any(|o| o != *e && o.overlaps(e));
+        match edits.iter().find(clash) {
+            Some(e) => Err(RewriteError::Overlap(path_of(c.db, e.file))),
+            None => Ok(()),
+        }
     }
 
     /// Adds a port to the header of `module` in the header's style: an
     /// ANSI entry, or a list entry plus a declaration after the last port
     /// declaration. `ty` is the data type text, such as `logic [7:0]`, or
-    /// empty. Instances of the module are not changed.
+    /// empty. Instances of the module are not changed: one with `.*`
+    /// connects the port to the signal of its name.
     pub fn add_port(
         &mut self,
         c: &Compiled,
@@ -200,9 +251,15 @@ impl Rewriter {
         ty: &str,
         name: &str,
     ) -> Result<(), RewriteError> {
-        let c = &Opened::new(c);
-        let def = find_module(c, module)?;
         check_name(name)?;
+        on_large_stack(|| {
+            let c = &Opened::new(c);
+            let def = find_module(c, module)?;
+            if self.adds(module, name) || declared(&def.node).iter().any(|n| n == name) {
+                return Err(already_declared(module, name));
+            }
+            Renamer::new(c, module, "", name).walk(&def.node, false)
+        })?;
         let dir = match direction {
             Direction::In => "input",
             Direction::Out => "output",
@@ -210,16 +267,6 @@ impl Rewriter {
             Direction::Ref => "ref",
             Direction::Interface => return Err(unsupported("adding an interface port")),
         };
-        let pending = self
-            .ports
-            .iter()
-            .any(|p| p.module == module && p.name == name);
-        if pending || declared(&def.node).iter().any(|n| n == name) {
-            return Err(RewriteError::AlreadyDeclared {
-                module: module.into(),
-                name: name.into(),
-            });
-        }
         let ty = ty.trim();
         let decl = if ty.is_empty() {
             format!("{dir} {name}")
@@ -249,71 +296,46 @@ impl Rewriter {
     ) -> Result<(), RewriteError> {
         let c = &Opened::new(c);
         let def = find_module(c, module)?;
-        let m = &def.node;
-        let mut edits = Vec::new();
-        let ansi: Vec<SyntaxNode> = ast::child(m, SyntaxKind::PortList)
-            .map(|l| ast::children(&l, SyntaxKind::AnsiPort).collect())
-            .unwrap_or_default();
-        let non_ansi: Vec<SyntaxNode> = ast::child(m, SyntaxKind::NonAnsiPortList)
-            .map(|l| ast::children(&l, SyntaxKind::NonAnsiPort).collect())
-            .unwrap_or_default();
-        if let Some(i) = ansi
+        if self
+            .renamed
             .iter()
-            .position(|p| ast::name_of(p).as_deref() == Some(name))
+            .any(|(m, o, _)| m == module && o == name)
         {
-            edits.extend(remove_ansi_port(c, &ansi, i)?);
-        } else if let Some(i) = non_ansi
-            .iter()
-            .position(|p| first_ident(p).as_deref() == Some(name))
-        {
-            edits.extend(remove_item(c, &non_ansi, i)?);
-            for decl in m.children().filter(|n| {
-                matches!(
-                    n.kind(),
-                    SyntaxKind::PortDecl | SyntaxKind::NetDecl | SyntaxKind::DataDecl
-                )
-            }) {
-                let items: Vec<SyntaxNode> = ast::children(&decl, SyntaxKind::Declarator).collect();
-                let Some(k) = items
-                    .iter()
-                    .position(|d| ast::name_of(d).as_deref() == Some(name))
-                else {
-                    continue;
-                };
-                if items.len() == 1 {
-                    edits.push(remove_lines(c, &decl)?);
-                } else {
-                    edits.extend(remove_item(c, &items, k)?);
-                }
-            }
-        } else {
+            return Err(RewriteError::Overlap(path_of(c.db, def.file)));
+        }
+        let mut names = self.removed_from(module);
+        if names.contains(&name) {
             return Err(RewriteError::NotAPort {
                 module: module.into(),
                 name: name.into(),
             });
         }
-        for (parent, inst) in instances_of(c, module) {
-            for hi in ast::children(&inst, SyntaxKind::HierInstance) {
-                let Some(args) = ast::child(&hi, SyntaxKind::ArgList) else {
-                    continue;
-                };
-                let items: Vec<SyntaxNode> = args.children().collect();
-                if items.iter().any(|a| a.kind() == SyntaxKind::OrderedArg) {
-                    return Err(RewriteError::PositionalConnection {
-                        module: parent.name.clone(),
-                        instance: ast::name_of(&hi).unwrap_or_default(),
-                    });
-                }
-                if let Some(k) = items.iter().position(|a| {
-                    a.kind() == SyntaxKind::NamedArg && ast::name_of(a).as_deref() == Some(name)
-                }) {
-                    edits.extend(remove_item(c, &items, k)?);
-                }
-            }
-        }
-        self.edits.extend(edits);
+        names.push(name);
+        let edits = removal(c, module, &names)?;
+        self.check_overlap(c, &edits)?;
         self.removed.push((module.into(), name.into()));
         Ok(())
+    }
+
+    fn removed_from(&self, module: &str) -> Vec<&str> {
+        self.removed
+            .iter()
+            .filter(|(m, _)| m == module)
+            .map(|(_, p)| p.as_str())
+            .collect()
+    }
+
+    /// The edits of all removed ports. Neighbours go in one edit, so they
+    /// are made together.
+    fn removals(&self, c: &Opened) -> Result<Vec<Edit>, RewriteError> {
+        let mut modules: Vec<&str> = self.removed.iter().map(|(m, _)| m.as_str()).collect();
+        modules.sort_unstable();
+        modules.dedup();
+        let mut edits = Vec::new();
+        for m in modules {
+            edits.extend(removal(c, m, &self.removed_from(m))?);
+        }
+        Ok(edits)
     }
 
     /// Inserts `text`, one or more module items, before the end keyword of
@@ -377,6 +399,7 @@ impl Rewriter {
     /// first line.
     pub fn finish(mut self, c: &Compiled) -> Result<Vec<(PathBuf, String)>, RewriteError> {
         let c = &Opened::new(c);
+        self.edits.extend(self.removals(c)?);
         let ports = std::mem::take(&mut self.ports);
         let mut modules: Vec<&str> = Vec::new();
         for p in &ports {
@@ -400,6 +423,9 @@ impl Rewriter {
             edits.dedup();
             if edits.windows(2).any(|w| w[1].start < w[0].end) {
                 return Err(RewriteError::Overlap(path));
+            }
+            if !c.db.file(file).is_utf8() {
+                return Err(RewriteError::NotUtf8(path));
             }
             let src = c.db.file(file).text();
             let crlf = src.find('\n').is_some_and(|i| src[..i].ends_with('\r'));
@@ -475,9 +501,10 @@ impl Rewriter {
                     || "  ".to_string(),
                     |s| indent_at(src, s.start as usize).to_string(),
                 );
-            let at = src[end..].find('\n').map_or(end, |i| {
-                end + src[end..end + i].trim_end_matches('\r').len()
-            });
+            let at = match line_rest(src, end) {
+                Some(rest) => end + rest.trim_end_matches('\r').len(),
+                None => end,
+            };
             let text: String = new
                 .iter()
                 .map(|p| format!("\n{indent}{};", p.decl))
@@ -540,10 +567,15 @@ impl Rewriter {
         let file = lp.file;
         let src = c.db.file(file).text();
         let end = last_end.end as usize;
+        // LRM 5.6.1: only white space ends an escaped name.
+        let gap = match last_significant(last) {
+            Some(t) if t.kind() == SyntaxKind::EscapedIdent => " ",
+            _ => "",
+        };
         let multiline =
             first.file == file && src[lp.end as usize..first.start as usize].contains('\n');
         if !multiline {
-            let text: String = texts.iter().map(|t| format!(", {t}")).collect();
+            let text: String = texts.iter().map(|t| format!("{gap}, {t}")).collect();
             self.edits.push(Edit {
                 file,
                 start: end,
@@ -556,13 +588,20 @@ impl Rewriter {
         let close = ast::token(list, SyntaxKind::RParen)
             .and_then(|t| c.library.token_span(&t))
             .map_or(src.len(), |s| s.start as usize);
-        match src[end..].find('\n').map(|i| end + i) {
+        // The comma before a removed port goes with that port.
+        let comma = last_significant(last).and_then(|t| significant_after(&t));
+        let comma = comma.filter(|t| t.kind() == SyntaxKind::Comma);
+        let after = match comma {
+            Some(t) => plain(c, &t)?.end as usize,
+            None => end,
+        };
+        match line_rest(src, after).map(|rest| after + rest.len()) {
             Some(nl) if nl < close => {
                 self.edits.push(Edit {
                     file,
                     start: end,
                     end,
-                    text: ",".into(),
+                    text: format!("{gap},"),
                 });
                 let lines: Vec<String> = texts.iter().map(|t| format!("{indent}{t}")).collect();
                 self.edits.push(Edit {
@@ -573,7 +612,10 @@ impl Rewriter {
                 });
             }
             _ => {
-                let text: String = texts.iter().map(|t| format!(",\n{indent}{t}")).collect();
+                let text: String = texts
+                    .iter()
+                    .map(|t| format!("{gap},\n{indent}{t}"))
+                    .collect();
                 self.edits.push(Edit {
                     file,
                     start: end,
@@ -584,6 +626,86 @@ impl Rewriter {
         }
         Ok(())
     }
+}
+
+/// The edits that remove the ports `names` of `module`.
+fn removal(c: &Opened, module: &str, names: &[&str]) -> Result<Vec<Edit>, RewriteError> {
+    let m = &find_module(c, module)?.node;
+    let gone = |n: Option<String>| n.is_some_and(|n| names.contains(&n.as_str()));
+    let mut edits = Vec::new();
+    for name in names {
+        if !port_names(m).iter().any(|n| n == name) {
+            return Err(RewriteError::NotAPort {
+                module: module.into(),
+                name: (*name).into(),
+            });
+        }
+    }
+    if let Some(list) = ast::child(m, SyntaxKind::PortList) {
+        let ports: Vec<SyntaxNode> = ast::children(&list, SyntaxKind::AnsiPort).collect();
+        for (i, j) in runs(&ports, |p| gone(ast::name_of(p))) {
+            edits.extend(remove_ansi_ports(c, &ports, i, j)?);
+        }
+    } else if let Some(list) = ast::child(m, SyntaxKind::NonAnsiPortList) {
+        let ports: Vec<SyntaxNode> = ast::children(&list, SyntaxKind::NonAnsiPort).collect();
+        if ports.iter().any(|p| {
+            gone(port_name(p))
+                && (ast::has_token(p, SyntaxKind::Dot)
+                    || p.first_child().map(|e| e.kind()) != Some(SyntaxKind::NameExpr))
+        }) {
+            return Err(unsupported("removing a port that is an expression"));
+        }
+        for (i, j) in runs(&ports, |p| gone(port_name(p))) {
+            edits.extend(remove_items(c, &ports, i, j)?);
+        }
+        for decl in m.children().filter(|n| {
+            matches!(
+                n.kind(),
+                SyntaxKind::PortDecl | SyntaxKind::NetDecl | SyntaxKind::DataDecl
+            )
+        }) {
+            let items: Vec<SyntaxNode> = ast::children(&decl, SyntaxKind::Declarator).collect();
+            for (i, j) in runs(&items, |d| gone(ast::name_of(d))) {
+                if j + 1 - i == items.len() {
+                    edits.push(remove_lines(c, &decl)?);
+                } else {
+                    edits.extend(remove_items(c, &items, i, j)?);
+                }
+            }
+        }
+    }
+    for (parent, inst) in instances_of(c, module) {
+        for hi in ast::children(&inst, SyntaxKind::HierInstance) {
+            let Some(args) = ast::child(&hi, SyntaxKind::ArgList) else {
+                continue;
+            };
+            let items: Vec<SyntaxNode> = args.children().collect();
+            if items.iter().any(|a| a.kind() == SyntaxKind::OrderedArg) {
+                return Err(RewriteError::PositionalConnection {
+                    module: parent.name.clone(),
+                    instance: ast::name_of(&hi).unwrap_or_default(),
+                });
+            }
+            let named = |a: &SyntaxNode| a.kind() == SyntaxKind::NamedArg && gone(ast::name_of(a));
+            for (i, j) in runs(&items, named) {
+                edits.extend(remove_items(c, &items, i, j)?);
+            }
+        }
+    }
+    Ok(edits)
+}
+
+/// First and last index of each run of items that `pick` takes.
+fn runs(items: &[SyntaxNode], pick: impl Fn(&SyntaxNode) -> bool) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (k, item) in items.iter().enumerate() {
+        match out.last_mut() {
+            _ if !pick(item) => {}
+            Some((_, j)) if *j + 1 == k => *j = k,
+            _ => out.push((k, k)),
+        }
+    }
+    out
 }
 
 /// The edits that rename `old` of `module` to `new`.
@@ -598,25 +720,43 @@ fn renamed(c: &Opened, module: &str, old: &str, new: &str) -> Result<Vec<Edit>, 
         });
     }
     if names.iter().any(|n| n == new) {
-        return Err(RewriteError::AlreadyDeclared {
-            module: module.into(),
-            name: new.into(),
-        });
+        return Err(already_declared(module, new));
     }
-    let mut r = Renamer {
-        c,
-        module,
-        old,
-        new,
-        edits: Vec::new(),
+    // LRM 27.6: a declared genblk<n> changes the names of unnamed blocks.
+    let numbered = |n: &str| {
+        n.strip_prefix("genblk")
+            .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
     };
+    if numbered(old) || numbered(new) {
+        return Err(unsupported(
+            "renaming with a name of unnamed generate blocks",
+        ));
+    }
+    // LRM 6.19.2: `B[2]` declares B0 and B1.
+    for e in def.node.descendants() {
+        if e.kind() != SyntaxKind::Enumerator || !ast::has_token(&e, SyntaxKind::LBracket) {
+            continue;
+        }
+        let base = ast::name_of(&e).unwrap_or_default();
+        if base == old {
+            return Err(unsupported("renaming a range of enum names"));
+        }
+        let index = new.strip_prefix(base.as_str()).unwrap_or_default();
+        if !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(already_declared(module, new));
+        }
+    }
+    let mut r = Renamer::new(c, module, old, new);
     r.walk(&def.node, false)?;
     let port = is_port(&def.node, old);
     let param = is_param(&def.node, old);
     if port || param {
         r.instances(module, port, param)?;
     }
+    r.modport_uses(&def.node)?;
+    r.binds()?;
     r.hierarchical()?;
+    r.shared_text()?;
     Ok(r.edits)
 }
 
@@ -626,9 +766,26 @@ struct Renamer<'a> {
     old: &'a str,
     new: &'a str,
     edits: Vec<Edit>,
+    /// Unit and offset of every renamed token.
+    tokens: HashSet<(usize, u32)>,
+    /// Whether an edit lies in a macro argument or an included file, whose
+    /// text can stand for more than one token.
+    shared: bool,
 }
 
-impl Renamer<'_> {
+impl<'a> Renamer<'a> {
+    fn new(c: &'a Opened<'a>, module: &'a str, old: &'a str, new: &'a str) -> Renamer<'a> {
+        Renamer {
+            c,
+            module,
+            old,
+            new,
+            edits: Vec::new(),
+            tokens: HashSet::new(),
+            shared: false,
+        }
+    }
+
     /// Renames inside `node`. `clash` is set inside scopes that declare the
     /// new name, where a renamed reference would bind to that declaration.
     fn walk(&mut self, node: &SyntaxNode, clash: bool) -> Result<(), RewriteError> {
@@ -640,10 +797,56 @@ impl Renamer<'_> {
                 SyntaxKind::EndLabel => {}
                 SyntaxKind::Name => self.name(&ch, clash)?,
                 SyntaxKind::NameExpr | SyntaxKind::TypeName => self.reference(&ch, clash)?,
-                SyntaxKind::VerifSkip => self.verif(&ch, clash)?,
+                SyntaxKind::VerifSkip | SyntaxKind::SpecifyBlock => self.verif(&ch, clash)?,
+                SyntaxKind::WildcardArg => self.wildcard(&ch, clash)?,
                 _ => self.walk(&ch, clash)?,
             }
         }
+        Ok(())
+    }
+
+    /// LRM 23.3.2.4: `.*` connects each port to the signal of its name.
+    fn wildcard(&mut self, arg: &SyntaxNode, clash: bool) -> Result<(), RewriteError> {
+        let (Some(list), Some(inst)) = (
+            arg.parent(),
+            arg.ancestors()
+                .find(|n| n.kind() == SyntaxKind::Instantiation),
+        ) else {
+            return Ok(());
+        };
+        let ports = ast::child(&inst, SyntaxKind::TypeName)
+            .and_then(|t| ast::path_segments(&t).pop())
+            .and_then(|t| self.c.library.find(&t))
+            .map(|d| port_names(&d.node));
+        let implied = |p: &str| {
+            ports.as_ref().is_none_or(|l| l.iter().any(|n| n == p))
+                && !ast::children(&list, SyntaxKind::NamedArg)
+                    .any(|a| ast::name_of(&a).as_deref() == Some(p))
+        };
+        if ports.is_none() || (implied(self.new) && !clash) {
+            let hi = list.parent().and_then(|h| ast::name_of(&h));
+            return Err(RewriteError::WildcardConnection {
+                module: self.module.into(),
+                instance: hi.unwrap_or_default(),
+            });
+        }
+        if !implied(self.old) {
+            return Ok(());
+        }
+        self.check_clash(clash)?;
+        let tok = first_significant(arg).ok_or_else(|| unsupported("an empty connection"))?;
+        let span = plain(self.c, &tok)?;
+        let port = if check_name(self.old).is_ok() {
+            self.old.to_string()
+        } else {
+            format!("\\{} ", self.old)
+        };
+        self.edits.push(Edit {
+            file: span.file,
+            start: span.start as usize,
+            end: span.start as usize,
+            text: format!(".{port}({}), ", self.new),
+        });
         Ok(())
     }
 
@@ -671,7 +874,26 @@ impl Renamer<'_> {
         }
         let parent = name.parent();
         match parent.as_ref().map(SyntaxNode::kind) {
-            Some(SyntaxKind::MemberExpr) => Ok(()),
+            // Names of members, packages, interfaces and other modules' ports.
+            Some(
+                SyntaxKind::MemberExpr
+                | SyntaxKind::TaggedExpr
+                | SyntaxKind::TaggedPattern
+                | SyntaxKind::MemberPattern
+                | SyntaxKind::ImportItem
+                | SyntaxKind::InterfacePortType
+                | SyntaxKind::NonAnsiPort,
+            ) => Ok(()),
+            Some(SyntaxKind::VarPattern) => Err(unsupported("renaming a pattern variable")),
+            Some(SyntaxKind::ModportPort)
+                if parent
+                    .as_ref()
+                    .is_some_and(|p| ast::has_token(p, SyntaxKind::Dot)) =>
+            {
+                Err(unsupported(
+                    "renaming a name that a modport expression uses",
+                ))
+            }
             Some(SyntaxKind::NamedArg) => {
                 let arg = parent
                     .as_ref()
@@ -679,7 +901,7 @@ impl Renamer<'_> {
                 if is_implicit(arg) && in_instance(arg) {
                     self.check_clash(clash)?;
                     let tok = label_token(name)?;
-                    let text = format!("{}({})", tok.text(), self.new);
+                    let text = format!("{}({})", spaced(&tok), self.new);
                     self.replace(&tok, text)
                 } else {
                     Ok(())
@@ -705,7 +927,6 @@ impl Renamer<'_> {
             || node
                 .parent()
                 .is_some_and(|p| p.kind() == SyntaxKind::Instantiation)
-            || is_pattern_key(node)
         {
             return Ok(());
         }
@@ -713,6 +934,22 @@ impl Renamer<'_> {
             return self.walk(node, clash);
         };
         let text = ast::ident_text(&tok);
+        if text != self.old && text != self.new {
+            return Ok(());
+        }
+        if ast::is_pattern_key(node) && is_member(self.c, &text) {
+            // LRM 10.9: the key is a member of a structure or an index or
+            // type of an array, which the text does not tell apart.
+            let constant = find_module(self.c, self.module)
+                .is_ok_and(|d| text == self.old && is_constant(&d.node, self.old));
+            return if constant {
+                Err(unsupported(
+                    "renaming a pattern key that also names a member",
+                ))
+            } else {
+                Ok(())
+            };
+        }
         if text == self.new && !clash {
             return Err(RewriteError::NameInUse {
                 module: self.module.into(),
@@ -788,15 +1025,33 @@ impl Renamer<'_> {
     fn hierarchical(&mut self) -> Result<(), RewriteError> {
         let c = self.c;
         let scopes = Scopes::new(c);
+        let is_called = self.subroutine();
         for d in &c.library.definitions {
             if !matches!(d.kind, DefKind::Module | DefKind::Interface) {
                 continue;
+            }
+            // LRM 23.8.1: a call finds a function or task in a module above.
+            if is_called && scopes.calls_above(d, self.old) {
+                return Err(unsupported(
+                    "renaming a function or task that a module below calls",
+                ));
             }
             for m in d
                 .node
                 .descendants()
                 .filter(|n| n.kind() == SyntaxKind::MemberExpr)
             {
+                let first = m.first_child().and_then(|b| segments(&b));
+                if d.name != self.module
+                    && first.as_deref() == Some(&[self.old.to_string()][..])
+                    && !in_with_clause(&m)
+                    && matches!(
+                        scopes.leads_to(c, &d.name, &[self.old.to_string()], self.module),
+                        Lead::Unknown
+                    )
+                {
+                    return Err(unknown_path(&m));
+                }
                 let Some(name) = ast::child(&m, SyntaxKind::Name) else {
                     continue;
                 };
@@ -804,8 +1059,12 @@ impl Renamer<'_> {
                     continue;
                 }
                 let path = m.first_child().and_then(|b| segments(&b));
-                if path.is_some_and(|p| scopes.leads_to(c, &d.name, &p, self.module)) {
-                    self.replace(&label_token(&name)?, self.new.to_string())?;
+                match path.map(|p| scopes.leads_to(c, &d.name, &p, self.module)) {
+                    Some(Lead::Target) => {
+                        self.replace(&label_token(&name)?, self.new.to_string())?
+                    }
+                    Some(Lead::Unknown) if !in_with_clause(&m) => return Err(unknown_path(&m)),
+                    _ => {}
                 }
             }
             for v in d
@@ -830,13 +1089,28 @@ impl Renamer<'_> {
                         j -= 2;
                     }
                     path.reverse();
-                    if !path.is_empty() && scopes.leads_to(c, &d.name, &path, self.module) {
+                    if !path.is_empty()
+                        && matches!(
+                            scopes.leads_to(c, &d.name, &path, self.module),
+                            Lead::Target
+                        )
+                    {
                         self.replace(&toks[k], self.new.to_string())?;
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// Whether the old name is that of a function or task.
+    fn subroutine(&self) -> bool {
+        let subroutine =
+            |n: &SyntaxNode| matches!(n.kind(), SyntaxKind::FunctionDecl | SyntaxKind::TaskDecl);
+        find_module(self.c, self.module).is_ok_and(|def| {
+            let mut found = def.node.descendants().filter(subroutine);
+            found.any(|n| ast::name_of(&n).as_deref() == Some(self.old))
+        })
     }
 
     /// `.old(x)` becomes `.new(x)`; an implicit `.old` port connection
@@ -850,11 +1124,118 @@ impl Renamer<'_> {
         }
         let tok = label_token(&name)?;
         let text = if port && is_implicit(arg) {
-            format!("{}({})", self.new, tok.text())
+            format!("{}({})", self.new, spaced(&tok))
         } else {
             self.new.to_string()
         };
         self.replace(&tok, text)
+    }
+
+    /// The modport name in the header of a port, `ifc.old p`.
+    fn modport_uses(&mut self, def: &SyntaxNode) -> Result<(), RewriteError> {
+        let modport = def.descendants().any(|n| {
+            n.kind() == SyntaxKind::ModportItem && ast::name_of(&n).as_deref() == Some(self.old)
+        });
+        if !modport {
+            return Ok(());
+        }
+        let c = self.c;
+        for d in &c.library.definitions {
+            for t in d
+                .node
+                .descendants()
+                .filter(|n| n.kind() == SyntaxKind::InterfacePortType)
+            {
+                let names: Vec<SyntaxNode> = ast::children(&t, SyntaxKind::Name).collect();
+                let old = |n: &SyntaxNode| ast::name_text(n).as_deref() == Some(self.old);
+                match names.as_slice() {
+                    [i, m] if old(m) && ast::name_text(i).as_deref() == Some(self.module) => {
+                        self.replace(&label_token(m)?, self.new.to_string())?
+                    }
+                    [m] if old(m) => {
+                        return Err(unsupported(
+                            "renaming a modport of a generic interface port",
+                        ))
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// LRM 23.11: a `bind` connects names of the target module, which it
+    /// names itself or through an instance.
+    fn binds(&self) -> Result<(), RewriteError> {
+        for n in self
+            .c
+            .library
+            .units
+            .iter()
+            .flat_map(|u| u.root.descendants())
+        {
+            if n.kind() != SyntaxKind::VerifSkip || !ast::has_token(&n, SyntaxKind::KwBind) {
+                continue;
+            }
+            let toks: Vec<SyntaxToken> = ast::tokens(&n).collect();
+            let uses = |name: &str| {
+                toks.iter()
+                    .any(|t| is_ident(t) && ast::ident_text(t) == name)
+            };
+            let path = toks.get(2).is_some_and(|t| t.kind() == SyntaxKind::Dot);
+            if uses(self.old) && (path || uses(self.module)) {
+                return Err(unsupported("renaming a name that a bind statement uses"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a rename that would also change a token with another meaning,
+    /// because both come from one macro argument or included file.
+    fn shared_text(&self) -> Result<(), RewriteError> {
+        if !self.shared {
+            return Ok(());
+        }
+        let lib = &self.c.library;
+        for (u, unit) in lib.units.iter().enumerate() {
+            for tok in unit
+                .root
+                .descendants_with_tokens()
+                .filter_map(|e| e.into_token())
+                .filter(|t| !t.kind().is_trivia())
+            {
+                if self.tokens.contains(&(u, tok.text_range().start().into())) {
+                    continue;
+                }
+                let Some(span) = lib.token_span(&tok) else {
+                    continue;
+                };
+                let edited = self.edits.iter().any(|e| {
+                    e.file == span.file
+                        && e.start < span.end as usize
+                        && (span.start as usize) < e.end
+                });
+                // LRM 22.5.1: a token pasted or quoted from an argument has
+                // its place in the macro text.
+                let made = lib.token_expansion(&tok).is_some_and(|x| {
+                    let u = x.use_span;
+                    let within = |file, at: usize| {
+                        file == u.file && (u.start as usize..u.end as usize).contains(&at)
+                    };
+                    tok.text().contains(self.old)
+                        && self.c.db.file(span.file).name() == "<generated>"
+                        && !within(span.file, span.start as usize)
+                        && self.edits.iter().any(|e| within(e.file, e.start))
+                });
+                if edited || made {
+                    return Err(match lib.token_expansion(&tok) {
+                        Some(e) => RewriteError::InMacro(e.name.clone()),
+                        None => unsupported("renaming a name in text that other code includes"),
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     fn check_clash(&self, clash: bool) -> Result<(), RewriteError> {
@@ -869,7 +1250,14 @@ impl Renamer<'_> {
     }
 
     fn replace(&mut self, tok: &SyntaxToken, text: String) -> Result<(), RewriteError> {
-        let span = editable(self.c, tok)?;
+        let c = self.c;
+        let span = editable(c, tok)?;
+        let unit = tok.parent().and_then(|p| c.library.unit_of(&p));
+        if let Some(u) = unit {
+            self.tokens.insert((u, tok.text_range().start().into()));
+        }
+        self.shared |= c.library.token_expansion(tok).is_some()
+            || unit.is_none_or(|u| c.library.units[u].file != span.file);
         self.edits.push(Edit {
             file: span.file,
             start: span.start as usize,
@@ -880,21 +1268,49 @@ impl Renamer<'_> {
     }
 }
 
-/// Instances and generate block labels of every module, for following
-/// hierarchical paths.
+/// Where a hierarchical path leads.
+enum Lead {
+    Target,
+    Other,
+    /// Up the hierarchy (LRM 23.8), through a generic interface port, or to
+    /// different modules in different generate branches.
+    Unknown,
+}
+
+/// Instances, generate block labels and other names of every module, for
+/// following hierarchical paths.
 struct Scopes {
-    instances: HashMap<String, HashMap<String, String>>,
+    instances: HashMap<String, HashMap<String, Vec<String>>>,
     labels: HashMap<String, HashSet<String>>,
+    values: HashMap<String, HashSet<String>>,
+    /// Names of packages and of the compilation-unit scope.
+    outside: HashSet<String>,
 }
 
 impl Scopes {
     fn new(c: &Opened) -> Scopes {
-        let mut instances: HashMap<String, HashMap<String, String>> = HashMap::new();
+        let mut instances: HashMap<String, HashMap<String, Vec<String>>> = HashMap::new();
+        let mut values: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut outside: HashSet<String> =
+            c.library.unit_items().flat_map(|n| declared(&n)).collect();
         let mut labels: HashMap<String, HashSet<String>> = HashMap::new();
         for d in &c.library.definitions {
             let inst = instances.entry(d.name.clone()).or_default();
             let lab = labels.entry(d.name.clone()).or_default();
+            let val = values.entry(d.name.clone()).or_default();
+            if d.kind == DefKind::Package {
+                outside.extend(declared(&d.node));
+            }
             for n in d.node.descendants() {
+                let generic = ast::child(&n, SyntaxKind::InterfacePortType)
+                    .is_some_and(|t| ast::has_token(&t, SyntaxKind::KwInterface));
+                if (declares(&n) && !generic)
+                    || (is_scope(n.kind()) && n.kind() != SyntaxKind::GenerateBlock)
+                {
+                    val.extend(
+                        ast::children(&n, SyntaxKind::Name).filter_map(|x| ast::name_text(&x)),
+                    );
+                }
                 match n.kind() {
                     SyntaxKind::Instantiation => {
                         let ty =
@@ -903,14 +1319,20 @@ impl Scopes {
                             continue;
                         };
                         for hi in ast::children(&n, SyntaxKind::HierInstance) {
-                            inst.extend(ast::name_of(&hi).map(|name| (name, ty.clone())));
+                            if let Some(name) = ast::name_of(&hi) {
+                                inst.entry(name).or_default().push(ty.clone());
+                            }
                         }
                     }
-                    SyntaxKind::AnsiPort => {
-                        let ty = ast::child(&n, SyntaxKind::InterfacePortType)
-                            .and_then(|t| first_ident(&t));
-                        if let (Some(ty), Some(name)) = (ty, ast::name_of(&n)) {
-                            inst.insert(name, ty);
+                    // LRM 23.2.2.1: the body declares the ports of a list of names.
+                    SyntaxKind::AnsiPort | SyntaxKind::DataDecl | SyntaxKind::PortDecl => {
+                        let Some(ty) = interface_type(c, &n) else {
+                            continue;
+                        };
+                        let declarators = ast::children(&n, SyntaxKind::Declarator);
+                        let names = declarators.filter_map(|d| ast::name_of(&d));
+                        for name in ast::name_of(&n).into_iter().chain(names) {
+                            inst.entry(name).or_default().push(ty.clone());
                         }
                     }
                     SyntaxKind::GenerateBlock => lab.extend(ast::name_of(&n)),
@@ -918,29 +1340,87 @@ impl Scopes {
                 }
             }
         }
-        Scopes { instances, labels }
+        Scopes {
+            instances,
+            labels,
+            values,
+            outside,
+        }
+    }
+
+    /// Whether a module calls a function or task `name` that is declared
+    /// neither in it nor outside of modules.
+    fn calls_above(&self, d: &Definition, name: &str) -> bool {
+        let own = self.values.get(&d.name).is_some_and(|v| v.contains(name));
+        let called = |n: &SyntaxNode| {
+            n.kind() == SyntaxKind::NameExpr
+                && ast::segments(n).eq([name])
+                && n.parent().is_some_and(|p| {
+                    matches!(p.kind(), SyntaxKind::CallExpr | SyntaxKind::ExprStmt)
+                        && p.first_child().as_ref() == Some(n)
+                })
+        };
+        !own && !self.outside.contains(name) && d.node.descendants().any(|n| called(&n))
     }
 
     /// Whether `path`, written in module `from`, names the own scope of
     /// module `target`: its last step is an instance of `target`, or the
     /// path is `target`'s name.
-    fn leads_to(&self, c: &Opened, from: &str, path: &[String], target: &str) -> bool {
-        let mut cur = from.to_string();
+    fn leads_to(&self, c: &Opened, from: &str, path: &[String], target: &str) -> Lead {
+        let (root, path) = match path.split_first() {
+            Some((f, rest)) if f == "$root" => (true, rest),
+            _ => (false, path),
+        };
+        let mut cur: Vec<&str> = vec![from];
         let mut into_module = false;
         for (i, s) in path.iter().enumerate() {
-            if let Some(ty) = self.instances.get(&cur).and_then(|m| m.get(s)) {
-                cur = ty.clone();
+            let has = |m: &HashMap<String, HashSet<String>>| {
+                cur.iter().any(|d| m.get(*d).is_some_and(|l| l.contains(s)))
+            };
+            let next: Vec<&str> = cur
+                .iter()
+                .filter_map(|m| self.instances.get(*m)?.get(s))
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            let local = i > 0 || !root;
+            if local && !next.is_empty() {
+                cur = next;
                 into_module = true;
-            } else if i == 0 && find_module(c, s).is_ok() {
-                cur = s.clone();
-                into_module = true;
-            } else if self.labels.get(&cur).is_some_and(|l| l.contains(s)) {
+            } else if local && has(&self.labels) {
                 into_module = false;
+            } else if i > 0 || (local && (has(&self.values) || self.outside.contains(s))) {
+                return Lead::Other;
+            } else if find_module(c, s).is_ok() {
+                cur = vec![s];
+                into_module = true;
             } else {
-                return false;
+                return Lead::Unknown;
             }
         }
-        into_module && cur == target
+        if !into_module || cur.iter().all(|m| *m != target) {
+            Lead::Other
+        } else if cur.iter().all(|m| *m == target) {
+            Lead::Target
+        } else {
+            Lead::Unknown
+        }
+    }
+}
+
+/// The interface of a declaration of interface ports; `None` for a generic
+/// one and for any other declaration.
+fn interface_type(c: &Opened, decl: &SyntaxNode) -> Option<String> {
+    match ast::child(decl, SyntaxKind::InterfacePortType) {
+        Some(t) if ast::has_token(&t, SyntaxKind::KwInterface) => None,
+        Some(t) => first_ident(&t),
+        None => ast::child(decl, SyntaxKind::DataType)
+            .and_then(|t| ast::child(&t, SyntaxKind::TypeName))
+            .and_then(|t| ast::path_segments(&t).pop())
+            .filter(|t| {
+                let d = c.library.find(t);
+                d.is_some_and(|d| d.kind == DefKind::Interface)
+            }),
     }
 }
 
@@ -957,8 +1437,58 @@ fn segments(e: &SyntaxNode) -> Option<Vec<String>> {
             Some(v)
         }
         SyntaxKind::SelectExpr => segments(&e.first_child()?),
+        SyntaxKind::SystemCallExpr if ast::text(e) == "$root" => Some(vec!["$root".into()]),
         _ => None,
     }
+}
+
+fn in_with_clause(n: &SyntaxNode) -> bool {
+    n.ancestors().any(|a| a.kind() == SyntaxKind::WithClause)
+}
+
+fn unknown_path(path: &SyntaxNode) -> RewriteError {
+    RewriteError::Unsupported(format!(
+        "renaming with the hierarchical name '{}'",
+        ast::text(path)
+    ))
+}
+
+/// The text of an identifier before a parenthesis: only white space ends an
+/// escaped one (LRM 5.6.1).
+fn spaced(tok: &SyntaxToken) -> String {
+    match tok.kind() {
+        SyntaxKind::EscapedIdent => format!("{} ", tok.text()),
+        _ => tok.text().to_string(),
+    }
+}
+
+fn already_declared(module: &str, name: &str) -> RewriteError {
+    RewriteError::AlreadyDeclared {
+        module: module.into(),
+        name: name.into(),
+    }
+}
+
+/// Whether any structure of the design has a member called `name`.
+fn is_member(c: &Opened, name: &str) -> bool {
+    c.library
+        .units
+        .iter()
+        .flat_map(|u| u.root.descendants())
+        .filter(|n| n.kind() == SyntaxKind::StructMember)
+        .any(|m| {
+            ast::children(&m, SyntaxKind::Declarator)
+                .any(|d| ast::name_of(&d).as_deref() == Some(name))
+        })
+}
+
+fn is_constant(m: &SyntaxNode, name: &str) -> bool {
+    m.descendants().any(|n| {
+        matches!(
+            n.kind(),
+            SyntaxKind::ParamAssign | SyntaxKind::TypedefDecl | SyntaxKind::Enumerator
+        ) && ast::name_of(&n).as_deref() == Some(name)
+    })
 }
 
 fn is_ident(t: &SyntaxToken) -> bool {
@@ -1056,21 +1586,42 @@ fn declares(parent: &SyntaxNode) -> bool {
         | SyntaxKind::AnsiPort
         | SyntaxKind::GateInstance
         | SyntaxKind::ModportItem
+        | SyntaxKind::ForInit
         | SyntaxKind::ForeachVars => true,
         SyntaxKind::GenvarInit => ast::has_token(parent, SyntaxKind::KwGenvar),
-        SyntaxKind::ForInit => ast::child(parent, SyntaxKind::DataType).is_some(),
         _ => false,
     }
 }
 
 fn is_port(m: &SyntaxNode, name: &str) -> bool {
-    let ansi = ast::child(m, SyntaxKind::PortList).is_some_and(|l| {
-        ast::children(&l, SyntaxKind::AnsiPort).any(|p| ast::name_of(&p).as_deref() == Some(name))
+    let own = ast::child(m, SyntaxKind::NonAnsiPortList).is_none_or(|l| {
+        ast::children(&l, SyntaxKind::NonAnsiPort)
+            .any(|p| !ast::has_token(&p, SyntaxKind::Dot) && port_name(&p).as_deref() == Some(name))
     });
-    let non_ansi = ast::child(m, SyntaxKind::NonAnsiPortList).is_some_and(|l| {
-        ast::children(&l, SyntaxKind::NonAnsiPort).any(|p| first_ident(&p).as_deref() == Some(name))
-    });
-    ansi || non_ansi
+    own && port_names(m).iter().any(|n| n == name)
+}
+
+fn port_names(m: &SyntaxNode) -> Vec<String> {
+    let ansi = ast::child(m, SyntaxKind::PortList)
+        .into_iter()
+        .flat_map(|l| ast::children(&l, SyntaxKind::AnsiPort).collect::<Vec<_>>())
+        .filter_map(|p| ast::name_of(&p));
+    let non_ansi = ast::child(m, SyntaxKind::NonAnsiPortList)
+        .into_iter()
+        .flat_map(|l| ast::children(&l, SyntaxKind::NonAnsiPort).collect::<Vec<_>>())
+        .filter_map(|p| port_name(&p));
+    ansi.chain(non_ansi).collect()
+}
+
+/// The name of a non-ANSI port: `x` for `x` and `.x(a)`; a concatenation
+/// has none (LRM 23.2.2.1).
+fn port_name(p: &SyntaxNode) -> Option<String> {
+    ast::name_of(p).or_else(|| {
+        let e = p
+            .first_child()
+            .filter(|e| e.kind() != SyntaxKind::ConcatExpr)?;
+        first_ident(&e)
+    })
 }
 
 fn is_param(m: &SyntaxNode, name: &str) -> bool {
@@ -1112,15 +1663,6 @@ fn in_instance(arg: &SyntaxNode) -> bool {
     arg.parent()
         .and_then(|l| l.parent())
         .is_some_and(|p| p.kind() == SyntaxKind::HierInstance)
-}
-
-/// The key of a `key: value` assignment pattern item.
-fn is_pattern_key(node: &SyntaxNode) -> bool {
-    node.parent().is_some_and(|p| {
-        p.kind() == SyntaxKind::PatternItem
-            && ast::has_token(&p, SyntaxKind::Colon)
-            && p.first_child().as_ref() == Some(node)
-    })
 }
 
 fn ident_token(node: &SyntaxNode) -> Option<SyntaxToken> {
@@ -1234,24 +1776,33 @@ fn range(c: &Opened, first: &SyntaxToken, last: &SyntaxToken) -> Result<Edit, Re
     })
 }
 
-/// Removes `items[i]` with one separating comma. An item on lines of its
-/// own goes with those lines, its comment included; comments on other
-/// lines stay.
-fn remove_item(c: &Opened, items: &[SyntaxNode], i: usize) -> Result<Vec<Edit>, RewriteError> {
+/// Removes `items[i..=j]` with one separating comma. Items on lines of
+/// their own go with those lines, their comments included; comments on
+/// other lines stay.
+fn remove_items(
+    c: &Opened,
+    items: &[SyntaxNode],
+    i: usize,
+    j: usize,
+) -> Result<Vec<Edit>, RewriteError> {
     let empty = || unsupported("an empty list item");
-    let item = &items[i];
-    let first = first_significant(item).ok_or_else(empty)?;
-    let last = last_significant(item).ok_or_else(empty)?;
+    let first = first_significant(&items[i]).ok_or_else(empty)?;
+    let last = last_significant(&items[j]).ok_or_else(empty)?;
     let own = range(c, &first, &last)?;
     let src = c.db.file(own.file).text();
     let own_lines = starts_line(src, own.start);
-    if let Some(next) = items.get(i + 1) {
+    if let Some(next) = items.get(j + 1) {
         let next_first = first_significant(next).ok_or_else(empty)?;
         let stop = next_first.prev_token().ok_or_else(empty)?;
         let mut e = range(c, &first, &stop)?;
         if own_lines && starts_line(src, e.end) {
+            let comma = significant_after(&last).ok_or_else(empty)?;
+            let after = plain(c, &comma)?.end as usize;
             e.start = line_start(src, e.start);
-            e.end = line_start(src, e.end);
+            e.end = match line_rest(src, after) {
+                Some(rest) => after + rest.len() + 1,
+                None => line_start(src, e.end),
+            };
         }
         return Ok(vec![e]);
     }
@@ -1297,27 +1848,77 @@ fn significant_after(tok: &SyntaxToken) -> Option<SyntaxToken> {
     Some(t)
 }
 
-/// Removes an ANSI port. A following port that inherits its direction and
-/// type keeps them: from `input logic a, b` removing `a` leaves `input
-/// logic b`.
-fn remove_ansi_port(c: &Opened, ports: &[SyntaxNode], i: usize) -> Result<Vec<Edit>, RewriteError> {
-    let port = &ports[i];
-    let explicit = |p: &SyntaxNode| {
+/// Removes ANSI ports `i..=j`. The port after them keeps what it inherits
+/// (LRM 23.2.2.3): from `input logic a, b` removing `a` leaves `input logic
+/// b`, and from `output logic a, reg b` it leaves `output reg b`.
+fn remove_ansi_ports(
+    c: &Opened,
+    ports: &[SyntaxNode],
+    i: usize,
+    j: usize,
+) -> Result<Vec<Edit>, RewriteError> {
+    let empty = || unsupported("an empty port");
+    let typed = |p: &SyntaxNode| {
         ast::child(p, SyntaxKind::DataType).is_some()
+            || ast::child(p, SyntaxKind::InterfacePortType).is_some()
             || ast::tokens(p).any(|t| t.kind().is_keyword())
     };
-    match ports.get(i + 1) {
-        Some(next) if explicit(port) && !explicit(next) => {
-            let name = ast::child(port, SyntaxKind::Name)
-                .and_then(|n| ident_token(&n))
-                .ok_or_else(|| unsupported("a port without a name"))?;
-            let stop = first_significant(next)
-                .and_then(|t| t.prev_token())
-                .ok_or_else(|| unsupported("an empty port"))?;
-            Ok(vec![range(c, &name, &stop)?])
+    let direction = |p: &SyntaxNode| {
+        ast::tokens(p).find(|t| {
+            matches!(
+                t.kind(),
+                SyntaxKind::KwInput
+                    | SyntaxKind::KwOutput
+                    | SyntaxKind::KwInout
+                    | SyntaxKind::KwRef
+            )
+        })
+    };
+    let whole = remove_items(c, ports, i, j)?;
+    let Some(next) = ports.get(j + 1) else {
+        return Ok(whole);
+    };
+    let states = (i..=j).rev().find(|&k| typed(&ports[k]));
+    let dir = ports[i..=j].iter().rev().find_map(direction);
+    if !typed(next) {
+        let Some(k) = states else {
+            return Ok(whole);
+        };
+        // The direction of `input a, logic b, c` is stated apart from the type.
+        if direction(&ports[k]).is_none() && dir.is_some() {
+            return Err(unsupported(
+                "removing a port whose direction and type others inherit",
+            ));
         }
-        _ => remove_item(c, ports, i),
+        let name = ast::child(&ports[k], SyntaxKind::Name)
+            .and_then(|n| ident_token(&n))
+            .ok_or_else(|| unsupported("a port without a name"))?;
+        let stop = first_significant(next)
+            .and_then(|t| t.prev_token())
+            .ok_or_else(empty)?;
+        let mut edits = vec![range(c, &name, &stop)?];
+        if k > i {
+            let first = first_significant(&ports[i]).ok_or_else(empty)?;
+            let stop = first_significant(&ports[k])
+                .and_then(|t| t.prev_token())
+                .ok_or_else(empty)?;
+            edits.push(range(c, &first, &stop)?);
+        }
+        return Ok(edits);
     }
+    let mut edits = whole;
+    let interface = ast::child(next, SyntaxKind::InterfacePortType).is_some()
+        || interface_type(c, next).is_some();
+    if let (None, Some(dir), false) = (direction(next), dir, interface) {
+        let at = plain(c, &first_significant(next).ok_or_else(empty)?)?;
+        edits.push(Edit {
+            file: at.file,
+            start: at.start as usize,
+            end: at.start as usize,
+            text: format!("{} ", dir.text()),
+        });
+    }
+    Ok(edits)
 }
 
 /// Removes a declaration with the rest of its lines when nothing else is
@@ -1344,6 +1945,13 @@ fn remove_lines(c: &Opened, decl: &SyntaxNode) -> Result<Edit, RewriteError> {
     Ok(e)
 }
 
+/// The rest of the line after `at` when it is blank or a `//` comment.
+fn line_rest(src: &str, at: usize) -> Option<&str> {
+    let (rest, _) = src[at..].split_once('\n')?;
+    let text = rest.trim_start();
+    (text.is_empty() || text.starts_with("//")).then_some(rest)
+}
+
 fn line_start(src: &str, at: usize) -> usize {
     src[..at].rfind('\n').map_or(0, |i| i + 1)
 }
@@ -1357,8 +1965,9 @@ fn indent_at(src: &str, at: usize) -> &str {
     &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
 }
 
+/// A text in place of a file keeps the name it was given.
 fn path_of(db: &SourceDb, file: FileId) -> PathBuf {
     let f = db.file(file);
-    f.path()
-        .map_or_else(|| PathBuf::from(f.name()), |p| p.to_path_buf())
+    let path = f.path().filter(|p| db.display_path(p) == f.name());
+    path.map_or_else(|| PathBuf::from(f.name()), |p| p.to_path_buf())
 }

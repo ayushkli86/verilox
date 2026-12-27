@@ -8,7 +8,11 @@ use verilox::value::{Bit, LogicVec};
 
 use crate::{path, text, Design};
 
-/// Registers and memories that one clock loads.
+/// The registers and memories that one clock loads. A divided clock is in
+/// the domain of the register that makes it, a gated clock in that of the
+/// clock it gates. `clocks` has several bits when a multiplexer or gates
+/// choose between them, when nothing tells which operand of a gate is the
+/// clock, or when they were given as the same.
 #[pyclass(module = "verilox", frozen, get_all)]
 pub struct ClockDomain {
     clocks: Vec<String>,
@@ -24,7 +28,16 @@ impl ClockDomain {
     }
 }
 
-/// What gets from the registers of one clock domain to those of another.
+/// Registers and memories `source` of one clock domain that `target` of
+/// another reads, as data or as asynchronous reset. What gates or selects the
+/// clock of `target` counts as data.
+///
+/// | `protection` | |
+/// |---|---|
+/// | `synchronizer` | each bit goes straight into a register that only loads the next one; for a reset, a chain of two or more that shifts a constant in |
+/// | `skewed` | as `synchronizer`, but several bits cross that are of the same signal, or that one register loads although one of them makes the next value of another, and are not seen to hold a number in Gray code, so those that change together can arrive a cycle apart |
+/// | `enable` | loaded only under conditions of the receiving domain, which have to hold it off while it changes |
+/// | `none` | anything else |
 #[pyclass(module = "verilox", frozen, get_all)]
 pub struct Crossing {
     kind: &'static str,
@@ -44,7 +57,8 @@ impl Crossing {
     }
 }
 
-/// Registers that a scan test cannot control, for one reason.
+/// Registers whose clock or asynchronous reset no top-level input controls
+/// directly. `source` is where the clock or reset is made.
 #[pyclass(module = "verilox", frozen, get_all)]
 pub struct TestIssue {
     kind: &'static str,
@@ -60,7 +74,9 @@ impl TestIssue {
     }
 }
 
-/// Registers through which a bit gets to a scan output.
+/// The bits of registers and latches from `start` to a scan output, in shift
+/// order. `start` is a top-level input when the chain is `complete`, and
+/// otherwise the bit where it breaks.
 #[pyclass(module = "verilox", frozen, get_all)]
 pub struct ScanChain {
     start: String,
@@ -150,7 +166,7 @@ pub fn constants(
     design: &Design,
     given: &Bound<'_, PyDict>,
 ) -> PyResult<Vec<(SignalBits, LogicVec)>> {
-    let mut out = Vec::new();
+    let mut out: Vec<(SignalBits, LogicVec)> = Vec::new();
     for (name, value) in given {
         let name: String = name.extract()?;
         let bits = design.bits(&name)?;
@@ -167,7 +183,18 @@ pub fn constants(
             .extract()?;
         let bits_of = |c: char| if c == '1' { Bit::One } else { Bit::Zero };
         let digits: Vec<Bit> = digits.chars().rev().map(bits_of).collect();
-        out.push((bits, LogicVec::from_bits(&digits).resize(width)));
+        let value = LogicVec::from_bits(&digits).resize(width);
+        let differs = |(known, v): &(SignalBits, LogicVec)| {
+            let low = bits.lsb.max(known.lsb);
+            let end = (bits.lsb.saturating_add(width)).min(known.lsb.saturating_add(v.width()));
+            let shared = known.signal == bits.signal;
+            shared && (low..end).any(|b| v.get(b - known.lsb) != value.get(b - bits.lsb))
+        };
+        if out.iter().any(differs) {
+            let message = format!("'{name}' is given two values");
+            return Err(PyValueError::new_err(message));
+        }
+        out.push((bits, value));
     }
     Ok(out)
 }

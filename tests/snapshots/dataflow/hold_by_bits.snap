@@ -1,0 +1,31 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "bits of a register that keep their value show it next to the hold, so that their enable is found"
+input_file: tests/fixtures/dataflow/hold_by_bits.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.en
+  comb input
+  read by top.q
+top.b
+  comb input
+  read by top.q
+top.q
+  [2] register always_ff @6:3 <- (top.en[0] ? top.b[0] : hold)
+  [4:3] register always_ff @6:3 <- (top.en[1] ? 2'b1 : (top.en[0] ? top.b[2:1] : hold))
+  [7:5] register always_ff @6:3 <- (top.en[0] ? top.b[5:3] : hold)
+-- registers --
+top.q[2]: clock posedge top.clk, enable top.en[0], next top.b[0]
+top.q[4:3]: clock posedge top.clk, sync reset when top.en[1] to 2'b1, enable top.en[0], next top.b[2:1]
+top.q[7:5]: clock posedge top.clk, enable top.en[0], next top.b[5:3]
+-- cones --
+fan-out of top.clk: top.q
+fan-out of top.en: top.q
+fan-out of top.b: top.q
+fan-in of top.q: top.en, top.b

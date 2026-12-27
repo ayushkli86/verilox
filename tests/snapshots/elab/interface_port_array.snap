@@ -1,0 +1,124 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "arrays of interface ports take an array, a row of one or a slice, by position: the scopes six are in u, v and r, sz is 6, and each leaf gets one element"
+input_file: tests/fixtures/elab/interface_port_array.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output a: logic[7:0]$[0:1]
+  port output b: logic[7:0]$[0:1]
+  port output c: logic[7:0]$[0:1]
+  port output d: logic[7:0]$[0:1]
+  var a: logic[7:0]$[0:1] width 8 unpacked [2]
+  var b: logic[7:0]$[0:1] width 8 unpacked [2]
+  var c: logic[7:0]$[0:1] width 8 unpacked [2]
+  var d: logic[7:0]$[0:1] width 8 unpacked [2]
+top.l[0] (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.l[1] (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.r (module bank)
+  param N = 2
+  localparam SZ = 6
+  port interface p
+  port output y: logic[7:0]$[0:1]
+  scope g[0]
+  scope g[0].six
+  scope g[1]
+  scope g[1].six
+  var y: logic[7:0]$[0:1] width 8 unpacked [2]
+top.r.g[0].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.r.g[1].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.u (module bank)
+  param N = 2
+  localparam SZ = 6
+  port interface p
+  port output y: logic[7:0]$[0:1]
+  scope g[0]
+  scope g[0].six
+  scope g[1]
+  scope g[1].six
+  var y: logic[7:0]$[0:1] width 8 unpacked [2]
+top.u.g[0].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.u.g[1].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.v (module bank)
+  param N = 2
+  localparam SZ = 6
+  port interface p
+  port output y: logic[7:0]$[0:1]
+  scope g[0]
+  scope g[0].six
+  scope g[1]
+  scope g[1].six
+  var y: logic[7:0]$[0:1] width 8 unpacked [2]
+top.v.g[0].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.v.g[1].six.u (module leaf)
+  port interface p
+  port output y: logic[7:0]
+  var y: logic[7:0] width 8
+top.x[0] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.x[1] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[0][1] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[0][2] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[0][3] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[0][4] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[1][1] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[1][2] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[1][3] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+top.z[1][4] (interface chan)
+  param W = 6
+  modport sink: input d
+  var d: logic[5:0] width 6
+-- specializations --
+top: 1
+leaf: 8
+bank N=2: 3
+chan W=6: 10

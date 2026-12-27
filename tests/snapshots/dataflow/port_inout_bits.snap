@@ -1,0 +1,98 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "drivers of a net through inout ports are compared bit by bit, and bits of a port outside its net are not driven by it"
+input_file: tests/fixtures/dataflow/port_inout_bits.sv
+---
+== diagnostics ==
+W-PORT-WIDTH 24:10 port 'p' of 'l' is 4 bits wide but is connected to 2 bits
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.h1.d, top.h2.d
+top.b
+  comb input
+  read by top.h1.en, top.h2.en
+top.c
+  comb input
+  read by top.n, top.h3.d
+top.d
+  comb input
+  read by top.h3.en
+top.w
+  comb connection @24:17 <- top.l.q
+top.x
+  comb connection @19:34 <- top.h1.q
+top.y
+  comb connection @21:43 <- top.h2.q
+top.z
+  [0] comb assign @23:10 <- top.one
+  [1] comb connection @22:12 <- top.h3.p[1]
+top.n
+  [0] comb assign @20:10 <- top.c
+  comb connection @19:12 <- top.h1.p
+  read by top.h1.p, top.l.p
+top.one
+  comb connection @21:12 <- top.h2.p[1]
+  read by top.z
+top.two
+  comb connection @21:12 <- top.h2.p[0]
+  comb connection @22:12 <- top.h3.p[0]
+  read by top.h2.p, top.h3.p
+top.h1.p
+  comb assign @8:10 <- {top.h1.d, (top.h1.en ? top.h1.d : 1'bz)}
+  [0] comb connection @19:12 <- top.n[0]
+  read by top.n, top.h1.q
+top.h1.d
+  comb connection @19:19 <- top.a
+  read by top.h1.p
+top.h1.en
+  comb connection @19:26 <- top.b
+  read by top.h1.p
+top.h1.q
+  comb assign @9:10 <- top.h1.p
+  read by top.x
+top.h2.p
+  comb assign @8:10 <- {top.h2.d, (top.h2.en ? top.h2.d : 1'bz)}
+  [0] comb connection @21:12 <- top.two
+  read by top.one, top.two, top.h2.q
+top.h2.d
+  comb connection @21:28 <- top.a
+  read by top.h2.p
+top.h2.en
+  comb connection @21:35 <- top.b
+  read by top.h2.p
+top.h2.q
+  comb assign @9:10 <- top.h2.p
+  read by top.y
+top.h3.p
+  comb assign @8:10 <- {top.h3.d, (top.h3.en ? top.h3.d : 1'bz)}
+  [0] comb connection @22:12 <- top.two
+  read by top.z, top.two, top.h3.q
+top.h3.d
+  comb connection @22:29 <- top.c
+  read by top.h3.p
+top.h3.en
+  comb connection @22:36 <- top.d
+  read by top.h3.p
+top.h3.q
+  comb assign @9:10 <- top.h3.p
+top.l.p
+  [1:0] comb connection @24:10 <- top.n
+  read by top.l.q
+top.l.q
+  comb assign @13:10 <- top.l.p[1:0]
+  read by top.w
+-- tristate --
+top.h1.p <- {top.h1.d, (top.h1.en ? top.h1.d : 1'bz)}
+top.h2.p <- {top.h2.d, (top.h2.en ? top.h2.d : 1'bz)}
+top.h3.p <- {top.h3.d, (top.h3.en ? top.h3.d : 1'bz)}
+-- cones --
+fan-out of top.a: top.w, top.x, top.y, top.z
+fan-out of top.b: top.w, top.x, top.y
+fan-out of top.c: top.w, top.x, top.y, top.z
+fan-out of top.d: top.y
+fan-in of top.w: top.a, top.b, top.c
+fan-in of top.x: top.a, top.b, top.c
+fan-in of top.y: top.a, top.b, top.c, top.d
+fan-in of top.z: top.a, top.c

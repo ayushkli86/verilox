@@ -1,0 +1,25 @@
+{
+  "fixture": "elab/const_function_locals",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BOTH": "33",
+        "KNOWN": "0",
+        "LEAVE": "3",
+        "MISSING": "5",
+        "OUTSIDE": "4'b1111",
+        "OWN": "5713"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

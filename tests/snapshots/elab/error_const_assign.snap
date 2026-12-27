@@ -1,0 +1,40 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "assignments to parameters, localparams, genvars and enum constants are errors, also through selects, ++, arguments, ports, gates and as the counter of a loop; a local variable of the same name is not"
+input_file: tests/fixtures/elab/error_const_assign.sv
+---
+== diagnostics ==
+E-CONST-ASSIGN 14:5 assignment to constant 'L'
+E-CONST-ASSIGN 20:10 assignment to constant 'L'
+E-CONST-ASSIGN 22:5 assignment to constant 'P'
+E-CONST-ASSIGN 25:16 assignment to constant 'IDLE'
+E-CONST-ASSIGN 26:19 assignment to constant 'L'
+E-CONST-ASSIGN 27:15 assignment to constant 'L'
+E-CONST-ASSIGN 28:8 assignment to constant 'P'
+N-NONSYNTH 29:3 initial block is kept, analysis uses only the values it sets
+E-CONST-ASSIGN 29:11 assignment to constant 'P'
+E-CONST-ASSIGN 30:20 assignment to constant 'L'
+E-CONST-ASSIGN 34:7 assignment to constant 'g'
+== output ==
+top (module top)
+  param P = 1
+  localparam L = 4'b10
+  port input a: logic
+  port output y: logic
+  port output z: logic
+  port output z2: logic
+  port output w: logic[1:0]
+  scope b[0]
+  scope b[1]
+  net a: logic width 1
+  var y: logic width 1
+  var z: logic width 1
+  var z2: logic width 1
+  var w: logic[1:0] width 2
+  var state: logic width 1
+top.u (module child)
+  port output o: logic[3:0]
+  var o: logic[3:0] width 4
+-- specializations --
+top P=1: 1
+child: 1

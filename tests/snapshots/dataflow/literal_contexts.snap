@@ -1,0 +1,43 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a literal used several times takes the width and sign of each context, and a fill literal fills it"
+input_file: tests/fixtures/dataflow/literal_contexts.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb assign @9:10 <- 8'd255
+top.b
+  comb assign @11:10 <- 8'd16
+top.c
+  comb assign @12:10 <- 8'd0
+top.d
+  comb assign @10:10 <- 3'b111
+top.e
+  comb assign @13:10 <- 8'd255
+top.f
+  comb assign @14:10 <- 12'd4088
+top.g
+  comb assign @15:10 <- 8'd97
+top.h
+  comb assign @16:10 <- 32'd549126
+-- constants --
+top.a = 8'd255
+top.d = 3'b111
+top.b = 8'd16
+top.c = 8'd0
+top.e = 8'd255
+top.f = 12'd4088
+top.g = 8'd97
+top.h = 32'd549126
+-- cones --
+fan-in of top.a: (none)
+fan-in of top.b: (none)
+fan-in of top.c: (none)
+fan-in of top.d: (none)
+fan-in of top.e: (none)
+fan-in of top.f: (none)
+fan-in of top.g: (none)
+fan-in of top.h: (none)

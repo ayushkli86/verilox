@@ -1,0 +1,23 @@
+{
+  "fixture": "elab/enum_step_unsigned",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "NEXT": "2'b10",
+        "PREV": "2'b0",
+        "V": "2'b1",
+        "WIDE": "2'b10"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

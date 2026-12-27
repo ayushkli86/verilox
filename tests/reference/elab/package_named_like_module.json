@@ -1,0 +1,90 @@
+{
+  "fixture": "elab/package_named_like_module",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "b"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "a",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "b",
+          "signed": false,
+          "type": "logic[2:0]",
+          "width": 3
+        }
+      ]
+    },
+    {
+      "definition": "first",
+      "kind": "module",
+      "params": {
+        "W": "5"
+      },
+      "path": "top.u_first",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "second",
+      "kind": "module",
+      "params": {
+        "TWICE": "6"
+      },
+      "path": "top.u_second",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[2:0]",
+          "width": 3
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

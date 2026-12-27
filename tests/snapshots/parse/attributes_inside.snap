@@ -1,0 +1,93 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "attributes on block declarations, members, modport ports and calls"
+input_file: tests/fixtures/parse/attributes_inside.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  InterfaceDecl
+    Name `bus`
+    DataDecl `logic r;`
+      DataType `logic`
+      Declarator `r`
+        Name `r`
+    ModportDecl `modport p((* x *) input r);`
+      ModportItem `p((* x *) input r)`
+        Name `p`
+        ModportPort `(* x *) input r`
+          Attribute `(* x *)`
+            AttrSpec `x`
+          Name `r`
+  ModuleDecl
+    Name `top`
+    PortList `(input a, b, output logic y, z)`
+      AnsiPort `input a`
+        Name `a`
+      AnsiPort `b`
+        Name `b`
+      AnsiPort `output logic y`
+        DataType `logic`
+        Name `y`
+      AnsiPort `z`
+        Name `z`
+    TypedefDecl `typedef struct packed { (* x *) logic a; } s_t;`
+      DataType `struct packed { (* x *) logic a; }`
+        StructType `struct packed { (* x *) logic a; }`
+          StructMember `(* x *) logic a;`
+            Attribute `(* x *)`
+              AttrSpec `x`
+            DataType `logic`
+            Declarator `a`
+              Name `a`
+      Name `s_t`
+    FunctionDecl
+      Name `add`
+      TfPortList `(input a, b)`
+        TfPort `input a`
+          Name `a`
+        TfPort `b`
+          Name `b`
+      Attribute `(* keep *)`
+        AttrSpec `keep`
+      DataDecl `logic t;`
+        DataType `logic`
+        Declarator `t`
+          Name `t`
+      AssignStmt `t = a ^ b;`
+        NameExpr `t`
+        BinaryExpr `a ^ b`
+          NameExpr `a`
+          NameExpr `b`
+      ReturnStmt `return t;`
+        NameExpr `t`
+    AlwaysConstruct
+      SeqBlock `begin (* keep *) logic x; (* full_case *) x = a; y = x; end`
+        Attribute `(* keep *)`
+          AttrSpec `keep`
+        DataDecl `logic x;`
+          DataType `logic`
+          Declarator `x`
+            Name `x`
+        Attribute `(* full_case *)`
+          AttrSpec `full_case`
+        AssignStmt `x = a;`
+          NameExpr `x`
+          NameExpr `a`
+        AssignStmt `y = x;`
+          NameExpr `y`
+          NameExpr `x`
+    ContinuousAssign `assign z = add (* mode = "cla" *) (a, b);`
+      AssignItem `z = add (* mode = "cla" *) (a, b)`
+        NameExpr `z`
+        CallExpr `add (* mode = "cla" *) (a, b)`
+          NameExpr `add`
+          Attribute `(* mode = "cla" *)`
+            AttrSpec `mode = "cla"`
+              LiteralExpr `"cla"`
+          ArgList `(a, b)`
+            OrderedArg `a`
+              NameExpr `a`
+            OrderedArg `b`
+              NameExpr `b`

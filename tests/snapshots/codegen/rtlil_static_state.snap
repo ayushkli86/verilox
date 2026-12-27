@@ -1,0 +1,64 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil has a wire and a register for a static variable of a block that keeps its value
+input_file: tests/fixtures/codegen/rtlil_static_state.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \rst
+  wire width 4 input 3 \d
+  wire width 4 output 4 \total
+  wire width 4 output 5 \late
+  wire width 4 \counter.sum
+  wire width 4 \stage
+  wire width 4 $1\counter.sum
+  wire width 4 $add$2_Y
+  wire width 4 $not$3_Y
+  wire width 4 $0\total
+  wire width 4 $0\counter.sum
+  wire width 4 $0\late
+  wire width 4 $0\stage
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \counter.sum
+    connect \B \d
+    connect \Y $add$2_Y
+  end
+  cell $not $not$3
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A $1\counter.sum
+    connect \Y $not$3_Y
+  end
+  process $proc$4
+    assign $1\counter.sum \counter.sum
+    assign $0\total $not$3_Y
+    assign $0\counter.sum $1\counter.sum
+    switch \rst
+      case 1'1
+        assign $1\counter.sum 4'0000
+      case 
+        assign $1\counter.sum $add$2_Y
+    end
+    sync posedge \clk
+      update \total $0\total
+      update \counter.sum $0\counter.sum
+  end
+  process $proc$5
+    assign $0\late \stage
+    assign $0\stage \d
+    sync posedge \clk
+      update \late $0\late
+      update \stage $0\stage
+  end
+end

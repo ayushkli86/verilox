@@ -130,7 +130,10 @@ fn parse_select(ty: &Ty, text: &str) -> Option<(u32, u32)> {
     let (mut lsb, mut size) = (0u32, total_width(ty));
     let mut rest = text;
     while let Some(open) = rest.chars().next() {
-        let tail = &rest[1..];
+        let tail = match open {
+            '.' | '[' | '{' => &rest[1..],
+            _ => return None,
+        };
         if open == '.' {
             let end = tail.find(['.', '[', '{']).unwrap_or(tail.len());
             let m = ty.members.iter().find(|m| m.name == tail[..end])?;

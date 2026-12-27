@@ -1,0 +1,123 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: signals of instances written before their reader and outputs that are connected already keep one connection
+input_file: tests/fixtures/codegen/rtlil_sibling_read.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire output 4 \v
+  wire output 5 \w
+  wire inout 6 \io
+  wire output 7 \r
+  wire width 2 \n
+  wire \t.o
+  wire \o.i.o
+  wire $xor$1_Y
+  wire \p.p
+  wire \s.x
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \t.o
+    connect \B \o.i.o
+    connect \Y $xor$1_Y
+  end
+  cell \src \s
+    connect \a \a
+    connect \o \n [0]
+    connect \x \s.x
+  end
+  cell \src \t
+    connect \a \n [0]
+    connect \o \n [1]
+  end
+  cell \inv \i
+    connect \a \s.x
+    connect \y \y
+  end
+  cell \up \u
+    connect \y \z
+    connect \top.s.x \s.x
+  end
+  cell \outer \o
+    connect \a \a
+    connect \y \v
+    connect \i.o \o.i.o
+  end
+  cell \pad \p
+    connect \p \io
+    connect \d \a
+  end
+  connect \w $xor$1_Y
+  connect \r \p.p
+  connect \t.o \n [1]
+  connect \p.p \io
+end
+module \inv
+  wire input 1 \a
+  wire output 2 \y
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  connect \y $not$1_Y
+end
+module \outer
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \z
+  wire output 4 \i.o
+  wire \j[1].x
+  cell \src \i
+    connect \a \a
+    connect \o \y
+  end
+  cell \src \j[1]
+    connect \a \a
+    connect \x \j[1].x
+  end
+  cell \src \j[0]
+    connect \a \a
+  end
+  connect \z \j[1].x
+  connect \i.o \y
+end
+module \src
+  wire input 1 \a
+  wire output 2 \o
+  wire output 3 \x
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  connect \x $not$1_Y
+  connect \o \x
+end
+module \pad
+  wire inout 1 \p
+  wire input 2 \d
+  connect \p \d
+end
+module \up
+  wire output 1 \y
+  wire input 2 \top.s.x
+  connect \y \top.s.x
+end

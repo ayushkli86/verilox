@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a function of the module reads signals of generate blocks by their name in the elaborated output, and comes after them"
+input_file: tests/fixtures/codegen/emit_function_reads_block.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output logic [3:0] w, output logic [3:0] x);
+  logic [3:0] \blk.t ;
+  logic [3:0] \g[0].t ;
+  logic [3:0] \g[1].t ;
+  function automatic logic [3:0] f();
+    return \blk.t ;
+  endfunction
+  function automatic logic [3:0] h(logic [3:0] t);
+    return \g[1].t ^ t;
+  endfunction
+  assign \blk.t = a << 1;
+  assign \g[0].t = a + 0;
+  assign \g[1].t = a + 1;
+  assign w = f();
+  assign x = h(a);
+endmodule

@@ -1,0 +1,110 @@
+{
+  "fixture": "elab/width_unused_branch",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "N": "1"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "input",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "c"
+        },
+        {
+          "direction": "output",
+          "name": "d"
+        },
+        {
+          "direction": "output",
+          "name": "e"
+        },
+        {
+          "direction": "output",
+          "name": "f"
+        },
+        {
+          "direction": "output",
+          "name": "g"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "b",
+          "signed": false,
+          "type": "logic[2:0]",
+          "width": 3
+        },
+        {
+          "kind": "var",
+          "name": "c",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "d",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "e",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "f",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "g",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "table3",
+      "kind": "module",
+      "params": {
+        "T": "[1,300,3]"
+      },
+      "path": "top.u",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

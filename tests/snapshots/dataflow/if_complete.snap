@@ -1,0 +1,48 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "unique and priority if without a last else infer no latch, unique0 does, and registers keep their value"
+input_file: tests/fixtures/dataflow/if_complete.sv
+---
+== diagnostics ==
+W-LATCH-INFERRED 11:3 latch inferred for 'top.most'
+W-LATCH-INFERRED 12:3 latch inferred for 'top.plain'
+W-LATCH-INFERRED 13:3 latch inferred for 'top.inner'
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.s
+  comb input
+  read by top.one, top.first, top.most, top.plain, top.inner, top.q
+top.d
+  comb input
+  read by top.one, top.first, top.most, top.plain, top.inner, top.q
+top.one
+  comb always_comb @9:3 <- (unique (top.s == 0) ? 1'b0 : top.d)
+top.first
+  comb always_comb @10:3 <- (top.s[0] ? top.d : ~top.d)
+top.most
+  latch always_comb @11:3 <- (unique (top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold))
+top.plain
+  latch always_comb @12:3 <- ((top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold))
+top.inner
+  latch always_comb @13:3 <- (unique (top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold))
+top.q
+  register always_ff @14:3 <- (unique (top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold))
+-- registers --
+top.q: clock posedge top.clk, sync reset when (top.s == 0) to 1'b0, enable (top.s == 1), next top.d
+-- latches --
+top.most: (unique (top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold)), not intended
+top.plain: ((top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold)), not intended
+top.inner: (unique (top.s == 0) ? 1'b0 : ((top.s == 1) ? top.d : hold)), not intended
+-- cones --
+fan-out of top.clk: top.q
+fan-out of top.s: top.one, top.first, top.most, top.plain, top.inner, top.q
+fan-out of top.d: top.one, top.first, top.most, top.plain, top.inner, top.q
+fan-in of top.one: top.s, top.d
+fan-in of top.first: top.s, top.d
+fan-in of top.most: top.s, top.d
+fan-in of top.plain: top.s, top.d
+fan-in of top.inner: top.s, top.d
+fan-in of top.q: top.s, top.d

@@ -2,20 +2,23 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use verilox_elab::ir::Edge;
 use verilox_elab::{Design, SignalId};
 
 use crate::clock::Clock;
 use crate::cone::{affected, driven, is_state, listed, Front, Readers};
 use crate::dataflow::{is_output, Dataflow, DriverKind, Register, Reset};
 use crate::follow::{bit_of, End, Term};
+use crate::gating::{one_bit, Bit, Bits, Gating, Part};
 use crate::node::{BySignal, Node, NodeRef};
 use crate::ranges::Ranges;
 use crate::select::SignalBits;
+use crate::stored::Registers;
 
 /// Registers and memories that the same clock loads. A clock that a register
 /// makes, such as a divided one, belongs to the domain of that register, and
-/// a gated clock to the domain of the clock it gates.
+/// a gated clock to the domain of the clock it gates. In `a & b` that is the
+/// bit that clocks something itself or was named as a clock, then the one in
+/// the most clocks, or both.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ClockDomain {
@@ -33,7 +36,7 @@ pub struct ClockDomain {
 #[non_exhaustive]
 pub enum CrossingKind {
     /// The value a register or memory loads, or what decides whether it
-    /// loads.
+    /// loads, which includes what gates or selects its clock.
     Data,
     /// An asynchronous reset.
     Reset,
@@ -58,9 +61,10 @@ pub enum Protection {
     /// Each bit goes straight from one register to another whose only use is
     /// to load the next one.
     Synchronizer,
-    /// Each bit has a synchronizer, but several bits of the same signal cross
-    /// and are not seen to hold a number in Gray code: those that change
-    /// together can arrive a cycle apart.
+    /// Each bit has a synchronizer, but several bits of the same signal, or
+    /// registers that make each other's next value and that one register
+    /// loads, cross and are not seen to hold a number in Gray code: those
+    /// that change together can arrive a cycle apart.
     Skewed,
     /// The value is only loaded under conditions that registers of the
     /// receiving domain make, which have to hold it off while it changes.
@@ -88,7 +92,7 @@ pub struct Crossing {
     /// Registers and memories it comes from.
     pub from: Vec<SignalBits>,
     /// Registers or the memory it reaches: those of one driver, or all that
-    /// share a reset.
+    /// share a reset or a gated or selected clock.
     pub to: Vec<SignalBits>,
     /// Clocks of the domain it comes from.
     pub from_clocks: Vec<SignalBits>,
@@ -98,10 +102,8 @@ pub struct Crossing {
     pub protection: Protection,
 }
 
-type Bits = BTreeSet<(SignalId, u32)>;
-
 fn as_bits(bits: &Bits) -> Vec<SignalBits> {
-    let one = |&(s, b): &(SignalId, u32)| SignalBits::new(s, b, 1);
+    let one = |&(s, b): &Bit| SignalBits::new(s, b, 1);
     bits.iter().map(one).collect()
 }
 
@@ -110,54 +112,46 @@ struct Domains {
     clocks: Vec<Bits>,
     registers: Vec<Option<usize>>,
     ports: Vec<Vec<Option<usize>>>,
+    gated: Vec<Gated>,
 }
 
-/// Finds the bits that clocks come from.
+/// What a clock loads that is gated or selected.
+struct Gated {
+    domain: usize,
+    registers: Vec<usize>,
+    /// Positions in [`Dataflow::memories`].
+    memories: Vec<usize>,
+    /// What gates or selects it, each with the clocks it does that to.
+    controls: Vec<(Vec<Part>, Bits)>,
+}
+
+/// Finds the domains of clocks.
 struct Clocks<'a> {
     df: &'a Dataflow,
-    /// Clock of each register by its driver.
-    of_driver: HashMap<usize, &'a Clock>,
-    /// Bits that clock something directly.
-    direct: Bits,
-    /// How many different clocks depend on a bit.
-    shared: HashMap<(SignalId, u32), usize>,
-    found: HashMap<(SignalId, u32), Bits>,
+    gating: Gating<'a>,
+    found: HashMap<Bit, Bits>,
     /// Bits that are one clock; no bit is in two of them.
     same: Vec<Bits>,
-}
-
-/// What a clock is made of.
-enum Made {
-    /// One bit that is no combinational logic.
-    Of(SignalId, u32),
-    /// Every bit that logic depends on.
-    From(Bits),
-    /// It never changes.
-    Fixed,
 }
 
 /// A chain of registers that clock one another is followed this far.
 const RIPPLE: usize = 256;
 
-impl<'a> Clocks<'a> {
+fn each<'a>(df: &'a Dataflow, group: &'a [SignalBits]) -> impl Iterator<Item = Bit> + 'a {
+    group.iter().flat_map(|bits| {
+        let (low, end) = df.inside(*bits);
+        (low..end).map(|b| (bits.signal, b))
+    })
+}
+
+impl Clocks<'_> {
     /// Takes the clocks behind each group of `same` as one clock.
     fn join(&mut self, same: &[Vec<SignalBits>]) {
         for group in same {
             let mut all = Bits::new();
-            for bits in group {
-                let (low, end) = self.df.inside(*bits);
-                for lsb in low..end {
-                    let bit = Node::Signal {
-                        signal: bits.signal,
-                        lsb,
-                        width: 1,
-                    };
-                    let clock = Clock {
-                        value: bit.into(),
-                        edge: Edge::Pos,
-                    };
-                    all.extend(self.sources(&clock, 0));
-                }
+            for bit in each(self.df, group) {
+                let net = self.gating.of(&one_bit(bit));
+                all.extend(self.sources(&net.clocks, 0));
             }
             self.same.retain(|other| {
                 let apart = other.is_disjoint(&all);
@@ -170,9 +164,9 @@ impl<'a> Clocks<'a> {
         }
     }
 
-    /// The clock bits behind `clock`, with those that are the same clock.
-    fn domain(&mut self, clock: &Clock) -> Bits {
-        let mut bits = self.sources(clock, 0);
+    /// The bits that `clocks` come from, with those that are the same clock.
+    fn domain(&mut self, clocks: &Bits) -> Bits {
+        let mut bits = self.sources(clocks, 0);
         for group in &self.same {
             if !group.is_disjoint(&bits) {
                 bits.extend(group);
@@ -181,58 +175,13 @@ impl<'a> Clocks<'a> {
         bits
     }
 
-    fn made(&self, clock: &Clock) -> Made {
-        let mut front = Front::default();
-        match bit_of(&clock.value, 0) {
-            Term::Const(_) => return Made::Fixed,
-            Term::Copy { signal, bit, .. } => {
-                let root = self.df.root(signal, bit);
-                match root.end {
-                    End::Const(_) => return Made::Fixed,
-                    End::Input | End::State(_) | End::Open => {
-                        return Made::Of(root.signal, root.bit)
-                    }
-                    End::Logic | End::Latch(_) => {
-                        front.add(root.signal, root.bit, root.bit.saturating_add(1));
-                    }
-                }
-            }
-            Term::Logic => self.df.read_by(&clock.value, (0, 1), &mut front),
-        }
-        let (ends, _) = self.df.ends(&mut front, &BTreeSet::new());
-        let bits = ends.iter().flat_map(|(s, r)| {
-            let each = r.iter().flat_map(|(a, b)| a..b);
-            each.map(|b| (*s, b))
-        });
-        Made::From(bits.collect())
-    }
-
-    /// The bits that `clock` comes from, past the registers that make it.
-    fn sources(&mut self, clock: &Clock, depth: usize) -> Bits {
-        let bits: Bits = match self.made(clock) {
-            Made::Fixed => return Bits::new(),
-            Made::Of(s, b) => [(s, b)].into(),
-            Made::From(ends) => {
-                let direct: Bits = ends.intersection(&self.direct).copied().collect();
-                if direct.is_empty() {
-                    let uses = |b: &(SignalId, u32)| self.shared.get(b).copied().unwrap_or(0);
-                    let most = ends.iter().map(uses).max();
-                    ends.iter()
-                        .filter(|b| Some(uses(b)) == most)
-                        .copied()
-                        .collect()
-                } else {
-                    direct
-                }
-            }
-        };
-        bits.into_iter()
-            .flat_map(|b| self.origin(b, depth))
-            .collect()
+    /// The bits that `clocks` come from, past the registers that make them.
+    fn sources(&mut self, clocks: &Bits, depth: usize) -> Bits {
+        clocks.iter().flat_map(|b| self.origin(*b, depth)).collect()
     }
 
     /// The clock bits behind a bit that a register makes.
-    fn origin(&mut self, bit: (SignalId, u32), depth: usize) -> Bits {
+    fn origin(&mut self, bit: Bit, depth: usize) -> Bits {
         if let Some(found) = self.found.get(&bit) {
             return found.clone();
         }
@@ -240,13 +189,15 @@ impl<'a> Clocks<'a> {
         let End::State(driver) = self.df.root(bit.0, bit.1).end else {
             return itself;
         };
-        let Some(&clock) = self.of_driver.get(&driver).filter(|_| depth < RIPPLE) else {
+        let clock = self.gating.of_driver.get(&driver);
+        let Some(&clock) = clock.filter(|_| depth < RIPPLE) else {
             return itself;
         };
         // Stands for the bit while registers that clock each other are
         // followed.
         self.found.insert(bit, itself.clone());
-        let mut out = self.sources(clock, depth + 1);
+        let net = self.gating.of(&clock.value);
+        let mut out = self.sources(&net.clocks, depth + 1);
         if out.is_empty() {
             out = itself;
         }
@@ -255,73 +206,83 @@ impl<'a> Clocks<'a> {
     }
 }
 
-fn domains(df: &Dataflow, same: &[Vec<SignalBits>]) -> Domains {
-    let port_clocks = df.memories.iter().flat_map(|m| &m.writes);
-    let all: Vec<&Clock> = df
-        .registers
-        .iter()
-        .filter_map(|r| r.clock.as_ref())
-        .chain(port_clocks.filter_map(|w| w.clock.as_ref()))
-        .collect();
+fn domains<'a>(df: &'a Dataflow, same: &[Vec<SignalBits>]) -> Domains {
+    // Each clock once, however many modules it goes through.
+    let mut all: Vec<NodeRef> = Vec::new();
+    let mut numbers: HashMap<NodeRef, usize> = HashMap::new();
+    let mut known: HashMap<&NodeRef, usize> = HashMap::new();
+    let mut number = |clock: &'a Option<Clock>| {
+        let clock = clock.as_ref()?;
+        let n = *known.entry(&clock.value).or_insert_with(|| {
+            let place = Gating::place(df, clock);
+            *numbers.entry(place.clone()).or_insert_with(|| {
+                all.push(place);
+                all.len() - 1
+            })
+        });
+        Some(n)
+    };
+    let registers: Vec<Option<usize>> = df.registers.iter().map(|r| number(&r.clock)).collect();
+    let ports = df.memories.iter().map(|m| {
+        let ports = m.writes.iter().map(|w| number(&w.clock));
+        ports.collect::<Vec<_>>()
+    });
+    let ports: Vec<Vec<Option<usize>>> = ports.collect();
+    let named = same.iter().flat_map(|group| each(df, group));
     let mut clocks = Clocks {
         df,
-        of_driver: df
-            .registers
-            .iter()
-            .filter_map(|r| Some((r.driver, r.clock.as_ref()?)))
-            .collect(),
-        direct: Bits::new(),
-        shared: HashMap::new(),
+        gating: Gating::new(df, &all, named),
         found: HashMap::new(),
         same: Vec::new(),
     };
-    let mut seen: HashMap<(SignalId, u32), ()> = HashMap::new();
-    for c in &all {
-        if c.signal().is_some_and(|b| seen.insert(b, ()).is_some()) {
-            continue;
-        }
-        match clocks.made(c) {
-            Made::Of(s, b) => {
-                clocks.direct.insert((s, b));
-            }
-            Made::From(ends) => {
-                for b in ends {
-                    *clocks.shared.entry(b).or_default() += 1;
-                }
-            }
-            Made::Fixed => {}
-        }
-    }
     clocks.join(same);
     let mut numbers: BTreeMap<Bits, usize> = BTreeMap::new();
-    let mut by_bit: HashMap<(SignalId, u32), Option<usize>> = HashMap::new();
-    let mut number = |c: Option<&Clock>| {
-        let c = c?;
-        if let Some(n) = c.signal().and_then(|b| by_bit.get(&b)) {
-            return *n;
+    let mut gated: Vec<Gated> = Vec::new();
+    // The domain of each clock, and its place in `gated`.
+    let mut places = Vec::new();
+    for clock in &all {
+        let net = clocks.gating.of(clock);
+        let bits = clocks.domain(&net.clocks);
+        if bits.is_empty() {
+            places.push((None, None));
+            continue;
         }
-        let bits = clocks.domain(c);
         let next = numbers.len();
-        let n = (!bits.is_empty()).then(|| *numbers.entry(bits).or_insert(next));
-        by_bit.extend(c.signal().map(|b| (b, n)));
-        n
+        let domain = *numbers.entry(bits).or_insert(next);
+        places.push((Some(domain), Some(gated.len())));
+        let controls = net.controls.into_iter();
+        gated.push(Gated {
+            domain,
+            registers: Vec::new(),
+            memories: Vec::new(),
+            controls: controls.map(|c| (c.by, clocks.domain(&c.clocks))).collect(),
+        });
+    }
+    for (i, clock) in registers.iter().enumerate() {
+        if let Some(n) = clock.and_then(|n| places[n].1) {
+            gated[n].registers.push(i);
+        }
+    }
+    for (i, ports) in ports.iter().enumerate() {
+        let used: BTreeSet<usize> = ports.iter().flatten().copied().collect();
+        for n in used.into_iter().filter_map(|n| places[n].1) {
+            gated[n].memories.push(i);
+        }
+    }
+    let domain = |clock: Option<usize>| clock.and_then(|n| places[n].0);
+    let mut out = Domains {
+        clocks: vec![Bits::new(); numbers.len()],
+        registers: registers.into_iter().map(domain).collect(),
+        ports: ports
+            .into_iter()
+            .map(|p| p.into_iter().map(domain).collect())
+            .collect(),
+        gated,
     };
-    let registers = df.registers.iter().map(|r| number(r.clock.as_ref()));
-    let registers = registers.collect();
-    let ports = df.memories.iter().map(|m| {
-        let clocks = m.writes.iter().map(|w| w.clock.as_ref());
-        clocks.map(&mut number).collect()
-    });
-    let ports = ports.collect();
-    let mut clocks = vec![Bits::new(); numbers.len()];
     for (bits, n) in numbers {
-        clocks[n] = bits;
+        out.clocks[n] = bits;
     }
-    Domains {
-        clocks,
-        registers,
-        ports,
-    }
+    out
 }
 
 /// Everything that the registers and memories of one domain reach through
@@ -410,25 +371,40 @@ impl Reach {
     }
 }
 
-/// What decides whether and with what a register is loaded, apart from the
-/// data and the asynchronous reset.
-fn controls(r: &Register) -> impl Iterator<Item = &NodeRef> {
-    r.enables.iter().chain(r.sync_reset.iter().map(|s| &s.when))
-}
-
 struct Finder<'a> {
     df: &'a Dataflow,
     design: &'a Design,
     domains: Domains,
-    /// Register of each driver.
-    register: HashMap<usize, usize>,
+    registers: Registers<'a>,
     /// Whether the registers behind some bits are all in a domain.
     made_in: RefCell<HashMap<(usize, Vec<SignalBits>), bool>>,
 }
 
 impl Finder<'_> {
     fn domain(&self, driver: usize) -> Option<usize> {
-        self.domains.registers[*self.register.get(&driver)?]
+        self.domains.registers[self.registers.index(driver)?]
+    }
+
+    /// The registers and memories that what is in `front` depends on, each
+    /// with its domains.
+    fn behind(&self, front: &mut Front) -> Vec<(Option<usize>, SignalBits)> {
+        let (ends, _) = self.df.ends(front, &BTreeSet::new());
+        let mut out = Vec::new();
+        for (s, bits) in &ends {
+            for (low, end) in bits.iter() {
+                for (i, d, low, end) in self.df.drivers_in(*s, low, end) {
+                    let bits = SignalBits::new(*s, low, end - low);
+                    if d.kind == DriverKind::Memory {
+                        let memory = self.df.memories.iter().position(|m| m.signal == *s);
+                        let ports = memory.iter().flat_map(|m| &self.domains.ports[*m]);
+                        out.extend(ports.map(|domain| (*domain, bits)));
+                    } else if is_state(d) {
+                        out.push((self.domain(i), bits));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Whether registers of `domain` make `conds`, and none of another one.
@@ -442,21 +418,8 @@ impl Finder<'_> {
         if let Some(known) = self.made_in.borrow().get(&key) {
             return *known;
         }
-        let (ends, _) = self.df.ends(&mut front, &BTreeSet::new());
-        let mut found = BTreeSet::new();
-        for (s, bits) in &ends {
-            for (low, end) in bits.iter() {
-                for (i, d, ..) in self.df.drivers_in(*s, low, end) {
-                    if d.kind == DriverKind::Memory {
-                        let memory = self.df.memories.iter().position(|m| m.signal == *s);
-                        found.extend(memory.iter().flat_map(|m| &self.domains.ports[*m]));
-                    } else if is_state(d) {
-                        found.insert(self.domain(i));
-                    }
-                }
-            }
-        }
-        let made = found.len() == 1 && found.contains(&Some(domain));
+        let found = self.behind(&mut front);
+        let made = !found.is_empty() && found.iter().all(|(d, _)| *d == Some(domain));
         self.made_in.borrow_mut().insert(key, made);
         made
     }
@@ -475,8 +438,45 @@ impl Finder<'_> {
         Some((root.signal, root.bit, root.inverted != inverted))
     }
 
-    /// Whether the only use of a bit is that registers of `domain` load it
-    /// as it is.
+    /// Whether a register does not load at every edge of its clock.
+    fn enabled(&self, r: &Register) -> bool {
+        r.enables.iter().any(|n| self.df.settled(n) != Some(true))
+    }
+
+    /// Bit `at` of what a register loads when no synchronous reset in its
+    /// value applies, and the conditions of those resets.
+    fn past_resets<'n>(&self, mut n: &'n NodeRef, at: u32, conds: &mut Vec<&'n NodeRef>) -> Term {
+        let whole = bit_of(n, at);
+        if whole != Term::Logic {
+            return whole;
+        }
+        let fixed = |n| matches!(bit_of(n, at), Term::Const(_));
+        while let Node::Mux {
+            cond,
+            then_value,
+            else_value,
+            ..
+        } = &**n
+        {
+            n = match self.df.settled(cond) {
+                Some(true) => then_value,
+                Some(false) => else_value,
+                None => {
+                    conds.push(cond);
+                    match fixed(then_value) {
+                        true => else_value,
+                        false if fixed(else_value) => then_value,
+                        false => return Term::Logic,
+                    }
+                }
+            };
+        }
+        bit_of(n, at)
+    }
+
+    /// Whether the only use of a bit is that one register bit of `domain`
+    /// loads it as it is. Two could load different values from one that is
+    /// still undecided.
     fn only_loaded(&self, signal: SignalId, bit: u32, domain: usize) -> bool {
         let mut waiting = vec![(signal, bit)];
         let mut loads = 0;
@@ -486,7 +486,9 @@ impl Finder<'_> {
             let mut one = Ranges::default();
             one.add(bit, bit.saturating_add(1));
             let clocks = !self.df.triggered(signal, &one).is_empty();
-            if steps > self.df.drivers.len() || clocks || is_output(self.design, signal) {
+            let cell = self.df.is_on_unknown_pin(signal, bit);
+            let used = clocks || cell || is_output(self.design, signal);
+            if used || steps > self.df.drivers.len() {
                 return false;
             }
             let same = |t: Term| matches!(t, Term::Copy { signal: s, bit: b, .. } if (s, b) == (signal, bit));
@@ -499,40 +501,53 @@ impl Finder<'_> {
                     continue;
                 }
                 let value = if is_state(d) {
-                    let Some(r) = self.register.get(&i).map(|r| &self.df.registers[*r]) else {
+                    let Some(r) = self.registers.get(i) else {
                         return false;
                     };
                     let reset = r.async_resets().map(|a| &a.when);
-                    let mut others = controls(r).chain(reset);
+                    let mut others = self.df.controls(r).chain(reset);
                     let read = others.any(|n| !affected(n, signal, &one).is_empty());
-                    if self.domain(i) != Some(domain) || !r.enables.is_empty() || read {
+                    if self.domain(i) != Some(domain) || self.enabled(r) || read {
                         return false;
                     }
-                    loads += 1;
                     &r.next
                 } else {
                     &d.value
                 };
                 for (a, b) in affected(value, signal, &one).within(0, d.width) {
                     for at in a..b {
-                        if !same(bit_of(value, at)) {
+                        let mut resets = Vec::new();
+                        let loaded = match is_state(d) {
+                            true => self.past_resets(value, at, &mut resets),
+                            false => bit_of(value, at),
+                        };
+                        let read = |n: &&NodeRef| !affected(n, signal, &one).is_empty();
+                        if !same(loaded) || resets.iter().any(read) {
                             return false;
                         }
-                        if !is_state(d) {
-                            waiting.push((d.signal, d.lsb.saturating_add(at)));
+                        match is_state(d) {
+                            true => loads += 1,
+                            false => waiting.push((d.signal, d.lsb.saturating_add(at))),
                         }
                     }
                 }
             }
         }
-        loads > 0
+        loads == 1
     }
 
     /// The register bit of domain `from` that bit `at` of the value of `r`
     /// is a plain copy of, if only the next register uses the bit it loads.
-    fn synchronized(&self, r: &Register, at: u32, from: usize, to: usize) -> Option<SignalBits> {
+    fn synchronized(
+        &self,
+        r: &Register,
+        at: u32,
+        (from, reach): (usize, &Reach),
+        to: usize,
+    ) -> Option<(usize, Bit)> {
         let d = &self.df.drivers[r.driver];
-        let Term::Copy { signal, bit, .. } = bit_of(&r.next, at) else {
+        let mut resets = Vec::new();
+        let Term::Copy { signal, bit, .. } = self.past_resets(&r.next, at, &mut resets) else {
             return None;
         };
         let root = self.df.root(signal, bit);
@@ -540,8 +555,36 @@ impl Finder<'_> {
             return None;
         };
         let alone = self.domain(source) == Some(from)
+            && !reach.any(resets)
             && self.only_loaded(d.signal, d.lsb.saturating_add(at), to);
-        alone.then(|| SignalBits::new(root.signal, root.bit, 1))
+        alone.then_some((source, (root.signal, root.bit)))
+    }
+
+    /// Those of the registers that make bits which another one of them needs
+    /// for its next value, such as the bits of a counter, and those others.
+    fn related(&self, bits: &[(usize, Bit)]) -> BTreeSet<usize> {
+        const MOST: usize = 64;
+        let drivers: BTreeSet<usize> = bits.iter().map(|b| b.0).collect();
+        let mut out = BTreeSet::new();
+        if drivers.len() > MOST || drivers.len() < 2 {
+            return out;
+        }
+        for &driver in &drivers {
+            let mut front = Front::default();
+            if let Some(r) = self.registers.get(driver) {
+                for n in self.df.controls(r).chain([&r.next]) {
+                    self.df.read_by(n, (0, u32::MAX), &mut front);
+                }
+            }
+            let (ends, _) = self.df.ends(&mut front, &BTreeSet::new());
+            for (other, (signal, bit)) in bits.iter().filter(|b| b.0 != driver) {
+                let read = ends.get(signal);
+                if read.is_some_and(|r| r.contains(*bit, bit.saturating_add(1))) {
+                    out.extend([driver, *other]);
+                }
+            }
+        }
+        out
     }
 
     /// Whether `r` is part of a chain of registers that shifts a constant in
@@ -555,23 +598,28 @@ impl Finder<'_> {
         (0..width).all(|at| {
             let (mut r, mut at) = (r, at);
             for _ in 0..RIPPLE {
-                if !r.async_resets().any(same) || controls(r).next().is_some() {
+                if !r.async_resets().any(same) || self.df.controls(r).next().is_some() {
                     return false;
                 }
-                let (signal, bit) = match bit_of(&r.next, at) {
-                    Term::Const(_) => return true,
-                    Term::Copy { signal, bit, .. } => (signal, bit),
+                let root = match bit_of(&r.next, at) {
+                    Term::Const(_) => None,
+                    Term::Copy { signal, bit, .. } => Some(self.df.root(signal, bit)),
                     Term::Logic => return false,
                 };
-                let root = self.df.root(signal, bit);
-                let End::State(driver) = root.end else {
-                    return matches!(root.end, End::Const(_));
+                let root = root.filter(|r| !matches!(r.end, End::Const(_)));
+                let Some(root) = root else {
+                    // The first one can still be undecided when it is read.
+                    let d = &self.df.drivers[r.driver];
+                    return self.only_loaded(d.signal, d.lsb.saturating_add(at), domain);
                 };
-                let next = self.register.get(&driver);
+                let End::State(driver) = root.end else {
+                    return false;
+                };
+                let next = self.registers.get(driver);
                 let Some(next) = next.filter(|_| self.domain(driver) == Some(domain)) else {
                     return false;
                 };
-                r = &self.df.registers[*next];
+                r = next;
                 at = root.bit - self.df.drivers[driver].lsb;
             }
             false
@@ -584,7 +632,7 @@ impl Finder<'_> {
         let mut read = |n: &NodeRef| self.df.read_by(n, (0, u32::MAX), &mut front);
         for (r, other) in self.df.registers.iter().zip(&self.domains.registers) {
             if other.is_some_and(|d| d != domain) {
-                controls(r).for_each(&mut read);
+                self.df.controls(r).for_each(&mut read);
                 r.async_resets().for_each(|a| read(&a.when));
                 read(&r.next);
             }
@@ -602,7 +650,34 @@ impl Finder<'_> {
         front.seen
     }
 
-    fn crossings_from(&self, from: usize, out: &mut Vec<Crossing>) {
+    /// The bits that gate or select clocks of another domain than their own,
+    /// by their domain and the position in [`Domains::gated`].
+    fn gating(&self) -> BTreeMap<(usize, usize), Vec<SignalBits>> {
+        let mut out: BTreeMap<_, BTreeMap<SignalId, Ranges>> = BTreeMap::new();
+        for (i, gated) in self.domains.gated.iter().enumerate() {
+            for (by, clocks) in &gated.controls {
+                let mut front = Front::default();
+                for p in by {
+                    self.df.read_by(&p.value, (p.low, p.end), &mut front);
+                }
+                for (from, bits) in self.behind(&mut front) {
+                    let from = from.filter(|from| self.domains.clocks[*from] != *clocks);
+                    if let Some(from) = from.filter(|from| *from != gated.domain) {
+                        let of = out.entry((from, i)).or_default();
+                        of.entry(bits.signal).or_default().add(bits.lsb, bits.end());
+                    }
+                }
+            }
+        }
+        out.into_iter().map(|(at, of)| (at, listed(of))).collect()
+    }
+
+    fn crossings_from(
+        &self,
+        from: usize,
+        gating: &BTreeMap<(usize, usize), Vec<SignalBits>>,
+        out: &mut Vec<Crossing>,
+    ) {
         let mut front = Front::default();
         let (mut inside, mut outside) = (0, 0);
         for (r, domain) in self.df.registers.iter().zip(&self.domains.registers) {
@@ -633,13 +708,13 @@ impl Finder<'_> {
                 protection,
             });
         };
-        // By the domain they reach and their signal: the synchronized bits
-        // and the crossings they are in.
-        let mut words: BTreeMap<_, (BTreeSet<SignalBits>, BTreeSet<usize>)> = BTreeMap::new();
+        // By the domain they reach and the signal that holds them, or the
+        // crossing they are in: the synchronized bits and their crossings.
+        let mut words: BTreeMap<_, (BTreeSet<Bit>, BTreeSet<usize>)> = BTreeMap::new();
         type Shared = (usize, Protection, Vec<SignalBits>);
         let mut resets: BTreeMap<Shared, Vec<SignalBits>> = BTreeMap::new();
         for &i in &reach.loaded {
-            let Some(&r) = self.register.get(&i) else {
+            let Some(r) = self.registers.index(i) else {
                 continue;
             };
             let Some(to) = self.domains.registers[r].filter(|to| *to != from) else {
@@ -659,22 +734,33 @@ impl Finder<'_> {
             for (a, b) in reach.of(&r.next).within(0, d.width) {
                 data.add(a, b);
             }
-            let control = reach.any(controls(r));
+            let control = reach.any(self.df.controls(r));
             if data.is_empty() && !control {
                 continue;
             }
             let each = data.iter().flat_map(|(a, b)| a..b);
-            let synchronized = || each.map(|at| self.synchronized(r, at, from, to)).collect();
+            let synchronized = || {
+                let each = each.map(|at| self.synchronized(r, at, (from, &reach), to));
+                each.collect::<Option<Vec<_>>>()
+            };
             let protection = if control {
                 Protection::None
             } else if self.made_by(to, &r.enables) {
                 Protection::Enable
             } else if let Some(sources) = synchronized() {
-                let sources: Vec<SignalBits> = sources;
-                for bit in sources {
-                    let word = words.entry((to, bit.signal)).or_default();
-                    word.0.insert(bit);
-                    word.1.insert(out.len());
+                let related = self.related(&sources);
+                for (driver, bit) in sources {
+                    let names = self.registers.names(driver, bit);
+                    let signals = names.iter().map(|n| n.0).chain([bit.0]);
+                    let mut keys: BTreeSet<_> = signals.map(|s| (to, Some(s), 0)).collect();
+                    if related.contains(&driver) {
+                        keys.insert((to, None, out.len()));
+                    }
+                    for key in keys {
+                        let word = words.entry(key).or_default();
+                        word.0.extend(names.first());
+                        word.1.insert(out.len());
+                    }
                 }
                 Protection::Synchronizer
             } else {
@@ -687,7 +773,7 @@ impl Finder<'_> {
                     .map(|(a, b)| SignalBits::new(d.signal, d.lsb.saturating_add(a), b - a))
                     .collect(),
             };
-            let behind = reach.behind(self.df, controls(r).chain([&r.next]));
+            let behind = reach.behind(self.df, self.df.controls(r).chain([&r.next]));
             add(out, CrossingKind::Data, behind, bits, to, protection);
         }
         for (m, ports) in self.df.memories.iter().zip(&self.domains.ports) {
@@ -718,9 +804,22 @@ impl Finder<'_> {
         for ((to, protection, behind), bits) in resets {
             add(out, CrossingKind::Reset, behind, bits, to, protection);
         }
-        let register = |i| self.register.get(&i).copied();
+        for ((_, i), bits) in gating.range((from, 0)..(from.saturating_add(1), 0)) {
+            let gated = &self.domains.gated[*i];
+            let registers = gated.registers.iter().map(|r| {
+                let d = &self.df.drivers[self.df.registers[*r].driver];
+                SignalBits::new(d.signal, d.lsb, d.width)
+            });
+            let memories = gated.memories.iter().map(|m| {
+                let signal = self.df.memories[*m].signal;
+                SignalBits::new(signal, 0, self.df.numbers.width(signal))
+            });
+            let to = registers.chain(memories).collect();
+            let (kind, none) = (CrossingKind::Data, Protection::None);
+            add(out, kind, bits.clone(), to, gated.domain, none);
+        }
         for (bits, crossings) in words.into_values() {
-            if bits.len() > 1 && !self.df.is_gray(&bits, &register) {
+            if bits.len() > 1 && !self.df.is_gray(&bits, &self.registers) {
                 for i in crossings {
                     out[i].protection = Protection::Skewed;
                 }
@@ -734,7 +833,7 @@ impl Dataflow {
     /// own, or with one that never changes, is in none. The clocks of each
     /// group in `same` count as one, such as two inputs that the same clock
     /// drives. A gated or selected clock stands for every clock it is made
-    /// of.
+    /// of. A group of one bit says that the bit is a clock and no enable.
     pub fn clock_domains(&self, same: &[Vec<SignalBits>]) -> Vec<ClockDomain> {
         let found = self.roomy(|| domains(self, same));
         let mut out: Vec<ClockDomain> = found
@@ -775,16 +874,16 @@ impl Dataflow {
         if domains.clocks.len() < 2 {
             return out;
         }
-        let register = self.registers.iter().enumerate();
         let finder = Finder {
             df: self,
             design,
-            register: register.map(|(i, r)| (r.driver, i)).collect(),
+            registers: Registers::new(self),
             made_in: RefCell::default(),
             domains,
         };
+        let gating = finder.gating();
         for from in 0..finder.domains.clocks.len() {
-            finder.crossings_from(from, &mut out);
+            finder.crossings_from(from, &gating, &mut out);
         }
         out
     }

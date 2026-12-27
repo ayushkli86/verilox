@@ -73,6 +73,10 @@ fn index(doc: &Value) -> BTreeMap<String, Value> {
                 }
             }
         }
+        // The reference has no attributes.
+        for port in inst["ports"].as_array_mut().into_iter().flatten() {
+            port.as_object_mut().map(|p| p.remove("attributes"));
+        }
         if let Some(path) = inst["path"].as_str() {
             out.insert(path.to_string(), inst);
         }

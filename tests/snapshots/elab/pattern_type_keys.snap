@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: type keys in assignment patterns
+input_file: tests/fixtures/elab/pattern_type_keys.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam TYPED = 41'ha00000002b
+  localparam NAMED = 41'h40000000eb
+  localparam LAST = 41'hc00000000c
+  localparam NESTED = 57'h120000000339901
+  localparam MIXED = 57'h2202
+  localparam SIGNED = 57'h8000ff
+  localparam INDEXED = [4,9,4]
+  localparam ARRAY = [[4'b100,4'b100],[4'b100,4'b100]]
+  localparam WHOLE = [41'h2000000047,41'h2000000047]
+  localparam PACKED = 8'd85
+  localparam VECTORS = 41'h202020202
+-- specializations --
+top: 1

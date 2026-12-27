@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a constant that uses something that is not evaluated is reported, once for each expression; x written in the source and a branch not taken are not"
+input_file: tests/fixtures/dataflow/constant_unknown.sv
+---
+== diagnostics ==
+W-CONST-UNKNOWN 8:23 '$typename(int)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 9:23 '10ns' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 10:7 '$sformatf("%0d", A)' is not evaluated, so the constant is unknown
+W-CONST-UNKNOWN 16:23 '$sformatf("%0d", n)' in function 'f' is not evaluated, so the constant is unknown
+== output ==
+-- signals --
+top.y
+  comb assign @22:10 <- 8'd7
+-- constants --
+top.y = 8'd7
+-- cones --
+fan-in of top.y: (none)

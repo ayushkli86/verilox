@@ -1,0 +1,87 @@
+{
+  "fixture": "elab/generate_unnamed_names",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "genblk1": "0"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [
+        "genblk01",
+        "genblk02",
+        "genblk02.genblk5",
+        "genblk03",
+        "genblk04",
+        "genblk06",
+        "genblk5"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "genblk01.a",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk02.b",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk02.genblk5.c",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk03.d",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk04.e",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk06.g",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "genblk5.f",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {},
+      "path": "top.genblk6",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

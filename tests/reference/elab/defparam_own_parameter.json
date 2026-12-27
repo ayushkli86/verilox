@@ -1,0 +1,147 @@
+{
+  "fixture": "elab/defparam_own_parameter",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "b"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "a",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "b",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "own",
+      "kind": "module",
+      "params": {
+        "D": "5",
+        "L": "8",
+        "W": "4"
+      },
+      "path": "top.u",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "own",
+      "kind": "module",
+      "params": {
+        "D": "5",
+        "L": "8",
+        "W": "4"
+      },
+      "path": "top.v",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "body",
+      "kind": "module",
+      "params": {
+        "K": "5",
+        "M": "5",
+        "N": "1"
+      },
+      "path": "top.x",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "store",
+      "kind": "module",
+      "params": {
+        "N": "1"
+      },
+      "path": "top.y",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "body",
+      "kind": "module",
+      "params": {
+        "K": "11",
+        "M": "11",
+        "N": "7"
+      },
+      "path": "top.y.store",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[10:0]",
+          "width": 11
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

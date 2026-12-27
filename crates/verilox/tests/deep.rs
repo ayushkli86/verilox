@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use verilox::analysis::{state_machines, to_text, Dataflow, SignalBits};
+use verilox::analysis::{process_drivers, state_machines, to_text, Dataflow, NodeRef, SignalBits};
 use verilox::elab::{self, Design, Direction};
 use verilox::rewrite::Rewriter;
 use verilox::value::LogicVec;
@@ -40,6 +40,12 @@ fn query(design: &Design, df: &Dataflow) -> Result<(), String> {
         bits("top.y")?,
         bits("top.q")?,
     );
+    let own = process_drivers(design, design.tops[0]);
+    let own = own.iter().find(|d| d.signal == y.signal);
+    expect(
+        "own drivers",
+        own.is_some_and(|d| d.value.width() == Some(16)),
+    )?;
     let none = BTreeSet::new();
     let read = df.fan_in_bits(y, &none).bits;
     expect("fan-in", read == [s, a])?;
@@ -96,6 +102,10 @@ fn check(body: String) -> Result<(), String> {
         drop(compiled);
         expect("library", library.definitions.len() == 1)
     };
+    on_small_stack(run)
+}
+
+fn on_small_stack(run: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
     let worker = std::thread::Builder::new().stack_size(1 << 20).spawn(run);
     let result = worker.map_err(|e| e.to_string())?.join();
     result.map_err(|_| "panic".to_string())?
@@ -125,4 +135,24 @@ fn conditional_operator() -> Result<(), String> {
 fn operands() -> Result<(), String> {
     let terms = repeated(|out, i| writeln!(out, "^ (a & 16'd{i})"))?;
     check(format!("always @* y = s {terms};"))
+}
+
+#[test]
+fn connection() -> Result<(), String> {
+    let terms = repeated(|out, i| writeln!(out, "^ (a & 16'd{i})"))?;
+    let source = format!(
+        "module pass (input [15:0] d); endmodule\n\
+         module top (input [15:0] s, a); pass u (s {terms}); endmodule\n"
+    );
+    on_small_stack(move || {
+        let mut sources = Sources::default();
+        sources.texts.push(("top.v".into(), source));
+        let design = verilox::compile(&sources)
+            .map_err(|e| e.to_string())?
+            .design;
+        let child = design[design.tops[0]].children[0];
+        let connected = design[child].connections[0].expr.as_ref();
+        let value = connected.map(NodeRef::from);
+        expect("connection", value.is_some_and(|v| v.width() == Some(16)))
+    })
 }

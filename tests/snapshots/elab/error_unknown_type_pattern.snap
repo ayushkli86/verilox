@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: assignment patterns whose type does not fit or is not a type
+input_file: tests/fixtures/elab/error_unknown_type_pattern.sv
+---
+== diagnostics ==
+E-PATTERN-COUNT 12:14 assignment pattern has 3 values for 2 elements
+E-UNKNOWN-TYPE 13:14 unknown type 'N'
+E-UNDECLARED 14:14 undeclared identifier 'missing_t'
+== output ==
+top (module top)
+  localparam N = 2
+  port input a: logic
+  port output w: logic[1:0]
+  port output x: logic[1:0]
+  port output y: logic[1:0]
+  port output z: logic[1:0]
+  net a: logic width 1
+  var w: logic[1:0] width 2
+  var x: logic[1:0] width 2
+  var y: logic[1:0] width 2
+  var z: logic[1:0] width 2
+-- specializations --
+top: 1

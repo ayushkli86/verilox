@@ -11,9 +11,11 @@ use verilox_hir::Definition;
 use verilox_span::Span;
 use verilox_syntax::SyntaxNode;
 
-use super::{Elab, IfaceBindings, InstState, Override, OvrVal, Spawn, MAX_DEPTH};
+use super::interfaces::Bindings;
+use super::{Elab, InstState, Override, OvrVal, ParamType, Spawn, MAX_DEPTH};
 use crate::scope::{FrameId, Sym};
-use crate::{Instance, InstanceId};
+use crate::ty::{Ty, Value};
+use crate::{BoundPort, Instance, InstanceId};
 
 /// What an instance and those below it depend on besides the definition, the
 /// parameter overrides and the bound interfaces.
@@ -39,7 +41,7 @@ impl Context {
 pub(super) struct Finished {
     node: SyntaxNode,
     overrides: Vec<Override>,
-    ifaces: IfaceBindings,
+    ifaces: Bindings,
     first: InstanceId,
     instances: usize,
     loop_blocks: usize,
@@ -47,27 +49,35 @@ pub(super) struct Finished {
 }
 
 impl Finished {
-    fn has_inputs(&self, s: &Spawn) -> bool {
+    fn has_inputs(&self, s: &Spawn, overrides: &[Override]) -> bool {
         self.node == s.def.node
             && self.ifaces == s.ifaces
-            && self.overrides.len() == s.overrides.len()
+            && self.overrides.len() == overrides.len()
             && self
                 .overrides
                 .iter()
-                .zip(&s.overrides)
+                .zip(overrides)
                 .all(|(a, b)| a.name == b.name && a.pos == b.pos && a.val == b.val)
     }
 }
 
 /// Instances `from..from + count` copied to `to..to + count`.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Copied {
+pub(crate) struct Copied {
     from: usize,
     to: usize,
     count: usize,
 }
 
 impl Copied {
+    /// The one of `copies` that made `id`, with the instance it is a copy of.
+    pub fn find(copies: &[Copied], id: InstanceId) -> Option<(Copied, InstanceId)> {
+        let i = copies.partition_point(|c| c.to <= id.slot());
+        let copied = *copies.get(i.checked_sub(1)?)?;
+        let k = id.slot() - copied.to;
+        (k < copied.count).then(|| (copied, InstanceId::from_slot(copied.from + k)))
+    }
+
     fn id(self, id: InstanceId) -> InstanceId {
         match id.slot().checked_sub(self.from) {
             Some(k) if k < self.count => InstanceId::from_slot(self.to + k),
@@ -86,13 +96,21 @@ impl Copied {
         for f in &mut out.functions {
             f.body.visit_signals_mut(&mut |s| s.inst = self.id(s.inst));
         }
-        for e in out.connections.iter_mut().filter_map(|c| c.expr.as_mut()) {
-            e.visit_signals_mut(&mut |s| s.inst = self.id(s.inst));
+        for c in &mut out.connections {
+            if let Some(e) = &mut c.expr {
+                e.visit_signals_mut(&mut |s| s.inst = self.id(s.inst));
+            }
+            for i in c.interface.iter_mut().flat_map(|i| &mut i.instances) {
+                *i = self.id(*i);
+            }
         }
         out.parent = out.parent.map(|p| self.id(p));
         let mut bound = crate::list::List::default();
-        for (p, i, m) in out.interface_ports.iter() {
-            bound.push((p.clone(), self.id(*i), m.clone()));
+        for b in out.interface_ports.iter() {
+            bound.push(BoundPort {
+                interface: self.id(b.interface),
+                ..b.clone()
+            });
         }
         out.interface_ports = bound;
         out
@@ -102,7 +120,9 @@ impl Copied {
         match sym {
             Sym::Signal { id: Some(s), .. } => s.inst = self.id(s.inst),
             Sym::Instance(id) => *id = self.id(*id),
-            Sym::InstArray(v) => v.iter_mut().for_each(|(_, id)| *id = self.id(*id)),
+            Sym::InstArray(v) | Sym::IfaceArray { elements: v, .. } => {
+                v.iter_mut().for_each(|(_, id)| *id = self.id(*id));
+            }
             Sym::IfacePort { iface: Some(i), .. } => *i = self.id(*i),
             Sym::GenBlock(f) => *f = frames.get(f).copied().unwrap_or(*f),
             Sym::GenArray(v) => {
@@ -119,12 +139,12 @@ impl Copied {
             | Sym::Type(_)
             | Sym::Signal { id: None, .. }
             | Sym::IfacePort { iface: None, .. }
-            | Sym::Modport => {}
+            | Sym::Modport(_) => {}
         }
     }
 }
 
-fn inputs_key(def: &Definition, overrides: &[Override], ifaces: &IfaceBindings) -> String {
+pub(super) fn inputs_key(def: &Definition, overrides: &[Override], ifaces: &Bindings) -> String {
     let mut key = def.name.clone();
     for o in overrides {
         match (&o.name, o.pos) {
@@ -135,15 +155,21 @@ fn inputs_key(def: &Definition, overrides: &[Override], ifaces: &IfaceBindings) 
         match &o.val {
             OvrVal::Value(v, _) => key.push_str(&v.display()),
             OvrVal::Type(t) => key.push_str(&t.display()),
+            OvrVal::Written(_) => key.push('?'),
             OvrVal::Empty => {}
         }
     }
     let mut ifaces: Vec<_> = ifaces.iter().collect();
     ifaces.sort();
-    for (port, (iface, modport)) in ifaces {
-        _ = write!(key, " {port}:{iface:?}{modport:?}");
+    for (port, binding) in ifaces {
+        _ = write!(key, " {port}:{binding:?}");
     }
     key
+}
+
+/// `key` with the value of the override `at`.
+fn add_bound(key: &str, at: usize, value: &Value) -> String {
+    format!("{key} {at}={}", value.display())
 }
 
 impl Elab<'_> {
@@ -200,11 +226,47 @@ impl Elab<'_> {
             });
     }
 
+    /// Gives the override `at` of the instance being elaborated the value of
+    /// its parameter.
+    pub(super) fn bind_override(&mut self, at: usize, declared: &ParamType, v: &Value, t: &Ty) {
+        let Some(st) = self.stack.last_mut().filter(|_| self.share) else {
+            return;
+        };
+        let next = add_bound(&st.bound, at, v);
+        let before = std::mem::replace(&mut st.bound, next);
+        let entry = self.param_types.entry(before);
+        entry.or_insert_with(|| (at, declared.clone()));
+        if let Some(o) = st.overrides.get_mut(at) {
+            o.val = OvrVal::Value(v.clone(), t.clone());
+        }
+    }
+
+    /// The overrides of `s` with the values they have when its parameters are
+    /// declared like those of instances with the same values before them.
+    fn bound_overrides(&mut self, s: &Spawn) -> Option<Vec<Override>> {
+        let waits = |o: &Override| matches!(o.val, OvrVal::Written(_));
+        if !s.overrides.iter().any(waits) {
+            return None;
+        }
+        let mut overrides = s.overrides.clone();
+        let mut bound = inputs_key(s.def, &overrides, &s.ifaces);
+        while let Some((at, declared)) = self.param_types.get(&bound).cloned() {
+            let o = overrides.get_mut(at)?;
+            let OvrVal::Written(w) = &o.val else {
+                return None;
+            };
+            let (v, t) = self.param_value(&w.env, &w.node, &declared);
+            bound = add_bound(&bound, at, &v);
+            o.val = OvrVal::Value(v, t);
+        }
+        Some(overrides)
+    }
+
     /// Whether elaborating `s` here gives the same result as `f`, apart from
     /// paths and IDs.
-    fn same_here(&self, f: &Finished, s: &Spawn) -> bool {
+    fn same_here(&self, f: &Finished, s: &Spawn, overrides: &[Override]) -> bool {
         let used = self.instances.len().saturating_add(self.loop_blocks);
-        f.has_inputs(s)
+        f.has_inputs(s, overrides)
             && self.stack.len() + f.context.height <= MAX_DEPTH
             && used.saturating_add(f.instances + f.loop_blocks) <= self.max_instances()
             && !f.context.not_above.contains(s.name.as_str())
@@ -220,11 +282,13 @@ impl Elab<'_> {
         if !s.inherited.is_empty() {
             return None;
         }
+        let bound = self.bound_overrides(s);
+        let overrides = bound.as_deref().unwrap_or(&s.overrides);
         let f = self
             .finished
-            .get(&inputs_key(s.def, &s.overrides, &s.ifaces))?
+            .get(&inputs_key(s.def, overrides, &s.ifaces))?
             .iter()
-            .find(|f| self.same_here(f, s))?;
+            .find(|f| self.same_here(f, s, overrides))?;
         let copied = Copied {
             from: f.first.slot(),
             to: self.instances.len(),
@@ -260,13 +324,8 @@ impl Elab<'_> {
         if let Some(module) = self.instances[id].module {
             return self.inst_frame(module);
         }
-        let i = self.copies.partition_point(|c| c.to <= id.slot());
-        let copied = *self.copies.get(i.checked_sub(1)?)?;
-        let k = id.slot() - copied.to;
-        if k >= copied.count {
-            return None;
-        }
-        let from = self.inst_frame(InstanceId::from_slot(copied.from + k))?;
+        let (copied, source) = Copied::find(&self.copies, id)?;
+        let from = self.inst_frame(source)?;
         let root = self.copy_frames(from, copied);
         self.inst_frames.insert(id, root);
         Some(root)

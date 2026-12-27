@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "constants of the bound interface as parameter overrides: N 11, 22 and 5"
+input_file: tests/fixtures/elab/interface_param_override.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output q0: int
+  port output q1: int
+  port output q2: int
+  var q0: int width 32 signed
+  var q1: int width 32 signed
+  var q2: int width 32 signed
+top.i (interface bus)
+  param W = 11
+  localparam CONF = 16'd773
+  modport slave: input data
+  var data: logic[10:0] width 11
+top.m (module mid)
+  port interface b
+  port output q0: int
+  port output q1: int
+  port output q2: int
+  var q0: int width 32 signed
+  var q1: int width 32 signed
+  var q2: int width 32 signed
+top.m.u0 (module leaf)
+  param N = 11
+  port output q: int
+  var q: int width 32 signed
+top.m.u1 (module leaf)
+  param N = 22
+  port output q: int
+  var q: int width 32 signed
+top.m.u2 (module leaf)
+  param N = 5
+  port output q: int
+  var q: int width 32 signed
+-- specializations --
+top: 1
+bus W=11: 1
+mid: 1
+leaf N=11: 1
+leaf N=22: 1
+leaf N=5: 1

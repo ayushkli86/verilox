@@ -1,0 +1,68 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: defaults of structure members are what variables start with
+input_file: tests/fixtures/dataflow/struct_member_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.d
+  comb input
+  read by top.y3, top.o, top.v
+top.q
+  comb assign @22:10 <- top.v.a
+top.r
+  comb assign @23:10 <- top.v.b
+top.y0
+  comb assign @24:10 <- top.w.a
+top.y1
+  comb assign @25:10 <- top.m[1].b
+top.y2
+  comb assign @26:10 <- (4'b1001 ^ top.given.b)
+top.y3
+  comb always_comb @27:3 <- (top.d + 4'b1001)
+top.y4
+  comb always_comb @32:3 <- 4'b1001
+top.o
+  .a initial initial @9:13 <- 4'b101
+  .a register always_ff @16:3 <- top.d
+  .b comb assign @21:10 <- top.d
+top.v
+  .a initial initial @11:10 <- 4'b101
+  .b register always_ff @16:3 <- top.d
+  .a register always_ff @16:3 <- top.d
+  read by top.q, top.r
+top.w
+  .b initial initial @12:7 <- 4'b1001
+  .a initial initial @12:7 <- 4'b11
+  read by top.y0
+top.m
+  [1].b initial initial @12:10 <- 4'b1001
+  [1].a initial initial @12:10 <- 4'b11
+  [0].b initial initial @12:10 <- 4'b1001
+  [0].a initial initial @12:10 <- 4'b11
+  read by top.y1
+top.given
+  initial initial @12:17 <- 8'd0
+  read by top.y2
+-- registers --
+top.o.a: clock posedge top.clk, next top.d
+top.v.b: clock posedge top.clk, next top.d
+top.v.a: clock posedge top.clk, next top.d
+-- constants --
+top.y4 = 4'b1001
+-- cones --
+fan-out of top.clk: top.o, top.v
+fan-out of top.d: top.y3, top.o, top.v
+fan-in of top.q: top.v
+fan-in of top.r: top.v
+fan-in of top.y0: top.w
+fan-in of top.y1: top.m
+fan-in of top.y2: top.given
+fan-in of top.y3: top.d
+fan-in of top.y4: (none)
+fan-in of top.o: top.d

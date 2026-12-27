@@ -1,0 +1,86 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: parameter types and values that look alike are different specializations
+input_file: tests/fixtures/elab/specialization_types.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  var l: logic[3:0] width 4
+  var r: logic[3:0] width 4
+top.again (module sub)
+  param W = 4
+top.again.pair (module leaf)
+  param T = type sub.pair_t
+  var x: sub.pair_t width 8
+top.again.word (module leaf)
+  param T = type sub.word_t
+  var x: sub.word_t width 4
+top.bits (module leaf)
+  param T = type logic[1:0]
+  var x: logic[1:0] width 2
+top.deep (module narrow)
+  param T = type logic[2:0]
+  scope genblk1
+top.deep.genblk1.u (module narrow)
+  param T = type narrow.less_t
+  scope genblk1
+top.deep.genblk1.u.genblk1.u (module narrow)
+  param T = type narrow.less_t
+top.elements (module leaf)
+  param T = type logic signed[1:0][3:0]
+  var x: logic signed[1:0][3:0] width 8
+top.five (module sub)
+  param W = 5
+top.five.pair (module leaf)
+  param T = type sub.pair_t
+  var x: sub.pair_t width 9
+top.five.word (module leaf)
+  param T = type sub.word_t
+  var x: sub.word_t width 5
+top.four (module sub)
+  param W = 4
+top.four.pair (module leaf)
+  param T = type sub.pair_t
+  var x: sub.pair_t width 8
+top.four.word (module leaf)
+  param T = type sub.word_t
+  var x: sub.word_t width 4
+top.integral (module count)
+  param P = 2
+  localparam HALF = 0
+top.left (module leaf)
+  param T = type logic[3:0]
+  var x: logic[3:0] width 4
+top.names (module leaf)
+  param T = type logic[1:0]
+  var x: logic[1:0] width 2
+top.real_value (module count)
+  param P = 2
+  localparam HALF = 4
+top.right (module leaf)
+  param T = type logic[3:0]
+  var x: logic[3:0] width 4
+top.whole (module leaf)
+  param T = type logic signed[1:0][3:0]
+  var x: logic signed[1:0][3:0] width 8 signed
+-- specializations --
+top: 1
+sub W=4: 2
+leaf T=sub.pair_t: 2
+leaf T=sub.word_t: 2
+leaf T=logic[1:0]: 1
+narrow T=logic[2:0]: 1
+narrow T=narrow.less_t: 1
+narrow T=narrow.less_t: 1
+leaf T=logic signed[1:0][3:0]: 1
+sub W=5: 1
+leaf T=sub.pair_t: 1
+leaf T=sub.word_t: 1
+count P=2: 1
+leaf T=logic[3:0]: 1
+leaf T=logic[1:0]: 1
+count P=2: 1
+leaf T=logic[3:0]: 1
+leaf T=logic signed[1:0][3:0]: 1

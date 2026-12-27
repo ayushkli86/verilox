@@ -1,0 +1,123 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a register that the asynchronous reset of its block leaves out is reported, as the reset disables it; memories, registers with an initial value, and those in other blocks or with a synchronous reset are not"
+input_file: tests/fixtures/dataflow/reset_incomplete.sv
+---
+== diagnostics ==
+W-RESET-HOLD 13:3 reset on negedge 'rst_n' leaves 'tail' unchanged, so it acts as an enable
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by top.a.clk, top.b.clk, event control
+top.rst_n
+  comb input
+  read by top.s, top.valid, top.a.rst_n, top.b.rst_n
+top.push
+  comb input
+  read by top.valid, top.a.push, top.b.push
+top.pop
+  comb input
+  read by top.a.pop, top.b.pop
+top.d
+  comb input
+  read by top.s, top.a.d, top.b.d
+top.q
+  comb connection @28:8 <- top.a.q
+top.r
+  comb connection @29:11 <- top.b.q
+top.s
+  register always_ff @31:3 <- (!top.rst_n ? hold : (top.valid ? top.d : top.s))
+  read by top.s
+top.valid
+  register always_ff @31:3 <- (!top.rst_n ? 1'b0 : top.push)
+  read by top.s
+top.a.clk
+  comb connection @28:8 <- top.clk
+  read by event control
+top.a.rst_n
+  comb connection @28:8 <- top.rst_n
+  read by top.a.mem, top.a.head, top.a.tail, top.a.pushed, event control
+top.a.push
+  comb connection @28:8 <- top.push
+  read by top.a.mem, top.a.head, top.a.pushed
+top.a.pop
+  comb connection @28:8 <- top.pop
+  read by top.a.tail
+top.a.d
+  comb connection @28:8 <- top.d
+  read by top.a.mem
+top.a.q
+  register always_ff @23:3 <- (top.a.mem[top.a.tail] ^ top.a.pushed)
+  read by top.q
+top.a.mem
+  memory <- write(top.a.head, top.a.d, !(!top.a.rst_n), top.a.push)
+  read by top.a.q
+top.a.head
+  register always_ff @13:3 <- (!top.a.rst_n ? 2'b0 : (top.a.push ? (top.a.head + 1'b1) : hold))
+  read by top.a.mem, top.a.head
+top.a.tail
+  register always_ff @13:3 <- (!top.a.rst_n ? hold : (top.a.pop ? (top.a.tail + 1'b1) : hold))
+  read by top.a.q, top.a.tail
+top.a.pushed
+  initial initial @12:15 <- 8'd0
+  register always_ff @13:3 <- (!top.a.rst_n ? hold : (top.a.push ? (top.a.pushed + 1'b1) : hold))
+  read by top.a.q, top.a.pushed
+top.b.clk
+  comb connection @29:8 <- top.clk
+  read by event control
+top.b.rst_n
+  comb connection @29:8 <- top.rst_n
+  read by top.b.mem, top.b.head, top.b.tail, top.b.pushed, event control
+top.b.push
+  comb connection @29:8 <- top.push
+  read by top.b.mem, top.b.head, top.b.pushed
+top.b.pop
+  comb connection @29:8 <- top.pop
+  read by top.b.tail
+top.b.d
+  comb connection @29:8 <- top.d
+  read by top.b.mem
+top.b.q
+  register always_ff @23:3 <- (top.b.mem[top.b.tail] ^ top.b.pushed)
+  read by top.r
+top.b.mem
+  memory <- write(top.b.head, top.b.d, !(!top.b.rst_n), top.b.push)
+  read by top.b.q
+top.b.head
+  register always_ff @13:3 <- (!top.b.rst_n ? 2'b0 : (top.b.push ? (top.b.head + 1'b1) : hold))
+  read by top.b.mem, top.b.head
+top.b.tail
+  register always_ff @13:3 <- (!top.b.rst_n ? hold : (top.b.pop ? (top.b.tail + 1'b1) : hold))
+  read by top.b.q, top.b.tail
+top.b.pushed
+  initial initial @12:15 <- 8'd0
+  register always_ff @13:3 <- (!top.b.rst_n ? hold : (top.b.push ? (top.b.pushed + 1'b1) : hold))
+  read by top.b.q, top.b.pushed
+-- registers --
+top.s: clock posedge top.clk, enable !(!top.rst_n), next (top.valid ? top.d : top.s)
+top.valid: clock posedge top.clk, sync reset when !top.rst_n to 1'b0, next top.push
+top.a.head: clock posedge top.a.clk, async reset when !top.a.rst_n to 2'b0, enable top.a.push, next (top.a.head + 1'b1)
+top.a.tail: clock posedge top.a.clk, enable !(!top.a.rst_n) && top.a.pop, next (top.a.tail + 1'b1)
+top.a.pushed: clock posedge top.a.clk, enable !(!top.a.rst_n) && top.a.push, next (top.a.pushed + 1'b1)
+top.a.q: clock posedge top.a.clk, next (top.a.mem[top.a.tail] ^ top.a.pushed)
+top.b.head: clock posedge top.b.clk, async reset when !top.b.rst_n to 2'b0, enable top.b.push, next (top.b.head + 1'b1)
+top.b.tail: clock posedge top.b.clk, enable !(!top.b.rst_n) && top.b.pop, next (top.b.tail + 1'b1)
+top.b.pushed: clock posedge top.b.clk, enable !(!top.b.rst_n) && top.b.push, next (top.b.pushed + 1'b1)
+top.b.q: clock posedge top.b.clk, next (top.b.mem[top.b.tail] ^ top.b.pushed)
+-- memories --
+top.a.mem: 4 x 8
+  write: clock posedge top.a.clk, enable !(!top.a.rst_n) && top.a.push, address top.a.head, data top.a.d
+  read: address top.a.tail to top.a.q, synchronous
+top.b.mem: 4 x 8
+  write: clock posedge top.b.clk, enable !(!top.b.rst_n) && top.b.push, address top.b.head, data top.b.d
+  read: address top.b.tail to top.b.q, synchronous
+-- cones --
+fan-out of top.clk: top.s, top.valid, top.a.q, top.a.mem, top.a.head, top.a.tail, top.a.pushed, top.b.q, top.b.mem, top.b.head, top.b.tail, top.b.pushed
+fan-out of top.rst_n: top.s, top.valid, top.a.mem, top.a.head, top.a.tail, top.a.pushed, top.b.mem, top.b.head, top.b.tail, top.b.pushed
+fan-out of top.push: top.valid, top.a.mem, top.a.head, top.a.pushed, top.b.mem, top.b.head, top.b.pushed
+fan-out of top.pop: top.a.tail, top.b.tail
+fan-out of top.d: top.s, top.a.mem, top.b.mem
+fan-in of top.q: top.a.q
+fan-in of top.r: top.b.q
+fan-in of top.s: top.rst_n, top.d, top.s, top.valid

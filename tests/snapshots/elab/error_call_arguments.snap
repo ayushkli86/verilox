@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a call gives every argument without a default, and no other"
+input_file: tests/fixtures/elab/error_call_arguments.sv
+---
+== diagnostics ==
+E-CALL-ARGS 12:14 call has no value for argument 'q'
+E-CALL-ARGS 13:14 call has more than 3 arguments
+E-CALL-ARGS 14:14 call names 's', which is not an argument
+== output ==
+top (module top)
+  port input a: logic
+  port output w: logic
+  port output x: logic
+  port output y: logic
+  port output z: logic
+  net a: logic width 1
+  var w: logic width 1
+  var x: logic width 1
+  var y: logic width 1
+  var z: logic width 1
+-- specializations --
+top: 1

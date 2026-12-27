@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output keeps the attributes of modules, ports, signals, memories, instances and procedures, their values computed"
+input_file: tests/fixtures/codegen/emit_attributes.sv
+---
+== diagnostics ==
+(none)
+== output ==
+typedef logic [1:0] pair_t;
+(* keep_hierarchy = "yes", version = 3 *) module top (input logic clk, (* cxxrtl_edge = "p" *) input logic d, output logic q, output pair_t s, output logic [7:0] m);
+  localparam int DEPTH = 4;
+  (* keep *) logic a;
+  (* ram_style = "block", depth = 4, mask = 8'b1x0z *) logic [7:0] mem [0:3];
+  (* index = 0 *) logic \g[0].t ;
+  (* index = 1 *) logic \g[1].t ;
+  (* keep_hierarchy = "no" *) leaf u (.i(d), .o(a));
+  (* index = 0, name = "a  b" *) leaf \g[0].v (.i(a), .o(\g[0].t ));
+  assign s[0] = \g[0].t ;
+  (* index = 1, name = "a  b" *) leaf \g[1].v (.i(a), .o(\g[1].t ));
+  assign s[1] = \g[1].t ;
+  (* first *) always_ff @(posedge clk) begin
+    q <= a;
+    mem[{a, d}] <= {8 {d}};
+  end
+  assign m = mem[0];
+endmodule
+
+(* leaf_mark *) module leaf (input logic i, output logic o);
+  assign o = ~i;
+endmodule

@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a conditional operator beside -> or <-> is printed in parentheses, which some readers need although its precedence is higher"
+input_file: tests/fixtures/codegen/emit_implication_parens.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module m (input logic a, b, c, d, output logic w, x, y, z);
+  assign w = (a ? b : c) -> d;
+  assign x = (a ? b : c) -> d;
+  assign y = a ? b : (c -> d);
+  assign z = a <-> (b ? c : d);
+endmodule

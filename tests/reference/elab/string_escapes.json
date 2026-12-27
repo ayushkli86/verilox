@@ -1,0 +1,28 @@
+{
+  "fixture": "elab/string_escapes",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "CODES": "32'd1094846208",
+        "HIGH": "16'd65534",
+        "LEN": "3",
+        "LETTERS": "32'd1628047708",
+        "OTHERS": "32'd185337634",
+        "S": "\"ABC\"",
+        "SAME": "1'b1",
+        "SIZE": "24",
+        "SPLIT": "16'd24930"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -11,7 +11,7 @@ top.i
   comb input
   read by top.y, top.b
 top.y
-  comb assign @8:10 <- 32'd16909320[top.i]
+  comb assign @8:10 <- 32'd16909320[top.i * -8 + 24 +: 8]
 top.b
   comb assign @9:10 <- 4'b110[top.i]
 -- cones --

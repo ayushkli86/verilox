@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: attributes have names and constant values; several share one pair of parentheses
+input_file: tests/fixtures/parse/attribute_values.sv
+---
+== diagnostics ==
+(none)
+== output ==
+SourceFile
+  Attribute `(* top, version = 2 + 1, name = "a, b" *)`
+    AttrSpec `top`
+    AttrSpec `version = 2 + 1`
+      BinaryExpr `2 + 1`
+        LiteralExpr `2`
+        LiteralExpr `1`
+    AttrSpec `name = "a, b"`
+      LiteralExpr `"a, b"`
+  Attribute `(* other *)`
+    AttrSpec `other`
+  ModuleDecl
+    Name `m`
+    PortList `((* pad *) input logic a)`
+      AnsiPort `(* pad *) input logic a`
+        Attribute `(* pad *)`
+          AttrSpec `pad`
+        DataType `logic`
+        Name `a`
+    Attribute `(* keep = "true", \odd-name , list = {2'b01, 1'b1} *)`
+      AttrSpec `keep = "true"`
+        LiteralExpr `"true"`
+      AttrSpec `\odd-name`
+      AttrSpec `list = {2'b01, 1'b1}`
+        ConcatExpr `{2'b01, 1'b1}`
+          LiteralExpr `2'b01`
+          LiteralExpr `1'b1`
+    DataDecl `logic t;`
+      DataType `logic`
+      Declarator `t`
+        Name `t`

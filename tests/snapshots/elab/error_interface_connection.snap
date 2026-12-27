@@ -1,0 +1,47 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "interface ports left open or connected to a signal, to another interface or through another modport; u0 is fine"
+input_file: tests/fixtures/elab/error_interface_connection.sv
+---
+== diagnostics ==
+E-INTERFACE-PORT 26:8 interface port 'b' of 'u1' is not connected
+E-INTERFACE-PORT 27:12 interface port 'b' of 'u2' is not connected to an interface
+E-INTERFACE-PORT 28:12 interface port 'b' of 'u3' is connected to a 'other', not a 'bus'
+E-INTERFACE-PORT 29:12 interface port 'b' of 'u4' uses modport 's' but is connected through modport 'm'
+== output ==
+top (module top)
+  port input n: logic
+  port output q: logic[4:0]
+  net n: logic width 1
+  var q: logic[4:0] width 5
+top.o (interface other)
+  var d: logic width 1
+top.u0 (module sink)
+  port interface b
+  port output q: logic
+  var q: logic width 1
+top.u1 (module sink)
+  port interface b
+  port output q: logic
+  var q: logic width 1
+top.u2 (module sink)
+  port interface b
+  port output q: logic
+  var q: logic width 1
+top.u3 (module sink)
+  port interface b
+  port output q: logic
+  var q: logic width 1
+top.u4 (module sink)
+  port interface b
+  port output q: logic
+  var q: logic width 1
+top.x (interface bus)
+  modport m: output d
+  modport s: input d
+  var d: logic width 1
+-- specializations --
+top: 1
+other: 1
+sink: 5
+bus: 1

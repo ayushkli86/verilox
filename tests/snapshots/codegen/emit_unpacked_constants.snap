@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output writes parameters of unpacked structure and array types
+input_file: tests/fixtures/codegen/emit_unpacked_constants.sv
+---
+== diagnostics ==
+(none)
+== output ==
+package p;
+  typedef enum logic [1:0] {A, B, C} e_t;
+  typedef e_t pair_t [2];
+endpackage
+
+module top (output logic [3:0] x, output logic [3:0] y, output logic [1:0] z);
+  typedef struct { logic [3:0] a [2]; p::e_t b; struct packed { logic c, d; } s; } u_t;
+  localparam u_t K = '{'{4'b1, 4'b10}, p::e_t'(2'b10), 2'b10};
+  localparam u_t L [0:1] = '{'{'{4'b1, 4'b10}, p::e_t'(2'b10), 2'b10}, '{'{4'b1, 4'b1}, p::e_t'(2'b1), 2'b11}};
+  localparam p::e_t M [0:1][0:1] = '{'{p::e_t'(2'b0), p::e_t'(2'b1)}, '{p::e_t'(2'b10), p::e_t'(2'b0)}};
+  localparam u_t \g[0].G = '{'{4'b0, 4'b10}, p::e_t'(2'b1), 2'b0};
+  localparam u_t \g[1].G = '{'{4'b1, 4'b10}, p::e_t'(2'b1), 2'b0};
+  assign x = K.a[1] + K.b + L[1].s;
+  assign y[2 * 0+:2] = \g[0].G .a[0] ^ M[0][1];
+  assign y[2 * 1+:2] = \g[1].G .a[0] ^ M[1][1];
+  leaf u (.y(z));
+endmodule
+
+module leaf (output logic [1:0] y);
+  localparam p::pair_t E = p::pair_t'(4'b110);
+  assign y = E[1];
+endmodule

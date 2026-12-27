@@ -1,0 +1,30 @@
+{
+  "fixture": "elab/unsized_unknown",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "CHOSEN": "40'dz",
+        "DX": "40'dx",
+        "HZ": "40'dz",
+        "KNOWN": "40'h80000000",
+        "MASKED": "40'h0",
+        "MINUS": "9'd511",
+        "OWN": "32",
+        "SIZED": "1'b1",
+        "TAIL": "1'b1",
+        "WIDE": "72'dx",
+        "ZERO_FIRST": "1'b1"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

@@ -1,0 +1,41 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an index has the sign of its own expression: that of a formal, not of the actual, and that of a signed variable below 0"
+input_file: tests/fixtures/dataflow/index_sign.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+index_sign.a
+  comb input
+  read by index_sign.from_function, index_sign.from_variable
+index_sign.b
+  comb input
+  read by index_sign.below, index_sign.run_time
+index_sign.i
+  comb input
+  read by index_sign.run_time
+index_sign.from_function
+  [0] comb assign @16:12 <- index_sign.a[0]
+  [1] comb assign @16:12 <- index_sign.a[1]
+  [2] comb assign @16:12 <- index_sign.a[2]
+  [3] comb assign @16:12 <- index_sign.a[3]
+  [4] comb assign @16:12 <- index_sign.a[4]
+  [5] comb assign @16:12 <- index_sign.a[5]
+  [6] comb assign @16:12 <- index_sign.a[6]
+  [7] comb assign @16:12 <- index_sign.a[7]
+index_sign.from_variable
+  comb always_comb @18:3 <- index_sign.a[6]
+index_sign.below
+  comb assign @23:10 <- index_sign.b[-2]
+index_sign.run_time
+  comb assign @24:10 <- index_sign.b[index_sign.i]
+-- cones --
+fan-out of index_sign.a: index_sign.from_function, index_sign.from_variable
+fan-out of index_sign.b: index_sign.below, index_sign.run_time
+fan-out of index_sign.i: index_sign.run_time
+fan-in of index_sign.from_function: index_sign.a
+fan-in of index_sign.from_variable: index_sign.a
+fan-in of index_sign.below: index_sign.b
+fan-in of index_sign.run_time: index_sign.b, index_sign.i

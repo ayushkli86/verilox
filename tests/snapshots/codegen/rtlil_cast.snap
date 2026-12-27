@@ -4,7 +4,7 @@ description: "a cast in a wider expression is evaluated at its own width, so the
 input_file: tests/fixtures/codegen/rtlil_cast.sv
 ---
 == diagnostics ==
-(none)
+W-SIGN-LOST 15:14 '8'(s >>> 1)' loses its sign in an unsigned expression
 == output ==
 autoidx 1
 attribute \top 1

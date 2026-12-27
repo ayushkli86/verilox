@@ -1,0 +1,53 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a loop starts at the constant a variable holds or an argument has; one that starts at a signal is not unrolled when it counts by two or counts something else too
+input_file: tests/fixtures/dataflow/loop_start_value.sv
+---
+== diagnostics ==
+N-UNUSED 8:7 'top.lo' is driven but never read
+W-LOOP-UNROLL 21:5 loop cannot be unrolled, the values it assigns are unknown
+W-LOOP-UNROLL 25:5 loop cannot be unrolled, the values it assigns are unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.x, top.y, top.z, top.w
+top.s
+  comb input
+  read by top.z, top.w
+top.x
+  [5:0] comb always_comb @13:3 <- 6'b0
+  [6] comb always_comb @13:3 <- top.a[6]
+  [7] comb always_comb @13:3 <- top.a[7]
+top.y
+  comb assign @18:10 <- {top.a[7], top.a[6], 6'b0}
+top.z
+  [0] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [1] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [2] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [3] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [4] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [5] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [6] comb always_comb @19:3 <- unknown(top.s, top.a)
+  [7] comb always_comb @19:3 <- unknown(top.s, top.a)
+top.w
+  [0] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [1] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [2] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [3] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [4] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [5] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [6] comb always_comb @23:3 <- unknown(top.a, top.s)
+  [7] comb always_comb @23:3 <- unknown(top.a, top.s)
+top.lo
+  comb always_comb @13:3 <- 32'd5
+-- constants --
+top.x[5:0] = 6'b0
+top.lo = 32'd5
+-- cones --
+fan-out of top.a: top.x, top.y, top.z, top.w
+fan-out of top.s: top.z, top.w
+fan-in of top.x: top.a
+fan-in of top.y: top.a
+fan-in of top.z: top.a, top.s
+fan-in of top.w: top.a, top.s

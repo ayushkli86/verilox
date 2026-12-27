@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil reports registers with two clocks, both edges of a clock, or an edge that no condition tests"
+input_file: tests/fixtures/codegen/rtlil_error_clock_edges.sv
+---
+== diagnostics ==
+E-RTLIL-UNSUPPORTED 8:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 9:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 10:3 a register with more than one clock edge has no rtlil form
+E-RTLIL-UNSUPPORTED 11:3 a register with more than one clock edge has no rtlil form
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \scan_clk
+  wire input 3 \a_n
+  wire input 4 \b_n
+  wire input 5 \d
+  wire output 6 \two
+  wire output 7 \both
+  wire output 8 \either
+  wire output 9 \edges
+end

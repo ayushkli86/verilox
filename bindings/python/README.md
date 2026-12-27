@@ -23,107 +23,170 @@ pin a compatible one as above.
 
 ## Examples
 
-Compile a design and walk its hierarchy. What is wrong with the source is
+The examples use this design. Save it as `blink.sv`:
+
+```systemverilog
+// blink.sv
+module blink (input logic clk, rst_n, start, output logic led);
+  typedef enum logic {IDLE, RUN} state_t;
+  state_t     state;
+  logic [2:0] count;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      state <= IDLE;
+      count <= '0;
+    end else if (state == IDLE) begin
+      if (start) state <= RUN;
+    end else begin
+      count <= count + 1'b1;
+      if (count == 7) state <= IDLE;
+    end
+
+  assign led = (state == RUN);
+endmodule
+```
+
+Compile it and walk its hierarchy. What is wrong with the source is
 in `diagnostics`; only an unreadable file raises an exception:
 
 ```python
 import verilox
 
-design = verilox.compile(["top.sv"], top=["top"])
+design = verilox.compile(["blink.sv"], top=["blink"])
 for d in design.diagnostics:
-    print(f"{d.file}:{d.line}: {d.code} {d.message}")
-
+    print(d)
 for inst in design.instances():
-    print(inst.path, inst.definition, inst.parameters)
+    print(inst.path, "is a", inst.definition)
     for sig in inst.signals:
         print(" ", sig.name, sig.type, sig.width)
+```
+
+```text
+blink is a blink
+  clk logic 1
+  rst_n logic 1
+  start logic 1
+  led logic 1
+  state blink.state_t 1
+  count logic[2:0] 3
 ```
 
 Find what drives a signal, the registers and the state machines:
 
 ```python
 dataflow = design.dataflow()
-for drv in dataflow.drivers("top.busy"):
-    print(drv.location, drv.signal, "=", drv.value, "reads", drv.reads)
-print(dataflow.fan_in("top.busy"))
-
+for driver in dataflow.drivers("blink.led"):
+    print(driver.signal, "=", driver.value, "in line", driver.location.line)
 for reg in dataflow.registers():
-    print(reg.signal, reg.clock, reg.async_reset, reg.next)
+    print(reg.signal, reg.width, reg.clock, reg.async_reset)
 for fsm in dataflow.state_machines():
     for t in fsm.transitions:
         print(fsm.signal, t.source, "->", t.target, t.when)
 ```
 
-Follow single bits, look at a value as a tree, and fix inputs to see one mode
-of the design:
+```text
+blink.led = (blink.state == 1'b1) in line 18
+blink.state 1 blink.clk ('!blink.rst_n', "1'b0")
+blink.count 3 blink.clk ('!blink.rst_n', "3'b0")
+blink.state IDLE -> RUN ['blink.start']
+blink.state RUN -> IDLE ['(blink.count == 7)']
+```
+
+Follow single bits, find the way between two signals, and fix inputs to see one
+mode of the design:
 
 ```python
-print(dataflow.fan_in("top.next[0]", bits=True))
-for step in dataflow.path("top.start", "top.busy") or []:
-    print(step.signal, "=", step.value)
+print(dataflow.fan_in("blink.count[0]", bits=True))
+for step in dataflow.path("blink.start", "blink.led", registers=True):
+    print(step.kind, step.signal)
+idle = dataflow.with_constants({"blink.start": 0, "blink.state": 0})
+print(idle.drivers("blink.led")[0].value)
+```
 
-expr = dataflow.drivers("top.busy")[0].expr
+```text
+['blink.rst_n', 'blink.state', 'blink.count[0]']
+register blink.state
+comb blink.led
+1'b0
+```
+
+Take a value apart. `expr` is the value as a tree:
+
+```python
+expr = dataflow.drivers("blink.led")[0].expr
 print(expr.kind, expr.operator, [str(e) for e in expr.operands])
-
-test = dataflow.with_constants({"top.rst_n": 1})
 ```
 
-Check clock domains and scan:
-
-```python
-for c in dataflow.clock_crossings():
-    print(c.source_clocks, "->", c.target_clocks, c.target, c.protection)
-for issue in test.test_issues():
-    print(issue.kind, issue.source, issue.registers)
-print(test.scan_chain("top.busy").bits)
+```text
+operator == ['blink.state', "1'b1"]
 ```
 
-Read a large netlist module by module, without a copy for each instance:
-
-```python
-netlist = verilox.compile(["top.sv"], top=["top"], expand=False)
-for inst in netlist.instances():
-    for c in inst.connections:
-        print(inst.path, c.port, c.value)
-```
-
-Edit the source and keep its formatting:
+Edit the source and keep its formatting. `finish` gives the new text of each
+file and writes nothing:
 
 ```python
 rewriter = verilox.Rewriter(design)
-rewriter.rename("top", "busy", "active")
+rewriter.rename("blink", "led", "light")
 for path, text in rewriter.finish():
-    with open(path, "w", newline="") as f:
-        f.write(text)
+    print(text)
 ```
 
-Write the design with parameters applied and generate blocks unrolled:
+```text
+...
+module blink (input logic clk, rst_n, start, output logic light);
+...
+  assign light = (state == RUN);
+endmodule
+...
+```
+
+A file that is not UTF-8 is not changed: `finish` raises `ValueError`.
+
+Write the design with parameters applied and generate blocks unrolled, or as
+RTLIL for Yosys. What has no form there is written as x and reported:
 
 ```python
 print(design.emit_elaborated().text)
+rtlil = design.emit_rtlil()
+print(rtlil.diagnostics)
+with open("blink.il", "w") as file:
+    file.write(rtlil.text)
 ```
 
-Hand the design to Yosys, which then needs no SystemVerilog support of its
-own. A construct without an RTLIL form is written as x and reported:
-
-```python
-rtlil = design.emit_rtlil()
-for d in rtlil.diagnostics:
-    print(d)
-with open("top.il", "w") as f:
-    f.write(rtlil.text)
+```text
+module blink (input logic clk, input logic rst_n, input logic start, output logic led);
+...
+[]
 ```
 
 `compile` also takes `texts` for source that is not in a file, `file_lists` as
-other tools read them with `-f`, `libraries`, `library_dirs`, `include_dirs`,
-`defines` and `blackbox_unknown`, for netlists whose cells are not defined.
+other tools read them with `-f`, `parameters` for the top module and what is
+below it, such as `{"WIDTH": 16, "u_core.DEPTH": 4}`, `libraries`,
+`library_dirs`, `include_dirs`, `defines` and `blackbox_unknown`, for netlists
+whose cells are not defined.
 
 ## Documentation
 
+- [Your first design in ten minutes](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/tutorial.md):
+  a tutorial
+- Recipes, with
+  [scripts](https://github.com/ranaumarnadeem/verilox/tree/main/bindings/python/examples)
+  to copy:
+  [list modules, ports and connections](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/hierarchy.md),
+  [find out where a bit gets its value](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/trace.md),
+  [check code in continuous integration](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/lint-ci.md),
+  [change code with a script](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/edit.md),
+  [review clocks, resets and crossings](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/clocks.md),
+  [work with a gate-level netlist](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/recipes/netlist.md)
+- [Is verilox the right tool?](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/choosing.md),
+  and what to do when something does not work
+- [Names, paths and results](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/names.md):
+  how to write the name of a signal and read a value
 - [Coming from Pyverilog](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/pyverilog.md):
   each Pyverilog call and what replaces it
 - [API stub](https://github.com/ranaumarnadeem/verilox/blob/main/bindings/python/python/verilox/__init__.pyi):
-  every class and function, with types
+  every class and function, with types. `help(verilox)` shows the same text
 - [Dataflow](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/dataflow.md),
   [JSON output](https://github.com/ranaumarnadeem/verilox/blob/main/docs/src/json.md),
   [Diagnostics](https://github.com/ranaumarnadeem/verilox/blob/main/docs/diagnostics.md) and
@@ -134,8 +197,9 @@ The names declared in the type stub are the API; other names, and names
 that start with an underscore, are private.
 
 Every object can be used from any thread. `compile`, `dataflow`, the
-rewriter and the methods that return a whole design as text release the
-GIL, so a thread pool compiles several designs at the same time.
+rewriter, the queries that follow signals through the design and the methods
+that return a whole design as text release the GIL, so a thread pool
+compiles several designs at the same time.
 
 ## Build from a checkout
 

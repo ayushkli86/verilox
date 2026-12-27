@@ -1,0 +1,38 @@
+{
+  "fixture": "elab/string_constants",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "BEFORE": "1'b1",
+        "BITS": "32",
+        "FIRST": "8'd102",
+        "FULL": "\"fifo_async\"",
+        "KNOWN": "1'b1",
+        "LEN": "10",
+        "LETTERS": "\"abc\"",
+        "N": "1204",
+        "NAME": "\"fifo\"",
+        "ORDER": "1'b1",
+        "OTHER": "1'b0",
+        "PART": "\"asy\"",
+        "PAST": "8'sd0",
+        "SAME": "1'b1",
+        "ST": "2'b10",
+        "STATE": "\"BUSY\"",
+        "TWICE": "\"fifofifo\"",
+        "TYPES": "[\"sync\",\"async\"]",
+        "UPPER": "\"FIFO\""
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

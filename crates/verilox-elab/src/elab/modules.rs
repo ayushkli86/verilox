@@ -2,7 +2,7 @@
 //! Elaboration without expanding instances: each module once for each set of
 //! parameter values, and instances that refer to it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use verilox_diag::Code;
@@ -11,11 +11,13 @@ use verilox_hir::{DefKind, Definition};
 use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
+use super::interfaces::Bindings;
 use super::{
-    flatten_regions, Elab, IfaceBindings, Inherited, InstState, Override, Spawn, MAX_DEPTH,
+    flatten_regions, Awaited, Elab, Inherited, InstState, Near, Override, ScopeNames, Spawn,
+    MAX_DEPTH,
 };
 use crate::check::Res;
-use crate::scope::{Frame, Sym};
+use crate::scope::{Env, Frame, FrameId, Sym};
 use crate::{Instance, InstanceId, InstanceKind, Param, SignalId};
 
 /// A module elaborated on its own.
@@ -25,7 +27,7 @@ pub(super) struct Module {
     /// Elaborated without overrides, as a top module is.
     plain: bool,
     inherited: Inherited,
-    ifaces: IfaceBindings,
+    ifaces: Bindings,
     above: BTreeMap<String, Above>,
 }
 
@@ -34,9 +36,14 @@ pub(super) struct Open {
     id: InstanceId,
     /// Name of the instance it was reached through.
     name: String,
+    /// Path of that instance in the module around it.
+    place: String,
+    awaited: Option<Rc<Awaited>>,
     /// Where it is in `Elab::modules`.
     key: String,
     above: BTreeMap<String, Above>,
+    /// The interfaces bound to its ports, with those of its own for them.
+    bound: Vec<(InstanceId, InstanceId)>,
 }
 
 /// What a name looked for above a module was found to be.
@@ -52,7 +59,16 @@ pub(super) struct Interface {
     def: Definition,
     overrides: Vec<Override>,
     inherited: Inherited,
-    ifaces: IfaceBindings,
+    ifaces: Bindings,
+}
+
+/// Which ports are bound to one interface: for each in order, the first one.
+fn shared(ports: &Bindings) -> Vec<usize> {
+    let mut ports: Vec<_> = ports.iter().collect();
+    ports.sort_by_key(|p| p.0);
+    let mut first = HashMap::new();
+    let bound = ports.iter().flat_map(|p| &p.1.elements).enumerate();
+    bound.map(|(k, e)| *first.entry(e.1).or_insert(k)).collect()
 }
 
 fn same_inherited(a: &Inherited, b: &Inherited) -> bool {
@@ -68,10 +84,14 @@ fn has_params(def: &Definition) -> bool {
 
 impl Elab<'_> {
     /// Elaborates the top module `def` on its own.
-    pub(super) fn top_module(&mut self, def: &Definition) -> InstanceId {
+    pub(super) fn top_module(&mut self, def: &Definition, inherited: Inherited) -> InstanceId {
         let known = self.modules.values().flatten();
         if let Some(m) = known.into_iter().find(|m| {
-            m.plain && m.ifaces.is_empty() && m.node == def.node && self.same_above(m, &def.name)
+            m.plain
+                && inherited.is_empty()
+                && m.ifaces.is_empty()
+                && m.node == def.node
+                && self.same_above(m, &def.name)
         }) {
             return m.id;
         }
@@ -81,27 +101,39 @@ impl Elab<'_> {
             path: String::new(),
             parent: None,
             overrides: Vec::new(),
-            ifaces: IfaceBindings::new(),
+            ifaces: Bindings::new(),
             span: None,
-            inherited: Vec::new(),
+            inherited,
         })
     }
 
     fn module(&mut self, mut s: Spawn) -> InstanceId {
         let id = InstanceId::from_slot(self.instances.len());
-        let plain = s.overrides.is_empty() && s.inherited.is_empty();
+        let plain = s.parent.is_none() || s.overrides.is_empty() && s.inherited.is_empty();
+        let place = match s.parent {
+            Some(p) => self.instances[p].relative(&s.path).to_string(),
+            None => String::new(),
+        };
+        let around = s.parent.map(|p| Box::new((p, place.clone())));
         s.path = self.module_path(&s.def.name, plain);
         let name = std::mem::replace(&mut s.name, s.path.clone());
         s.parent = None;
         s.span = None;
         let stack = std::mem::take(&mut self.stack);
+        if let (Some(open), Some(st)) = (self.open.last_mut(), stack.last()) {
+            open.awaited.clone_from(&st.awaited);
+        }
         self.open.push(Open {
             id,
             name,
+            place,
+            awaited: None,
             key: String::new(),
             above: BTreeMap::new(),
+            bound: Vec::new(),
         });
         self.instantiate(s);
+        self.instances[id].around = around;
         if let Some(open) = self.open.pop() {
             let modules = self.modules.get_mut(&open.key);
             if let Some(m) = modules.into_iter().flatten().find(|m| m.id == id) {
@@ -172,6 +204,7 @@ impl Elab<'_> {
                 }
                 m
             }
+            None if self.is_too_deep_here(self.open.len()) => return id,
             None if self.open.len() >= MAX_DEPTH => {
                 self.endless(s.def, span);
                 return id;
@@ -187,6 +220,7 @@ impl Elab<'_> {
             signals: m.signals.clone(),
             modports: m.modports.clone(),
             port_defaults: m.port_defaults.clone(),
+            module_attributes: m.module_attributes.clone(),
             module: Some(module),
             ..self.instances[id].clone()
         };
@@ -207,12 +241,15 @@ impl Elab<'_> {
             return Vec::new();
         }
         let env = self.enter(id, s);
+        let nodes = flatten_regions(s.def.node.children().collect());
+        self.subroutines(&env, &nodes);
+        self.prescan_defparams(&env, &nodes);
         let mut body = Vec::new();
         let mut header = true;
         for c in s.def.node.children() {
             match c.kind() {
                 Name | EndLabel | Attribute => {}
-                ImportDecl if header => self.import(&env, &c),
+                ImportDecl if header => self.import(&env, &c, &ScopeNames::new(&nodes)),
                 ParamPortList => self.param_ports(&env, &c),
                 _ => {
                     header = false;
@@ -228,7 +265,7 @@ impl Elab<'_> {
             items.retain(|n| {
                 let is_enum = |n: &SyntaxNode| n.descendants().any(|d| d.kind() == EnumType);
                 match n.kind() {
-                    ImportDecl | TypedefDecl | FunctionDecl | ParamDecl => true,
+                    ImportDecl | TypedefDecl | ParamDecl => true,
                     DataDecl => is_enum(n),
                     _ => false,
                 }
@@ -265,15 +302,17 @@ impl Elab<'_> {
         Some(module)
     }
 
-    fn same_ifaces(&self, a: &IfaceBindings, b: &IfaceBindings) -> bool {
+    fn same_ifaces(&self, a: &Bindings, b: &Bindings) -> bool {
         a.len() == b.len()
-            && a.iter().all(|(port, (ia, ma))| {
-                b.get(port).is_some_and(|(ib, mb)| {
-                    ma == mb
-                        && match (ia, ib) {
-                            (Some(x), Some(y)) => x == y || self.same_interface(*x, *y),
-                            (x, y) => x == y,
-                        }
+            && shared(a) == shared(b)
+            && a.iter().all(|(port, x)| {
+                b.get(port).is_some_and(|y| {
+                    let mut pairs = x.elements.iter().zip(&y.elements);
+                    x.modport == y.modport
+                        && x.elements.len() == y.elements.len()
+                        && pairs.all(|(x, y)| {
+                            x.0 == y.0 && (x.1 == y.1 || self.same_interface(x.1, y.1))
+                        })
                 })
             })
     }
@@ -292,6 +331,11 @@ impl Elab<'_> {
 
     pub(crate) fn expands(&self) -> bool {
         self.opts.expand
+    }
+
+    /// Whether the module being elaborated is not reached through another.
+    pub(super) fn is_only_open(&self) -> bool {
+        self.open.len() == 1
     }
 
     /// The innermost open module, when nothing below it is being elaborated.
@@ -321,6 +365,12 @@ impl Elab<'_> {
         port: &str,
         bound: InstanceId,
     ) -> Option<InstanceId> {
+        let mut known = self.open.iter().flat_map(|o| &o.bound);
+        if let Some((_, own)) =
+            known.find(|(b, own)| *b == bound && self.instances[*own].parent == Some(id))
+        {
+            return Some(*own);
+        }
         let interface = self.interfaces.get(&bound)?.clone();
         let own = self.instantiate(Spawn {
             def: &interface.def,
@@ -333,12 +383,15 @@ impl Elab<'_> {
             inherited: interface.inherited.clone(),
         });
         self.instances[id].children.retain(|c| *c != own);
+        if let Some(open) = self.open.last_mut() {
+            open.bound.push((bound, own));
+        }
         Some(own)
     }
 
     /// Looks `name` up as [`Elab::upward`] does, where instances above the
     /// module being elaborated are those it was reached through.
-    pub(crate) fn upward_module(&mut self, name: &str) -> Option<InstanceId> {
+    pub(crate) fn upward_module(&mut self, name: &str, dotted: bool) -> Option<Near> {
         if self.stack.is_empty() {
             return None;
         }
@@ -346,7 +399,11 @@ impl Elab<'_> {
             let inst = &self.instances[id];
             inst.name == name || inst.definition == name
         });
-        inside.or_else(|| self.look_above(name))
+        if let Some(id) = inside {
+            return Some(Near::Scope(Sym::Instance(id)));
+        }
+        let scope = if dotted { self.scope_above(name) } else { None };
+        scope.or_else(|| Some(Near::Scope(Sym::Instance(self.look_above(name)?))))
     }
 
     /// The open modules and instances, outermost first.
@@ -364,23 +421,129 @@ impl Elab<'_> {
         self.open.iter().any(|o| o.id == id)
     }
 
-    /// An instance named `name` declared in an open module above (LRM 23.8).
-    /// Each module that depends on the answer notes one no reuse matches.
-    pub(crate) fn instance_above(&mut self, name: &str) -> Option<InstanceId> {
-        let mut found = None;
+    /// An instance or generate block named `name` declared around the open
+    /// modules (LRM 23.8), closer than one of these with that name. Each module
+    /// that depends on the answer notes one no reuse matches.
+    fn scope_above(&mut self, name: &str) -> Option<Near> {
         for k in (0..self.open.len()).rev() {
             let id = self.open[k].id;
-            let frame = self.inst_frame(id)?;
-            if let Some(Sym::Instance(child)) = self.frames[frame].names.get(name).cloned() {
-                found = Some((k, child));
-                break;
+            let below = self.open.get(k + 1).map(|o| o.id);
+            let awaited = self.open[k].awaited.clone();
+            let near = self.scope_around(id, below, awaited.as_deref(), name);
+            if near.is_some() {
+                self.depends_above(k + 1, name);
+                return near;
+            }
+            if self.open[k].name == name || self.instances[id].definition == name {
+                return None;
             }
         }
-        let (k, child) = found?;
-        for o in &mut self.open[k + 1..] {
-            o.above.insert(name.to_string(), Above::Module(Some(child)));
+        None
+    }
+
+    /// An instance or generate block named `name` in the scopes of `id` that
+    /// hold the instance `below`, innermost first.
+    pub(crate) fn scope_around(
+        &mut self,
+        id: InstanceId,
+        below: Option<InstanceId>,
+        awaited: Option<&Awaited>,
+        name: &str,
+    ) -> Option<Near> {
+        let place = below.map(|below| self.place(id, below));
+        let scopes = self.scopes_around(id, &place.unwrap_or_default());
+        let near = |f: &FrameId| match self.frames[*f].names.get(name) {
+            Some(
+                s @ (Sym::Instance(_) | Sym::InstArray(_) | Sym::GenBlock(_) | Sym::GenArray(_)),
+            ) => Some(Near::Scope(s.clone())),
+            _ => awaited?.contains(*f, name).then_some(Near::Awaited),
+        };
+        scopes.iter().find_map(near)
+    }
+
+    /// Whether `name` is an instance around `env` that is not elaborated yet.
+    pub(crate) fn awaits(&self, env: &Env, name: &str) -> bool {
+        let awaited = self.stack.last().and_then(|st| st.awaited.as_ref());
+        awaited.is_some_and(|a| env.frames.iter().any(|f| a.contains(*f, name)))
+    }
+
+    /// Path in instance `above` of the instance `below` it.
+    fn place(&self, above: InstanceId, below: InstanceId) -> String {
+        if let Some(o) = self.open.iter().find(|o| o.id == below) {
+            return o.place.clone();
         }
-        Some(child)
+        let inst = &self.instances[below];
+        match &inst.around {
+            Some(around) if around.0 == above => around.1.clone(),
+            _ => self.instances[above].relative(&inst.path).to_string(),
+        }
+    }
+
+    /// A function or task `name` declared around the instance being elaborated
+    /// or around one above it (LRM 23.8.1).
+    pub(crate) fn subroutine_above(&mut self, name: &str) -> Option<Sym> {
+        let subroutine = |s: &Sym| matches!(s, Sym::Func { .. } | Sym::Task { .. });
+        let found = self.declared_above(name, subroutine);
+        if found.is_none() {
+            self.depends_above(0, name);
+        }
+        found
+    }
+
+    fn declared_above(&mut self, name: &str, wanted: fn(&Sym) -> bool) -> Option<Sym> {
+        let chain = self.scope_chain();
+        for k in (1..chain.len()).rev() {
+            let (above, below) = (chain[k - 1], chain[k]);
+            let place = self.place(above, below);
+            for frame in self.scopes_around(above, &place) {
+                if !self.declares(frame, name) {
+                    continue;
+                }
+                let found = self.frames[frame].names.get(name).cloned();
+                if let Some(s) = found.filter(wanted) {
+                    self.depends_above(k, name);
+                    return Some(s);
+                }
+            }
+        }
+        None
+    }
+
+    /// Notes that what is below level `from` of the scope chain is not equal
+    /// to what the same modules are elsewhere.
+    pub(crate) fn depends_above(&mut self, from: usize, name: &str) {
+        if self.expands() {
+            self.unique_below(from);
+        }
+        for o in self.open.iter_mut().skip(from) {
+            let own = Above::Module(Some(o.id));
+            o.above.insert(name.to_string(), own);
+        }
+    }
+
+    /// The scopes of instance `id` that hold what is at `place` in it,
+    /// innermost first.
+    pub(crate) fn scopes_around(&mut self, id: InstanceId, place: &str) -> Vec<FrameId> {
+        let mut frame = self.inst_frame(id);
+        let mut scopes = Vec::new();
+        for (end, _) in place.match_indices('.').chain([(place.len(), "")]) {
+            let Some(outer) = frame else { break };
+            scopes.push(outer);
+            let start = place[..end].rfind('.').map_or(0, |i| i + 1);
+            let block = &place[start..end];
+            let block = block.split_once('[').map_or(block, |(name, _)| name);
+            let names = &self.frames[outer].names;
+            let unnamed = || names.get(&format!(" {block}"));
+            frame = match names.get(block).or_else(unnamed) {
+                Some(Sym::GenBlock(f)) => Some(*f),
+                Some(Sym::GenArray(v)) => {
+                    v.iter().find(|(_, _, s)| *s == place[..end]).map(|b| b.1)
+                }
+                _ => None,
+            };
+        }
+        scopes.reverse();
+        scopes
     }
 
     /// Finds the innermost open module that `name` names, and notes the
@@ -436,7 +599,13 @@ impl Elab<'_> {
                 Some(part) => Res::Instance(part, modport),
                 None => Res::Opaque,
             },
-            Res::InstArray(v, _) => Res::InstArray(v, Some(via)),
+            Res::InstArray {
+                elements, modport, ..
+            } => Res::InstArray {
+                elements,
+                modport,
+                via: Some(via),
+            },
             Res::Block(f, _) => Res::Block(f, Some(via)),
             Res::Blocks(v, _) => Res::Blocks(v, Some(via)),
             other => other,

@@ -31,8 +31,12 @@ TRANSLATE_OFF = [
 
 # Errors slang does not report as errors: verilox policy, and LRM errors that
 # slang only warns about.
+# slang 12.2 overflows its stack on the first and limits bounds to 32 bits.
+SLANG_CANNOT = {"error_recursive_definitions", "index_extreme_bounds"}
+
 VERILOX_ONLY_ERRORS = {
     "E-VERIF-SKIP",
+    "E-ELAB-LIMIT",
     "E-REDECLARED",
     "E-VAR-DRIVERS",
     "E-NESTING-DEPTH",
@@ -43,12 +47,18 @@ VERILOX_ONLY_ERRORS = {
 
 # Parse fixtures that instantiate cells defined elsewhere (no @blackbox there).
 UNKNOWN_MODULES_OK = {"gate_level_netlist"}
+# Constant functions that read and write elements outside of an array.
+OUTSIDE_OK = {
+    "const_function_locals",
+    "const_function_targets",
+    "constant_part_inside_element",
+}
 
 DIRECTIVE = re.compile(r"^\s*//\s*@(\w+)\s*(?::\s*(.*))?$")
 
 
 def header(src: str) -> dict:
-    h = {"define": [], "include": [], "library": [], "diag": []}
+    h = {"define": [], "parameter": [], "include": [], "library": [], "diag": []}
     for line in src.splitlines():
         s = line.strip()
         if not s:
@@ -78,10 +88,18 @@ def slang_ok(path: Path, h: dict) -> bool:
         args += ["--single-unit", "--libraries-inherit-macros"]
     for d in h["define"]:
         args += ["-D", d]
+    for p in h["parameter"]:
+        args += ["-G", re.sub(r"(['\"])", r"\\\1", p.replace(" ", ""))]
     if h.get("top") not in (None, "auto"):
         args += ["--top", h["top"]]
-    if "W-SELECT-RANGE" in h["diag"]:
+    if "W-SELECT-RANGE" in h["diag"] or path.stem in OUTSIDE_OK:
         args += ["-Wno-error=index-oob", "-Wno-error=range-oob"]
+    if "W-PORT-WIDTH" in h["diag"]:
+        args.append("-Wno-error=implicit-port-type-mismatch")
+    if "W-MODULE-REDEFINED" in h["diag"]:
+        args.append("-Wno-error=duplicate-definition")
+    if "W-MULTI-DRIVER" in h["diag"]:
+        args.append("-Wno-error=multiple-always-assigns")
     if path.stem in UNKNOWN_MODULES_OK or h.get("blackbox"):
         args.append("--ignore-unknown-modules")
     drv = Driver()
@@ -103,6 +121,8 @@ def main(root: str) -> int:
         h = header(path.read_text())
         expect = h.get("expect", "ok")
         errors = [d for d in h["diag"] if d.startswith("E-")]
+        if path.stem in SLANG_CANNOT:
+            continue
         if expect == "error" and all(e in VERILOX_ONLY_ERRORS for e in errors):
             continue
         sys.stdout.flush()

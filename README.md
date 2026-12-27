@@ -26,44 +26,88 @@ cargo add verilox       # Rust 1.88 or newer
 Python wheels cover Linux (x86-64, arm64), macOS (Intel, Apple silicon) and
 Windows (x86-64).
 
-## Quick start in Python
+## Quick start
+
+Save this as `blink.sv`:
+
+```systemverilog
+// blink.sv
+module blink (input logic clk, rst_n, start, output logic led);
+  typedef enum logic {IDLE, RUN} state_t;
+  state_t     state;
+  logic [2:0] count;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      state <= IDLE;
+      count <= '0;
+    end else if (state == IDLE) begin
+      if (start) state <= RUN;
+    end else begin
+      count <= count + 1'b1;
+      if (count == 7) state <= IDLE;
+    end
+
+  assign led = (state == RUN);
+endmodule
+```
+
+In Python:
 
 ```python
 import verilox
 
-design = verilox.compile(["top.sv"], top=["top"])
+design = verilox.compile(["blink.sv"], top=["blink"])
 for d in design.diagnostics:
-    print(f"{d.file}:{d.line}: {d.code} {d.message}")
-
+    print(d)
 for inst in design.instances():
-    print(inst.path, inst.definition, inst.parameters)
+    print(inst.path, "is a", inst.definition)
 
 dataflow = design.dataflow()
-for drv in dataflow.drivers("top.busy"):
-    print(drv.signal, "=", drv.value)
 for reg in dataflow.registers():
-    print(reg.signal, "is clocked by", reg.clock)
+    print(f"{reg.signal}: {reg.width} bit, clock {reg.clock}")
 for fsm in dataflow.state_machines():
-    print(fsm.signal, "has the states", ", ".join(fsm.states))
+    for t in fsm.transitions:
+        print(t.source, "->", t.target, "when", " and ".join(t.when))
+print(dataflow.fan_in("blink.led"))
 ```
 
-## Quick start in Rust
+```text
+blink is a blink
+blink.state: 1 bit, clock blink.clk
+blink.count: 3 bit, clock blink.clk
+IDLE -> RUN when blink.start
+RUN -> IDLE when (blink.count == 7)
+['blink.state']
+```
+
+The [tutorial](docs/src/tutorial.md) goes on from here. In Rust:
 
 ```rust
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut sources = verilox::Sources::default();
-    sources.files = vec!["top.sv".into()];
+    sources.files = vec!["blink.sv".into()];
     let compiled = verilox::compile(&sources)?;
     for d in &compiled.diagnostics {
         eprintln!("{}", d.render(&compiled.db));
     }
     for id in compiled.design.preorder() {
         let inst = &compiled.design[id];
-        println!("{} ({})", inst.path, inst.definition);
+        println!("{} is a {}", inst.path, inst.definition);
     }
-    println!("{} registers", compiled.dataflow().registers.len());
+    let dataflow = compiled.dataflow();
+    for fsm in verilox::analysis::state_machines(&compiled.design, &dataflow) {
+        println!("a state machine with {} states", fsm.states.len());
+    }
+    println!("{} registers", dataflow.registers.len());
     Ok(())
 }
+```
+
+```text
+blink is a blink
+a state machine with 2 states
+2 registers
 ```
 
 ## What you can do with it
@@ -87,7 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Write Verilog, as written or elaborated | `design.emit()`, `design.emit_elaborated()` | `codegen::emit`, `codegen::emit_elaborated` |
 | Export to Yosys | `design.emit_rtlil()` | `codegen::emit_rtlil` |
 | Export JSON | `to_json()` | `elab::to_json`, `analysis::to_json` |
-| Walk the lossless syntax tree | | `syntax::parse` |
+| Walk the lossless syntax tree | | `compiled.library()` |
 
 ## Supported language
 
@@ -130,16 +174,22 @@ No. The preprocessor, parser and elaborator are part of the library.
 
 **Can it read gate-level netlists?**
 Yes. Pass the cell library with `libraries`, or set `blackbox_unknown=True`
-when the cells are not defined. `expand=False` keeps netlists with many
-instances small.
+when the cells are not defined. Registers, clocks and scan chains need the
+library. `expand=False` keeps netlists with many instances small. See
+[Work with a gate-level netlist](docs/src/recipes/netlist.md).
 
 **Can Yosys synthesize SystemVerilog through verilox?**
 Yes. `design.emit_rtlil()` in Python and `codegen::emit_rtlil` in Rust write
-the elaborated design as RTLIL, which Yosys reads with `read_rtlil`.
-[Writing Verilog](docs/src/codegen.md) lists what has no RTLIL form.
+the elaborated design as RTLIL, which Yosys reads with `read_rtlil`. Yosys can
+also read SystemVerilog itself since version 0.67, with
+[sv-elab](https://github.com/povik/sv-elab). RTLIL needs neither that version
+nor a plugin. [Writing Verilog](docs/src/codegen.md) lists what has no RTLIL
+form.
 
 **Is verilox a simulator or a synthesis tool?**
 No. It reads, analyzes, edits and writes designs.
+[Is verilox the right tool?](docs/src/choosing.md) says which other tool fits
+which job.
 
 **Is the API stable?**
 verilox is before 1.0. `0.1.z` releases stay compatible with each other,
@@ -147,12 +197,31 @@ and `0.2.0` may break the API. See [Stability](docs/src/stability.md).
 
 ## Documentation
 
+Start here:
+
+- [Your first design in ten minutes](docs/src/tutorial.md)
+- [Is verilox the right tool?](docs/src/choosing.md), and what to do when
+  something does not work
+- [Coming from Pyverilog](docs/src/pyverilog.md)
+
+Recipes, with scripts to copy:
+
+- [List modules, ports and connections](docs/src/recipes/hierarchy.md)
+- [Find out where a bit gets its value](docs/src/recipes/trace.md)
+- [Check code in continuous integration](docs/src/recipes/lint-ci.md)
+- [Change code with a script](docs/src/recipes/edit.md)
+- [Review clocks, resets and crossings](docs/src/recipes/clocks.md)
+- [Work with a gate-level netlist](docs/src/recipes/netlist.md)
+
+Reference:
+
+- [Names, paths and results](docs/src/names.md)
+- [Python API](bindings/python/python/verilox/__init__.pyi), as a typed stub;
+  `help(verilox)` shows the same text
 - [Rust library](docs/src/library.md) and the
   [API reference](https://docs.rs/verilox)
-- [Python API](bindings/python/python/verilox/__init__.pyi), as a typed stub
 - [Dataflow, state machines and lint](docs/src/dataflow.md)
 - [Writing and editing Verilog](docs/src/codegen.md)
-- [Coming from Pyverilog](docs/src/pyverilog.md)
 - [Diagnostic codes](docs/diagnostics.md)
 - [JSON output](docs/src/json.md)
 - [Changelog](CHANGELOG.md)

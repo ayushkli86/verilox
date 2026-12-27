@@ -1,0 +1,238 @@
+{
+  "fixture": "elab/function_before_declaration",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "k"
+        },
+        {
+          "direction": "output",
+          "name": "q"
+        },
+        {
+          "direction": "output",
+          "name": "r"
+        },
+        {
+          "direction": "output",
+          "name": "s"
+        },
+        {
+          "direction": "output",
+          "name": "t"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "k",
+          "signed": false,
+          "type": "logic[6:0]",
+          "width": 7
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "s",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    },
+    {
+      "definition": "counter",
+      "kind": "module",
+      "params": {
+        "N": "20",
+        "TWICE": "10",
+        "W": "5"
+      },
+      "path": "top.c0",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        },
+        {
+          "direction": "output",
+          "name": "r"
+        }
+      ],
+      "scopes": [
+        "g"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "g.s",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "logic[9:0]",
+          "width": 10
+        }
+      ]
+    },
+    {
+      "definition": "counter",
+      "kind": "module",
+      "params": {
+        "N": "9",
+        "TWICE": "8",
+        "W": "4"
+      },
+      "path": "top.c1",
+      "ports": [
+        {
+          "direction": "output",
+          "name": "q"
+        },
+        {
+          "direction": "output",
+          "name": "r"
+        }
+      ],
+      "scopes": [
+        "g"
+      ],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "g.s",
+          "signed": false,
+          "type": "logic[5:0]",
+          "width": 6
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "t",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "old",
+      "kind": "module",
+      "params": {
+        "DEPTH": "20"
+      },
+      "path": "top.o",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[4:0]",
+          "width": 5
+        },
+        {
+          "kind": "net",
+          "name": "y",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

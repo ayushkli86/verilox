@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a package and a module can have one name, whichever comes first, because package names are apart from module names"
+input_file: tests/fixtures/elab/package_named_like_module.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port output a: logic[4:0]
+  port output b: logic[2:0]
+  var a: logic[4:0] width 5
+  var b: logic[2:0] width 3
+top.u_first (module first)
+  param W = 5
+  port output y: logic[4:0]
+  var y: logic[4:0] width 5
+top.u_second (module second)
+  localparam TWICE = 6
+  port output y: logic[2:0]
+  var y: logic[2:0] width 3
+-- specializations --
+top: 1
+first W=5: 1
+second: 1

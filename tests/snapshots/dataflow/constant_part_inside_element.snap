@@ -1,0 +1,26 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a part select partly outside a packed element does not write the element next to it, in a constant function as in a process"
+input_file: tests/fixtures/dataflow/constant_part_inside_element.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.constant
+  comb assign @12:10 <- 8'd166
+top.process
+  [0][2:0] comb always_comb @14:3 <- 3'b110
+  [0][3] comb always_comb @14:3 <- 1'b0
+  [1] comb always_comb @14:3 <- 4'b1010
+top.n
+  comb always_comb @14:3 <- 32'd3
+-- constants --
+top.constant = 8'd166
+top.process[0][2:0] = 3'b110
+top.process[0][3] = 1'b0
+top.process[1] = 4'b1010
+top.n = 32'd3
+-- cones --
+fan-in of top.constant: (none)
+fan-in of top.process: (none)

@@ -1,0 +1,35 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "@* does not wait for what only a called function reads, W-SENSITIVITY; always_comb does, and so does a block that names it"
+input_file: tests/fixtures/dataflow/sensitivity_function.sv
+---
+== diagnostics ==
+W-SENSITIVITY 17:3 '@*' does not wait for 'k', which only a function it calls reads
+W-SENSITIVITY 18:3 '@*' does not wait for 'k', 'v[1]', which only a function it calls reads
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.stale, top.deep, top.named, top.comb
+top.k
+  comb input
+  read by top.stale, top.deep, top.named, top.comb
+top.v
+  comb input
+  read by top.deep, top.comb
+top.stale
+  comb always @17:3 <- (top.a & top.k)
+top.deep
+  comb always @18:3 <- (((top.a & top.k) ^ top.v[1]) ^ top.v[0])
+top.named
+  comb always @19:3 <- ((top.a & top.k) | top.k)
+top.comb
+  comb always_comb @20:3 <- ((top.a & top.k) ^ top.v[1])
+-- cones --
+fan-out of top.a: top.stale, top.deep, top.named, top.comb
+fan-out of top.k: top.stale, top.deep, top.named, top.comb
+fan-out of top.v: top.deep, top.comb
+fan-in of top.stale: top.a, top.k
+fan-in of top.deep: top.a, top.k, top.v
+fan-in of top.named: top.a, top.k
+fan-in of top.comb: top.a, top.k, top.v

@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "$countbits, the other bit vector functions and the dimension queries in constants, also on unpacked arrays"
+input_file: tests/fixtures/elab/const_bit_functions.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam T = [8'd1,8'd2,8'd3,8'd4]
+  localparam P = 8'd15
+  localparam ONES = 3
+  localparam ZEROS = 3
+  localparam UNKNOWN = 2
+  localparam KNOWN = 6
+  localparam ALL = 5
+  localparam HOT = 1'b0
+  localparam HAS_X = 1'b1
+  localparam DIMS = 2
+  localparam UNPACKED = 1
+  localparam PACKED = 2
+  localparam WORD = 1
+  localparam BIT = 0
+-- specializations --
+top: 1

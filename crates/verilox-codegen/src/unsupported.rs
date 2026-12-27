@@ -2,12 +2,14 @@
 //! What the elaborated Verilog cannot say: a type of another module, which
 //! a type parameter brings in, has no name to write.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use verilox_diag::{Code, Diagnostic};
 use verilox_elab::internal::{is_packed, items};
 use verilox_elab::ir::{Expr, ExprKind, Stmt};
-use verilox_elab::{Base, Design, Direction, Instance, InstanceKind, SignalId, Ty};
+use verilox_elab::{
+    Base, Design, Direction, Instance, InstanceId, InstanceKind, ParamValue, SignalId, Ty,
+};
 use verilox_hir::internal as ast;
 use verilox_hir::Library;
 use verilox_span::Span;
@@ -18,6 +20,12 @@ use crate::names::{ItemNames, Known};
 
 fn report(out: &mut Vec<Diagnostic>, span: Span, message: String) {
     out.push(Diagnostic::new(Code::EmitUnsupported, span, message));
+}
+
+/// Whether constants of the type are bits that a member has no value in.
+fn loses_members(ty: &Ty) -> bool {
+    let lost = |t: &Ty| t.is_real() || t.is_string() || loses_members(t);
+    ty.members.iter().any(|m| lost(&m.ty))
 }
 
 fn enum_width(ty: &Ty) -> Option<u32> {
@@ -94,6 +102,63 @@ pub(crate) fn connections(
     }
 }
 
+/// Instances in generate blocks whose path is also the name of a signal, which
+/// an escaped identifier can have (LRM 5.6.1).
+pub(crate) fn paths(lib: &Library, inst: &Instance, known: &Known, out: &mut Vec<Diagnostic>) {
+    for item in items(inst).iter().filter(|i| !i.scope.is_empty()) {
+        let node = item.node(lib);
+        let Some(node) = node.filter(|n| n.kind() == SyntaxKind::Instantiation) else {
+            continue;
+        };
+        for h in ast::children(&node, SyntaxKind::HierInstance) {
+            let path = ast::name_of(&h).map(|n| format!("{}.{n}", item.scope));
+            if let Some(path) = path.filter(|p| known.objects.contains(p)) {
+                let message = format!("instance '{path}' has the name of a signal");
+                report(out, lib.span(&h).unwrap_or(inst.span), message);
+            }
+        }
+    }
+}
+
+/// Instance arrays whose elements are different modules, as a defparam of one
+/// element makes them.
+pub(crate) fn arrays(
+    lib: &Library,
+    inst: &Instance,
+    known: &Known,
+    names: &HashMap<InstanceId, String>,
+    design: &Design,
+    out: &mut Vec<Diagnostic>,
+) {
+    for item in items(inst) {
+        let node = item.node(lib);
+        let Some(node) = node.filter(|n| n.kind() == SyntaxKind::Instantiation) else {
+            continue;
+        };
+        for h in ast::children(&node, SyntaxKind::HierInstance) {
+            let name =
+                ast::name_of(&h).filter(|_| ast::child(&h, SyntaxKind::UnpackedDim).is_some());
+            let Some(name) = name else { continue };
+            let path = match item.scope.as_str() {
+                "" => name.clone(),
+                scope => format!("{scope}.{name}"),
+            };
+            let module = |id: InstanceId| {
+                let params = design[id].params.iter().map(|p| p.value.display());
+                (names.get(&id), params.collect::<Vec<_>>())
+            };
+            let mut elements = known.elements(&path);
+            let Some(first) = elements.next() else {
+                continue;
+            };
+            if elements.any(|id| module(id) != module(first)) {
+                let message = format!("elements of instance array '{name}' differ in parameters");
+                report(out, design[first].span, message);
+            }
+        }
+    }
+}
+
 fn assigns<'s>(s: &'s Stmt, f: &mut impl FnMut(&'s [Expr], &'s Expr)) {
     match s {
         Stmt::Assign { lhs, rhs, .. } => f(lhs, rhs),
@@ -142,10 +207,29 @@ pub(crate) fn copies(
     types: &Types,
     out: &mut Vec<Diagnostic>,
 ) {
+    for p in &inst.params {
+        let ParamValue::Value(_, ty) = &p.value else {
+            continue;
+        };
+        if loses_members(ty) {
+            let message = format!(
+                "'{}' has a real or string member, whose value is not kept",
+                p.name
+            );
+            report(out, p.span, message);
+        }
+    }
     for s in &inst.signals {
         let written = keyword_type(&s.ty).is_some() || types.around(&s.name).names(&s.ty);
         if s.ty.base == Base::Other && !written {
             let message = format!("'{}' has a type that has no name in this module", s.name);
+            report(out, s.span, message);
+        }
+        if !types.around(&s.name).keeps_signs(&s.ty) {
+            let message = format!(
+                "'{}' has elements of a signed type that has no name in this module",
+                s.name
+            );
             report(out, s.span, message);
         }
     }
@@ -213,11 +297,9 @@ fn object_type<'a>(
             let s = inst.signal(&full)?;
             Some((&s.ty, types.around(&s.name).names(&s.ty)))
         }
-        SyntaxKind::SelectExpr => {
-            object_type(&ast::exprs(e).into_iter().next()?, inst, names, types)
-        }
+        SyntaxKind::SelectExpr => object_type(&ast::first_expr(e)?, inst, names, types),
         SyntaxKind::MemberExpr => {
-            let base = ast::exprs(e).into_iter().next()?;
+            let base = ast::first_expr(e)?;
             let (ty, named) = object_type(&base, inst, names, types)?;
             let member = ast::name_of(e)?;
             let m = ty.members.iter().find(|m| m.name == member)?;
@@ -253,7 +335,7 @@ pub(crate) fn enum_methods(
             }) else {
                 continue;
             };
-            let object = ast::exprs(&e).into_iter().next();
+            let object = ast::first_expr(&e);
             let ty = object.and_then(|o| object_type(&o, inst, &names, types));
             if ty.is_some_and(|(ty, named)| ty.base == Base::Enum && !named) {
                 let message =

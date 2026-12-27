@@ -1,0 +1,139 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a latch that opens on the clock it gates holds an enable, also when two gates share it; a register of another domain that gates or selects a clock crosses to what the clock loads"
+input_file: tests/fixtures/dataflow/crossing_clock_enable.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.ca
+  comb input
+  read by top.chosen, top.gated, top.u_a.clk, event control
+top.cb
+  comb input
+  read by top.gc, top.chosen, top.u_b.clk
+top.cc
+  comb input
+  read by event control
+top.e1
+  comb input
+  read by top.mem, top.u_a.en
+top.e2
+  comb input
+  read by top.mem, top.mine, top.u_b.en
+top.te
+  comb input
+  read by top.u_a.te, top.u_b.te
+top.d
+  comb input
+  read by top.a, top.c, top.s, top.own, top.mem, top.foreign
+top.a
+  register always_ff @14:3 <- top.d
+  read by top.b, top.pick
+top.b
+  register always_ff @15:3 <- top.a
+top.c
+  register always_ff @18:3 <- top.d
+top.s
+  register always_ff @20:3 <- top.d
+top.own
+  register always_ff @23:3 <- top.d
+top.mem
+  memory <- write(top.e1, {top.d, top.e2})
+top.ga
+  comb connection @12:36 <- top.u_a.q
+  read by event control
+top.gb
+  comb connection @13:36 <- top.u_b.q
+  read by event control
+top.foreign
+  register always_ff @16:3 <- top.d
+  read by top.gc
+top.pick
+  register always_ff @16:3 <- top.a
+  read by top.chosen
+top.mine
+  register always_ff @21:3 <- top.e2
+  read by top.gated
+top.gc
+  comb assign @17:8 <- (top.cb & top.foreign)
+  read by event control
+top.chosen
+  comb assign @19:8 <- (top.pick ? top.ca : top.cb)
+  read by event control
+top.gated
+  comb assign @22:8 <- (top.ca & top.mine)
+  read by event control
+top.u_a.clk
+  comb connection @12:12 <- top.ca
+  read by top.u_a.q, top.u_a.open
+top.u_a.en
+  comb connection @12:22 <- top.e1
+  read by top.u_a.open
+top.u_a.te
+  comb connection @12:31 <- top.te
+  read by top.u_a.open
+top.u_a.q
+  comb assign @8:10 <- (top.u_a.clk & top.u_a.open)
+  read by top.ga
+top.u_a.open
+  latch always_latch @7:3 <- (!top.u_a.clk ? (top.u_a.en | top.u_a.te) : hold)
+  read by top.u_a.q
+top.u_b.clk
+  comb connection @13:12 <- top.cb
+  read by top.u_b.q, top.u_b.open
+top.u_b.en
+  comb connection @13:22 <- top.e2
+  read by top.u_b.open
+top.u_b.te
+  comb connection @13:31 <- top.te
+  read by top.u_b.open
+top.u_b.q
+  comb assign @8:10 <- (top.u_b.clk & top.u_b.open)
+  read by top.gb
+top.u_b.open
+  latch always_latch @7:3 <- (!top.u_b.clk ? (top.u_b.en | top.u_b.te) : hold)
+  read by top.u_b.q
+-- registers --
+top.a: clock posedge top.ga, next top.d
+top.b: clock posedge top.gb, next top.a
+top.foreign: clock posedge top.cc, next top.d
+top.pick: clock posedge top.cc, next top.a
+top.c: clock posedge top.gc, next top.d
+top.s: clock posedge top.chosen, next top.d
+top.mine: clock negedge top.ca, next top.e2
+top.own: clock posedge top.gated, next top.d
+-- latches --
+top.u_a.open: (!top.u_a.clk ? (top.u_a.en | top.u_a.te) : hold)
+top.u_b.open: (!top.u_b.clk ? (top.u_b.en | top.u_b.te) : hold)
+-- memories --
+top.mem: 2 x 2
+  write: clock posedge top.gc, address top.e1, data {top.d, top.e2}
+-- cones --
+fan-out of top.ca: top.a, top.s, top.own, top.mine
+fan-out of top.cb: top.b, top.c, top.s, top.mem
+fan-out of top.cc: top.foreign, top.pick
+fan-out of top.e1: top.a, top.mem
+fan-out of top.e2: top.b, top.mem, top.mine
+fan-out of top.te: top.a, top.b
+fan-out of top.d: top.a, top.c, top.s, top.own, top.mem, top.foreign
+fan-in of top.a: top.d
+fan-in of top.b: top.a
+fan-in of top.c: top.d
+fan-in of top.s: top.d
+fan-in of top.own: top.d
+fan-in of top.mem: top.e1, top.e2, top.d
+-- crossings --
+data (top.ca) -> (top.cb), protection none
+  from top.a
+  to top.b
+data (top.ca) -> (top.cc), protection none
+  from top.a
+  to top.pick
+data (top.cc) -> (top.cb), protection none
+  from top.foreign
+  to top.c, top.mem
+data (top.cc) -> (top.ca, top.cb), protection none
+  from top.pick
+  to top.s

@@ -1,0 +1,50 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a case is complete when its labels cover what the selector can be, with wildcards, ranges, signed values and a selector that some values do not reach; one that leaves a value out is not"
+input_file: tests/fixtures/dataflow/case_complete.sv
+---
+== diagnostics ==
+W-LATCH-INFERRED 24:3 latch inferred for 'top.open'
+W-LATCH-INFERRED 25:3 latch inferred for 'top.gap'
+== output ==
+-- signals --
+top.s
+  comb input
+  read by top.z, top.x, top.inside_, top.range, top.reduced, top.open, top.gap
+top.g
+  comb input
+  read by top.negative
+top.a
+  comb input
+  read by top.z, top.x, top.inside_, top.range, top.negative, top.reduced, top.open, top.gap
+top.z
+  comb always_comb @9:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : 4'b0)))
+top.x
+  comb always_comb @15:3 <- ((top.s ==? 3'b1xx) ? top.a : ~top.a)
+top.inside_
+  comb always_comb @16:3 <- ((top.s ==? 3'bz0z) ? top.a : ~top.a)
+top.range
+  comb always_comb @17:3 <- ((top.s == 0) ? top.a : (((top.s >= 1) && (top.s <= 5)) ? ~top.a : 4'b11))
+top.negative
+  comb always_comb @22:3 <- (((top.g >= -4) && (top.g <= -1)) ? top.a : ~top.a)
+top.reduced
+  comb always_comb @23:3 <- (((top.s % 3) == 0) ? top.a : (((top.s % 3) == 1) ? ~top.a : 4'b11))
+top.open
+  latch always_comb @24:3 <- ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : hold)))
+top.gap
+  latch always_comb @25:3 <- ((top.s == 0) ? top.a : (((top.s >= 2) && (top.s <= 7)) ? ~top.a : hold))
+-- latches --
+top.open: ((top.s ==? 3'b1zz) ? top.a : ((top.s ==? 3'b1z) ? ~top.a : ((top.s ==? 3'b1) ? 4'b1 : hold))), not intended
+top.gap: ((top.s == 0) ? top.a : (((top.s >= 2) && (top.s <= 7)) ? ~top.a : hold)), not intended
+-- cones --
+fan-out of top.s: top.z, top.x, top.inside_, top.range, top.reduced, top.open, top.gap
+fan-out of top.g: top.negative
+fan-out of top.a: top.z, top.x, top.inside_, top.range, top.negative, top.reduced, top.open, top.gap
+fan-in of top.z: top.s, top.a
+fan-in of top.x: top.s, top.a
+fan-in of top.inside_: top.s, top.a
+fan-in of top.range: top.s, top.a
+fan-in of top.negative: top.g, top.a
+fan-in of top.reduced: top.s, top.a
+fan-in of top.open: top.s, top.a
+fan-in of top.gap: top.s, top.a

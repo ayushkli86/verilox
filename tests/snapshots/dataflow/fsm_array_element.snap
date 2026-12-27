@@ -42,6 +42,9 @@ top.lock[0]: states FREE, HELD, reset FREE
   HELD -> FREE when top.rst
   FREE -> HELD when !top.rst && top.req[0]
   HELD -> FREE when !top.rst && !top.req[0]
+top.flags: states 4'b10, 4'b100
+  4'b100 -> 4'b10
+  4'b10 -> 4'b100
 -- cones --
 fan-out of top.clk: top.lock, top.count, top.flags
 fan-out of top.rst: top.lock

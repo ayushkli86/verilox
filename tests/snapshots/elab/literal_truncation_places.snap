@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "every copy of a literal that does not fit its size is reported at its place, also in a module nothing instantiates"
+input_file: tests/fixtures/elab/literal_truncation_places.sv
+---
+== diagnostics ==
+W-LITERAL-TRUNC 7:17 literal 4'd20 does not fit in 4 bits
+W-LITERAL-TRUNC 9:14 literal 4'd20 does not fit in 4 bits
+W-LITERAL-TRUNC 13:14 literal 4'd20 does not fit in 4 bits
+W-LITERAL-TRUNC 14:14 literal 4'd20 does not fit in 4 bits
+== output ==
+top (module top)
+  port output a: logic[3:0]
+  port output b: logic[3:0]
+  port output c: logic[3:0]
+  port output d: logic[3:0]
+  var a: logic[3:0] width 4
+  var b: logic[3:0] width 4
+  var c: logic[3:0] width 4
+  var d: logic[3:0] width 4
+-- specializations --
+top: 1

@@ -17,7 +17,7 @@ top.b
   comb input
   read by top.y, top.z
 top.first
-  comb assign @22:10 <- (((top.req[2] || top.req[1]) || top.req[0]) ? (top.req[0] ? 2'sb0 : (top.req[1] ? 2'sb1 : 2'sb10)) : 2'b11)
+  comb assign @22:10 <- (top.req[0] ? 2'sb0 : (top.req[1] ? 2'sb1 : (top.req[2] ? 2'sb10 : 2'b11)))
 top.y
   comb assign @24:10 <- ((top.a == 0) ? top.b : (((top.a + 4'b1) > top.b) ? top.b : (top.a + 4'b1)))
 top.z

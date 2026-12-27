@@ -1,0 +1,24 @@
+{
+  "fixture": "elab/conditional_array_unknown",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "A": "[1,2,3]",
+        "B": "[1,5,3]",
+        "NAMES": "[1,0,3]",
+        "PATTERNS": "[1,0,3]",
+        "X": "1'bx"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

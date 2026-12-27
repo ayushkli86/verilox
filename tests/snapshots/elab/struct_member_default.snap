@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: defaults of structure members in constant functions
+input_file: tests/fixtures/elab/struct_member_default.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param N = 3
+  localparam LOCALS = 3352881
+  localparam RESULT = 9
+  localparam SET = 10
+-- specializations --
+top N=3: 1

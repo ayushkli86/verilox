@@ -1,0 +1,24 @@
+{
+  "fixture": "elab/const_function_real",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "A": "25",
+        "R": "1.5",
+        "S": "10",
+        "SCALE": "82",
+        "X": "9"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

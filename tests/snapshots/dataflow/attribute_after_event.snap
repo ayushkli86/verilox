@@ -1,0 +1,34 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the statement of an always block is found behind attributes that follow its event control
+input_file: tests/fixtures/dataflow/attribute_after_event.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.s
+  comb input
+  read by top.x, top.y
+top.a
+  comb input
+  read by top.x, top.y
+top.b
+  comb input
+  read by top.x
+top.x
+  comb always @6:3 <- ((top.s == 1'b0) ? top.a : top.b)
+top.y
+  register always @10:3 <- (top.s ? top.a : hold)
+-- registers --
+top.y: clock posedge top.clk, enable top.s, next top.a
+-- cones --
+fan-out of top.clk: top.y
+fan-out of top.s: top.x, top.y
+fan-out of top.a: top.x, top.y
+fan-out of top.b: top.x
+fan-in of top.x: top.s, top.a, top.b
+fan-in of top.y: top.s, top.a

@@ -1,0 +1,13 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an array of more than 65536 elements in a constant function is reported and leaves the result unknown
+input_file: tests/fixtures/elab/error_const_function_array_limit.sv
+---
+== diagnostics ==
+E-ELAB-LIMIT 9:17 array 'm' of a constant function has 70001 elements, more than 65536
+== output ==
+top (module top)
+  localparam FITS = 8'd135
+  localparam OVER = 8'dx
+-- specializations --
+top: 1

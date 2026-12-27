@@ -4,7 +4,7 @@ description: "a constant function and the functions it calls share one step budg
 input_file: tests/fixtures/elab/error_const_function_nested_steps.sv
 ---
 == diagnostics ==
-E-ELAB-LIMIT 19:22 constant function 'many' does not finish within 100000 steps
+E-ELAB-LIMIT 19:22 constant function 'many' does not finish within 500000 steps
 == output ==
 top (module top)
   localparam A = 0

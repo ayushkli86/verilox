@@ -13,7 +13,13 @@ use verilox_testkit::pipeline::elaborate_fixture;
 use verilox_testkit::{discover, workspace_root, Stage};
 
 /// Objects keyed by data, such as parameter names, rather than by field.
-const MAPS: &[&str] = &["instances[].params"];
+const MAPS: &[&str] = &[
+    "instances[].attributes",
+    "instances[].module_attributes",
+    "instances[].params",
+    "instances[].ports[].attributes",
+    "instances[].signals[].attributes",
+];
 
 fn paths(prefix: &str, v: &Value, out: &mut BTreeSet<String>) {
     match v {

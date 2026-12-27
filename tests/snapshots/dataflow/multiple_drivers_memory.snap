@@ -1,0 +1,93 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a memory written at a run-time index has a second driver when another block writes bits that the index can reach, or when one of two such blocks is an always_ff; other elements, other bits of a word and the two ports of always blocks are not reported"
+input_file: tests/fixtures/dataflow/multiple_drivers_memory.sv
+---
+== diagnostics ==
+W-MULTI-DRIVER 13:3 'top.fixed' has more than one driver
+W-MULTI-DRIVER 15:3 'top.twice' has more than one driver, which always_ff does not allow
+W-MULTI-DRIVER 21:3 'top.own' has more than one driver
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.ck2
+  comb input
+  read by event control
+top.w
+  comb input
+  read by top.y, top.fixed, top.twice, top.ports, top.lanes, top.split
+top.r
+  comb input
+  read by top.y, top.twice, top.ports
+top.far
+  comb input
+  read by top.y, top.rows, top.own
+top.d
+  comb input
+  read by top.fixed, top.twice, top.ports, top.lanes, top.split, top.rows, top.own
+top.y
+  comb assign @26:10 <- ((((((top.fixed[top.r] ^ top.twice[top.r]) ^ top.ports[top.r]) ^ top.lanes[top.r]) ^ top.split[top.r]) ^ top.rows[{top.w[0], top.r}]) ^ top.own[top.far])
+top.fixed
+  [3] register always_ff @13:3 <- 8'd1
+  memory <- write(top.w, top.d)
+  read by top.y
+top.twice
+  memory <- write(top.w, top.d, top.r, top.d)
+  read by top.y
+top.ports
+  memory <- write(top.w, top.d, top.r, top.d)
+  read by top.y
+top.lanes
+  memory <- write(top.w, top.d[3:0], top.w, top.d[7:4])
+  read by top.y
+top.split
+  [3] register always_ff @19:3 <- top.d
+  memory <- write({1'b0, top.w[0]}, top.d)
+  read by top.y
+top.rows
+  memory <- write(((top.far <= 3'b11) ? top.far : 4'b1000), top.d, ((top.far <= 3'b11) ? top.far : 3'b100), top.d)
+  read by top.y
+top.own
+  [6] register always_ff @21:3 <- top.d
+  memory <- write(((top.far <= 3'b11) ? top.far : 3'b110), top.d)
+  read by top.y
+-- registers --
+top.fixed[3]: clock posedge top.clk, next 8'd1
+top.split[3]: clock posedge top.clk, next top.d
+top.own[6]: clock posedge top.clk, next top.d
+-- memories --
+top.fixed: 4 x 8
+  write: clock posedge top.clk, address top.w, data top.d
+  read: address top.r to top.y, asynchronous
+top.twice: 4 x 8
+  write: clock posedge top.clk, address top.w, data top.d
+  write: clock posedge top.ck2, address top.r, data top.d
+  read: address top.r to top.y, asynchronous
+top.ports: 4 x 8
+  write: clock posedge top.clk, address top.w, data top.d
+  write: clock posedge top.ck2, address top.r, data top.d
+  read: address top.r to top.y, asynchronous
+top.lanes: 4 x 8
+  write: clock posedge top.clk, address top.w, element top.lanes[top.w][3:0], data top.d[3:0]
+  write: clock posedge top.clk, address top.w, element top.lanes[top.w][7:4], data top.d[7:4]
+  read: address top.r to top.y, asynchronous
+top.split: 4 x 8
+  write: clock posedge top.clk, address {1'b0, top.w[0]}, data top.d
+  read: address top.r to top.y, asynchronous
+top.rows: 8 x 8
+  write: clock posedge top.clk, address ((top.far <= 3'b11) ? top.far : 4'b1000), element top.rows[0][((top.far <= 3'b11) ? top.far : 4'b1000)], data top.d
+  write: clock posedge top.clk, address ((top.far <= 3'b11) ? top.far : 3'b100), element top.rows[1][((top.far <= 3'b11) ? top.far : 3'b100)], data top.d
+  read: address {top.w[0], top.r} to top.y, asynchronous
+top.own: 8 x 8
+  write: clock posedge top.clk, address ((top.far <= 3'b11) ? top.far : 3'b110), data top.d
+  read: address top.far to top.y, asynchronous
+-- cones --
+fan-out of top.clk: top.fixed, top.twice, top.ports, top.lanes, top.split, top.rows, top.own
+fan-out of top.ck2: top.twice, top.ports
+fan-out of top.w: top.y, top.fixed, top.twice, top.ports, top.lanes, top.split
+fan-out of top.r: top.y, top.twice, top.ports
+fan-out of top.far: top.y, top.rows, top.own
+fan-out of top.d: top.fixed, top.twice, top.ports, top.lanes, top.split, top.rows, top.own
+fan-in of top.y: top.w, top.r, top.far, top.fixed, top.twice, top.ports, top.lanes, top.split, top.rows, top.own

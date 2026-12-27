@@ -1,0 +1,53 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a case generate compares string literals with a parameter that has no type, is a vector or a string, and types with a type parameter"
+input_file: tests/fixtures/elab/generate_case_string.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+top.a (module buffer)
+  param KIND = 24'd5456978
+  param MODE = "slow"
+  param T = type byte
+  localparam WORD = 32'd5456978
+  scope sdr
+  scope slow
+  scope word_sdr
+  scope octet
+  var sdr.q: logic width 1
+  var slow.q: logic width 1
+  var word_sdr.q: logic width 1
+  var octet.q: logic width 1
+top.b (module buffer)
+  param KIND = 24'd4473938
+  param MODE = "fast"
+  param T = type int
+  localparam WORD = 32'd4473938
+  scope ddr
+  scope fast
+  scope word_other
+  scope word
+  var ddr.q: logic width 1
+  var fast.q: logic width 1
+  var word_other.q: logic width 1
+  var word.q: logic width 1
+top.c (module buffer)
+  param KIND = 24'd5325906
+  param MODE = "off"
+  param T = type real
+  localparam WORD = 32'd5325906
+  scope other
+  scope none
+  scope word_other
+  scope unknown
+  var other.q: logic width 1
+  var none.q: logic width 1
+  var word_other.q: logic width 1
+  var unknown.q: logic width 1
+-- specializations --
+top: 1
+buffer KIND=24'd5456978 MODE="slow" T=byte: 1
+buffer KIND=24'd4473938 MODE="fast" T=int: 1
+buffer KIND=24'd5325906 MODE="off" T=real: 1

@@ -3,7 +3,9 @@
 extension importable as `verilox`: python -m unittest discover tests"""
 
 import ast
+import errno
 import gc
+import inspect
 import json
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -55,6 +57,15 @@ class Compile(unittest.TestCase):
         with self.assertRaises(KeyError):
             d.signal("top.nope")
 
+    def test_attributes(self):
+        d = verilox.compile([fixture("elab/attributes.sv")], top=["top"])
+        self.assertEqual(d.signal("top.t").attributes, {"keep": "4"})
+        (a,) = d.instance("top").ports
+        self.assertEqual(a.attributes, {"pad": "3"})
+        u = d.instance("top.u")
+        self.assertEqual(u.attributes, {"mark": "1'b1"})
+        self.assertEqual(u.module_attributes, {"of_module": '"yes"'})
+
     def test_paths_lead_back(self):
         d = verilox.compile([fixture("elab/equal_instances.sv")], top=["top"])
         self.assertEqual(len(d.instances()), 7)
@@ -63,7 +74,7 @@ class Compile(unittest.TestCase):
             for s in i.signals:
                 self.assertEqual(d.signal(s.path).path, s.path)
         self.assertEqual(d.signal("top.p1.g[1].t").name, "g[1].t")
-        for path in ("top", "top.p1.t", "top.p1.g[1].u", "p1.y", ""):
+        for path in ("top", "top.p1.t", "top.p1.g[1].u", "p1.y", "", "top.p1.y\u00e9"):
             with self.assertRaises(KeyError):
                 d.signal(path)
 
@@ -128,6 +139,40 @@ class Compile(unittest.TestCase):
         ]
         self.assertTrue(open_pins)
 
+    def test_connections_of_interface_ports(self):
+        text = """
+        interface bus; logic v; modport m (output v); modport s (input v); endinterface
+        module tx (bus.m b, input d); assign b.v = d; endmodule
+        module rx (bus.s b, output q); assign q = b.v; endmodule
+        module pair (bus p [2], output [1:0] q);
+          rx r0 (p[0], q[0]);
+          rx r1 (.b(p[1].s), .q(q[1]));
+        endmodule
+        module top (input d, output q, output [1:0] r);
+          bus x (), y [3:0] ();
+          tx t (.b(x), .d);
+          rx r (.b(x.s), .q);
+          pair u (.p(y[2:1]), .q(r));
+        endmodule
+        """
+        for expand in (True, False):
+            d = verilox.compile(texts={"top.sv": text}, top=["top"], expand=expand)
+            self.assertFalse(d.has_errors)
+
+            def bound(path):
+                c = d.instance(path).connections[0]
+                return c.value, c.interfaces, c.modport
+
+            self.assertEqual(bound("top.t"), ("top.x", ["top.x"], None))
+            self.assertEqual(bound("top.r"), ("top.x.s", ["top.x"], "s"))
+            ys = ["top.y[2]", "top.y[1]"]
+            self.assertEqual(bound("top.u"), (", ".join(ys), ys, None))
+            pin = d.instance("top.r").connections[1]
+            self.assertEqual((pin.value, pin.interfaces, pin.modport), ("top.q", [], None))
+        d = verilox.compile(texts={"top.sv": text}, top=["top"])
+        inner = d.instance("top.u.r1").connections[0]
+        self.assertEqual((inner.value, inner.modport), ("top.y[1].s", "s"))
+
     def test_connections_of_black_boxes(self):
         src = [fixture("elab/netlist_blackbox.v")]
         d = verilox.compile(src, blackbox_unknown=True)
@@ -189,8 +234,29 @@ class Compile(unittest.TestCase):
             Path(folder, "a.f").write_text("+define+W=3\na.v // the design\n")
             d = verilox.compile(file_lists=[Path(folder, "a.f")])
             self.assertEqual(d.signal("top.y").width, 3)
+            d = verilox.compile(file_lists=[Path(folder, "a.f")], defines={"W": "4"})
+            self.assertEqual(d.signal("top.y").width, 4)
             with self.assertRaises(OSError):
                 verilox.compile(file_lists=[Path(folder, "b.f")])
+
+    def test_parameters(self):
+        text = "module leaf #(parameter D = 1); endmodule module top #(parameter longint W = 4,"
+        text += ' parameter S = "") (output [7:0] y); leaf u (); endmodule'
+        given = {"W": 2**40, "S": '"ab"', "u.D": "3 * 4"}
+        d = verilox.compile(texts={"t.sv": text}, parameters=given)
+        self.assertEqual(d.diagnostics, [])
+        self.assertEqual(d.instance("top").parameters["W"], "64'sh10000000000")
+        self.assertEqual(d.instance("top").parameters["S"], "16'd24930")
+        self.assertEqual(d.instance("top.u").parameters["D"], "12")
+        for number in (-1, -(2**31), -(2**32), 2**31):
+            d = verilox.compile(texts={"t.sv": text}, parameters={"W": number})
+            expected = verilox.compile(texts={"t.sv": text.replace("W = 4", f"W = 64'd{number % 2**64}")})
+            self.assertEqual(d.diagnostics, [])
+            self.assertEqual(d.instance("top").parameters, expected.instance("top").parameters)
+        d = verilox.compile(texts={"t.sv": text}, parameters={"X": 1})
+        self.assertEqual([x.code for x in d.diagnostics], ["E-PARAM-UNKNOWN"])
+        with self.assertRaises(TypeError):
+            verilox.compile(texts={"t.sv": text}, parameters={"W": 1.5})
 
     def test_library_dirs(self):
         with TemporaryDirectory() as folder:
@@ -214,9 +280,12 @@ class Compile(unittest.TestCase):
         self.assertIn("E-MACRO-UNDEFINED", str(x))
 
     def test_bad_arguments(self):
-        with self.assertRaises(OSError):
-            verilox.compile([fixture("does/not/exist.sv")])
-        with self.assertRaises(ValueError):
+        missing = fixture("does/not/exist.sv")
+        with self.assertRaises(FileNotFoundError) as raised:
+            verilox.compile([missing])
+        error = raised.exception
+        self.assertEqual((error.errno, error.filename), (errno.ENOENT, missing))
+        with self.assertRaisesRegex(ValueError, "'1999', known are 1364-1995, .* 1800-2023"):
             verilox.compile([fixture("elab/param_override.sv")], keywords="1999")
         with self.assertRaises(TypeError):
             verilox.compile(fixture("elab/param_override.sv"))
@@ -316,6 +385,7 @@ class Dataflow(unittest.TestCase):
             d = verilox.compile([fixture(f"dataflow/{name}.sv")], top=["top"])
             (x,) = d.dataflow().latches()
             self.assertEqual((x.signal, x.intended), ("top.q", intended))
+            self.assertEqual((x.path, x.lsb, x.width), ("top.q", 0, d.signal("top.q").width))
             self.assertEqual(x.location, d.dataflow().drivers("top.q")[0].location)
 
     def test_cones(self):
@@ -347,6 +417,24 @@ class Dataflow(unittest.TestCase):
         df = d.dataflow()
         for r in df.registers():
             self.assertIn(r.signal, [x.signal for x in df.drivers(r.signal)])
+
+    def test_registers_have_the_width_they_store(self):
+        text = """
+        module top (input clk, output reg [7:0] n, input [3:0] d, output reg [3:0] mem [1:0]);
+          always @(posedge clk) n <= n + 1;
+          always @(posedge clk) begin mem[0] <= d; mem[1][3:2] <= d[1:0]; end
+        endmodule
+        """
+        registers = verilox.compile(texts={"t.sv": text}).dataflow().registers()
+        found = {r.signal: (r.path, r.lsb, r.width) for r in registers}
+        self.assertEqual(
+            found,
+            {
+                "top.n": ("top.n", 0, 8),
+                "top.mem[0]": ("top.mem", 0, 4),
+                "top.mem[1][3:2]": ("top.mem", 6, 2),
+            },
+        )
 
     def test_path(self):
         df = verilox.compile(texts={"bus.sv": BUS}).dataflow()
@@ -398,6 +486,10 @@ class Emit(unittest.TestCase):
         modules = verilox.compile(src, top=["top"], expand=False)
         self.assertFalse(modules.expanded)
         self.assertEqual(modules.emit_rtlil().text, out.text)
+        placed = d.emit_rtlil(src=True).text
+        self.assertIn('rtlil_hierarchy.sv:', placed)
+        kept = [x for x in placed.splitlines() if "attribute \\src " not in x]
+        self.assertEqual(kept, out.text.splitlines())
 
     def test_macros_reach_later_files(self):
         src, lib = fixture("elab/macro_across_files.v"), fixture("elab/lib/uses_macro.v")
@@ -444,7 +536,7 @@ class Threads(unittest.TestCase):
             return [
                 (d.signal(p).width, df.fan_in(p), df.fan_out(p), len(df.drivers(p)))
                 for p in paths
-            ]
+            ] + [(r.next, r.enables) for r in df.registers()]
 
         with ThreadPoolExecutor(2) as pool:
             pool.submit(rewriter.insert, "top", "wire added;").result()
@@ -554,6 +646,25 @@ class Expressions(unittest.TestCase):
         (machine,) = df.state_machines()
         self.assertEqual((machine.signal, len(machine.states)), ("top.state", 3))
 
+    def test_registers_and_drivers_outlive_their_design(self):
+        df = verilox.compile([fixture("dataflow/reg_with_reset.sv")], top=["top"]).dataflow()
+        (reg,), (drv,) = df.registers(), df.drivers("top.q")
+        del df
+        gc.collect()
+
+        def read():
+            return reg.clock, reg.edge, reg.enables, reg.next, reg.async_reset, drv.value, drv.reads
+
+        value = "(!top.rst_n ? 4'b0 : (top.en ? top.d : hold))"
+        reset = ("!top.rst_n", "4'b0")
+        reads = ["top.d", "top.en", "top.rst_n"]
+        first = read()
+        self.assertEqual(sorted(first[-1]), reads)
+        self.assertEqual(first[:-1], ("top.clk", "posedge", ["top.en"], "top.d", reset, value))
+        self.assertEqual((reg.other_resets, reg.sync_reset), ([], None))
+        self.assertEqual(reg.location, drv.location)
+        self.assertEqual(read(), first)
+
     def test_an_expression_outlives_its_design(self):
         x = verilox.compile(texts={"bus.sv": BUS}).dataflow().drivers("top.y")[0].expr
         gc.collect()
@@ -607,14 +718,35 @@ class Clocks(unittest.TestCase):
         for bad in (16, -9, 1 << 80):
             with self.assertRaises(ValueError):
                 df.with_constants({"top.s": bad})
+        with self.assertRaises(ValueError):
+            df.with_constants({"top.s": 1, "top.s[1]": 1})
         with self.assertRaises(KeyError):
             df.with_constants({"top.nope": 1})
 
 
+STUB = ast.parse(
+    (Path(__file__).resolve().parents[1] / "python" / "verilox" / "__init__.pyi").read_text()
+)
+
+
 class Stub(unittest.TestCase):
+    def test_docstrings_are_those_of_the_module(self):
+        def check(node, name, owner):
+            stub = ast.get_docstring(node)
+            self.assertTrue(stub, f"{name} has no docstring in the stub")
+            found = inspect.getdoc(getattr(owner, node.name))
+            self.assertEqual((found or "").split(), stub.split(), name)
+
+        for node in STUB.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                check(node, node.name, verilox)
+            if isinstance(node, ast.ClassDef):
+                for member in node.body:
+                    if isinstance(member, ast.FunctionDef) and not member.name.startswith("_"):
+                        check(member, f"{node.name}.{member.name}", getattr(verilox, node.name))
+
     def test_stub_names_exist(self):
-        stub = ast.parse((Path(__file__).resolve().parents[1] / "python" / "verilox" / "__init__.pyi").read_text())
-        for node in stub.body:
+        for node in STUB.body:
             if isinstance(node, ast.FunctionDef):
                 self.assertTrue(hasattr(verilox, node.name), node.name)
             if isinstance(node, ast.ClassDef):

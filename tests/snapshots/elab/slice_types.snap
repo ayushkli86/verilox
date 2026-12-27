@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a slice keeps the element type and has the selected range; equal structures from two declarations are different types
+input_file: tests/fixtures/elab/slice_types.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam U = [3,2,1]
+  localparam SIZE = 2
+  localparam LEFT = 2
+  localparam INNER = 8
+  localparam UP = 2
+  localparam DOWN = 1
+  localparam ULEFT = 2
+  localparam BITS = 16
+  localparam ATOM = 32
+  localparam HIGH = 31
+  localparam SAME = 1'b1
+  localparam DIFFERENT = 1'b0
+  localparam SLICE = 1'b1
+  var p: logic[3:0][7:0] width 32
+-- specializations --
+top: 1

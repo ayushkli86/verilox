@@ -1,0 +1,21 @@
+{
+  "fixture": "elab/package_import_hidden",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "P": "33",
+        "Q": "12"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

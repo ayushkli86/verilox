@@ -4,14 +4,14 @@ description: "a task that calls itself is followed one level and its inner call 
 input_file: tests/fixtures/dataflow/call_not_followed.sv
 ---
 == diagnostics ==
-W-UNFOLLOWED 11:13 call of 'count' is not followed, what it assigns has no driver
+W-UNFOLLOWED 11:13 call of 'count' is not followed, what it assigns is unknown
 == output ==
 -- signals --
 top.a
   comb input
   read by top.y
 top.y
-  comb always_comb @14:3 <- ((top.a != 0) ? 32'd1 : 8'd0)[7:0]
+  comb always_comb @14:3 <- ((top.a != 0) ? unknown(top.a) : 8'd0)
 -- cones --
 fan-out of top.a: top.y
 fan-in of top.y: top.a

@@ -7,7 +7,7 @@ input_file: tests/fixtures/dataflow/undriven_bits.sv
 W-UNDRIVEN 8:15 'top.part[5]' is read but never driven
 W-UNDRIVEN 9:20 'top.lanes[1]' is read but never driven
 W-UNDRIVEN 10:51 'top.entry.valid' is read but never driven
-N-NONSYNTH 14:3 initial block is kept but ignored by analysis
+N-NONSYNTH 14:3 initial block is kept, analysis uses only the values it sets
 == output ==
 -- signals --
 top.a

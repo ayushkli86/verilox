@@ -1,0 +1,96 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "$readmemh writes only the words that its file gives, over what is set before"
+input_file: tests/fixtures/codegen/rtlil_readmem_partial.sv
+---
+== diagnostics ==
+N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire width 3 input 2 \ad
+  wire width 8 output 3 \q
+  wire width 8 output 4 \r
+  wire width 64 \m
+  wire width 64 \two
+  wire width 64 $mul$1_Y
+  wire width 64 $add$2_Y
+  wire width 8 $shiftx$3_Y
+  wire width 64 $mul$4_Y
+  wire width 64 $add$5_Y
+  wire width 8 $shiftx$6_Y
+  wire width 8 $0\q
+  wire width 8 $0\r
+  cell $mul $mul$1
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 61'0000000000000000000000000000000000000000000000000000000000000 \ad }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111000
+    connect \Y $mul$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$1_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000111000
+    connect \Y $add$2_Y
+  end
+  cell $shiftx $shiftx$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A \m
+    connect \B $add$2_Y
+    connect \Y $shiftx$3_Y
+  end
+  cell $mul $mul$4
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A { 61'0000000000000000000000000000000000000000000000000000000000000 \ad }
+    connect \B 64'1111111111111111111111111111111111111111111111111111111111111000
+    connect \Y $mul$4_Y
+  end
+  cell $add $add$5
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 64
+    connect \A $mul$4_Y
+    connect \B 64'0000000000000000000000000000000000000000000000000000000000111000
+    connect \Y $add$5_Y
+  end
+  cell $shiftx $shiftx$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 64
+    parameter \B_WIDTH 64
+    parameter \Y_WIDTH 8
+    connect \A \two
+    connect \B $add$5_Y
+    connect \Y $shiftx$6_Y
+  end
+  process $proc$7
+    assign $0\q $shiftx$3_Y
+    assign $0\r $shiftx$6_Y
+    sync posedge \clk
+      update \q $0\q
+      update \r $0\r
+  end
+  connect \m 64'0001000100100010111011100100010011101110111011101110111011101110
+  connect \two [39:0] 40'0100010010101010101110111100110011011101
+  connect \two [63:48] 16'0001000100100010
+end

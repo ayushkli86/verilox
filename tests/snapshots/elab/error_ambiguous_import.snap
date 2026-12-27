@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a constant, a function and a type that two wildcard imports offer; the scoped names and a name that both take from one package are fine"
+input_file: tests/fixtures/elab/error_ambiguous_import.sv
+---
+== diagnostics ==
+E-AMBIGUOUS-IMPORT 37:10 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 39:3 'nib_t' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 40:14 'S' is in both of the packages 'one' and 'two'
+E-AMBIGUOUS-IMPORT 41:14 'inc' is in both of the packages 'one' and 'two'
+== output ==
+top (module top)
+  localparam L = 5
+  port input i: int
+  port output y: int
+  port output z: int
+  port output b: logic[4:0]
+  net i: int width 32 signed
+  var y: int width 32 signed
+  var z: int width 32 signed
+  var b: logic[4:0] width 5
+  var w: logic width 1
+  var n: logic width 1
+top.u (module leaf)
+  port input i: int
+  net i: int width 32 signed
+-- specializations --
+top: 1
+leaf: 1

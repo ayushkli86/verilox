@@ -1,5 +1,5 @@
 // @test: dataflow
-// @desc: one state machine per element of an array of states; a counter and a tested bit of a vector are not state machines
+// @desc: one state machine per element of an array of states; a counter is not one, and a vector is one as a whole when one of its bits is tested
 // @lrm: VLX-DATAFLOW, 6.19, 7.4
 // @top: top
 module top (input logic clk, rst, input logic [1:0] req, output logic [1:0] ack);

@@ -1,0 +1,51 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the default of a structure member is no start value in rtlil of bits that an assignment or an instance drives
+input_file: tests/fixtures/codegen/rtlil_member_default_driven.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \i
+  wire output 3 \p
+  wire output 4 \q
+  wire output 5 \r
+  wire \f
+  wire width 2 \own
+  wire width 2 \given
+  wire width 2 \kept
+  wire $0\f
+  wire $0\kept
+  cell \sub \u
+    connect \f \f
+    connect \o \given
+  end
+  process $proc$1
+    assign $0\f \i
+    sync posedge \clk
+      update \f $0\f
+  end
+  process $proc$2
+    assign $0\kept \i
+    sync posedge \clk
+      update \kept [1] $0\kept
+  end
+  process $proc$3
+    sync init
+      update \f 1'0
+      update \kept [1] 1'1
+  end
+  connect \own { \f \f }
+  connect \p \own [1]
+  connect \q \given [0]
+  connect \r \kept [1]
+end
+module \sub
+  wire input 1 \f
+  wire width 2 output 2 \o
+  connect \o { \f \f }
+end

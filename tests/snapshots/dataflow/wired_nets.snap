@@ -1,0 +1,55 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "wired nets have several drivers without a warning, any other net does not"
+input_file: tests/fixtures/dataflow/wired_nets.sv
+---
+== diagnostics ==
+W-MULTI-DRIVER 21:10 'top.n' has more than one driver
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.o, top.w, top.n, top.d.a
+top.b
+  comb input
+  read by top.o, top.w, top.n, top.e.a
+top.o
+  comb assign @15:10 <- top.a
+  comb assign @16:10 <- top.b
+top.p
+  comb assign @22:10 <- top.w
+top.q
+  comb assign @22:17 <- top.t
+top.r
+  comb assign @22:24 <- top.n
+top.w
+  comb assign @17:10 <- top.a
+  comb assign @17:17 <- top.b
+  read by top.p
+top.t
+  comb connection @18:15 <- top.d.y
+  comb connection @19:15 <- top.e.y
+  read by top.q
+top.n
+  comb assign @20:10 <- top.a
+  comb assign @21:10 <- top.b
+  read by top.r
+top.d.a
+  comb connection @18:12 <- top.a
+  read by top.d.y
+top.d.y
+  comb assign @8:10 <- top.d.a
+  read by top.t
+top.e.a
+  comb connection @19:12 <- top.b
+  read by top.e.y
+top.e.y
+  comb assign @8:10 <- top.e.a
+  read by top.t
+-- cones --
+fan-out of top.a: top.o, top.p, top.q, top.r
+fan-out of top.b: top.o, top.p, top.q, top.r
+fan-in of top.o: top.a, top.b
+fan-in of top.p: top.a, top.b
+fan-in of top.q: top.a, top.b
+fan-in of top.r: top.a, top.b

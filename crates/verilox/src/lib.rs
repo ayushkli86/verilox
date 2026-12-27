@@ -12,12 +12,14 @@
 //! performance. Constructs modeled as [`elab::ir::ExprKind::Opaque`] or
 //! [`analysis::Node::Unknown`] may get dedicated variants in any release.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::path::PathBuf;
 
 mod needed;
 pub mod rewrite;
 mod sources;
+mod texts;
 
 pub use verilox_analysis as analysis;
 pub use verilox_codegen as codegen;
@@ -37,6 +39,7 @@ use verilox_syntax::internal::{preprocess_next, UnitMacros};
 use verilox_syntax::{Options, ParseOptions};
 
 use needed::Needed;
+use texts::Texts;
 
 /// A compiled design with everything needed to inspect and report on it.
 #[non_exhaustive]
@@ -69,6 +72,15 @@ impl Compiled {
     }
 }
 
+impl fmt::Debug for Compiled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Compiled")
+            .field("instances", &self.design.instances().len())
+            .field("diagnostics", &self.diagnostics.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Why [`compile`] could not run or a file list could not be read. Errors
 /// in the design are diagnostics instead.
 #[derive(Debug)]
@@ -97,10 +109,18 @@ impl std::error::Error for CompileError {}
 /// Preprocesses, parses and elaborates `sources`. Errors in the design are
 /// diagnostics; only unreadable files are an `Err`.
 pub fn compile(sources: &Sources) -> Result<Compiled, CompileError> {
-    on_large_stack(|| front_end(sources))
+    on_large_stack(|| {
+        let mut texts = Texts::default();
+        loop {
+            if let Some(compiled) = front_end(sources, &mut texts)? {
+                return Ok(compiled);
+            }
+        }
+    })
 }
 
-fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
+/// `None` when reading the sources changes `roles`.
+fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Compiled>, CompileError> {
     let mut db = SourceDb::new();
     let mut files = Vec::new();
     let load = |db: &mut SourceDb, path: &PathBuf| {
@@ -109,15 +129,29 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
             source,
         })
     };
+    let mut texts = Vec::new();
+    for (name, text) in &sources.texts {
+        let id = db.add_in_place(name, text);
+        if !texts.contains(&id) {
+            texts.push(id);
+        }
+    }
     for path in &sources.files {
         files.push((load(&mut db, path)?, false));
     }
-    for (name, text) in &sources.texts {
-        files.push((db.add(name, text), false));
-    }
+    let mut libraries = Vec::new();
     for path in &sources.libraries {
-        files.push((load(&mut db, path)?, true));
+        libraries.push((load(&mut db, path)?, true));
     }
+    let named: HashSet<FileId> = files.iter().chain(&libraries).map(|f| f.0).collect();
+    texts.retain(|t| !named.contains(t));
+    let in_place = |t: &FileId| db.file(*t).path().is_some();
+    let own = texts
+        .iter()
+        .filter(|t| !in_place(t) || roles.is_source(**t));
+    files.extend(own.map(|&t| (t, false)));
+    files.extend(libraries);
+    texts.retain(in_place);
     let mut options = Options::default();
     options.defines.clone_from(&sources.defines);
     options.include_dirs.clone_from(&sources.include_dirs);
@@ -129,11 +163,15 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
     for &(file, _) in &files {
         pps.push(preprocess_next(&mut db, file, &options, &mut unit));
     }
+    let search = !sources.library_dirs.is_empty();
+    if !search && !roles.settled(&texts, &files, &pps, &[]) {
+        return Ok(None);
+    }
     let mut trees = Vec::new();
     for pp in &pps {
         trees.push(syntax::parse(&db, pp, &parse_options));
     }
-    if !sources.library_dirs.is_empty() {
+    if search {
         let mut needed = Needed::default();
         for (&(_, library), tree) in files.iter().zip(&trees) {
             needed.add(tree, library);
@@ -144,7 +182,8 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
                 continue;
             };
             let file = load(&mut db, &path)?;
-            if files.iter().any(|&(f, _)| f == file) {
+            let top = texts.contains(&file) && sources.tops.contains(&name);
+            if top || files.iter().any(|&(f, _)| f == file) {
                 continue;
             }
             let pp = preprocess_next(&mut db, file, &options, &mut unit);
@@ -154,6 +193,23 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
             pps.push(pp);
             trees.push(tree);
         }
+        let mut ask = Vec::new();
+        if texts.iter().any(|&t| roles.is_source(t)) {
+            let names = needed.used().filter(|n| !sources.tops.contains(n));
+            let paths = names.filter_map(|n| sources.library_file(n)?.canonicalize().ok());
+            ask.extend(paths.filter_map(|p| db.find(&p)));
+        }
+        if !roles.settled(&texts, &files, &pps, &ask) {
+            return Ok(None);
+        }
+    }
+    if !sources.parameters.is_empty() {
+        let text = hir::internal::parameters_text(&sources.parameters);
+        let file = db.add("<parameters>", text);
+        let pp = preprocess_next(&mut db, file, &options, &mut unit);
+        trees.push(syntax::parse(&db, &pp, &parse_options));
+        pps.push(pp);
+        files.push((file, true));
     }
     let index = hir::internal::Index::new(&inputs(&files, &pps, &trees));
     let mut elab_options = elab::Options::default();
@@ -170,12 +226,12 @@ fn front_end(sources: &Sources) -> Result<Compiled, CompileError> {
     diagnostics.extend(pps.into_iter().flat_map(|p| p.diagnostics));
     diagnostics.extend(trees.into_iter().flat_map(|t| t.diagnostics));
     diagnostics.extend(design.diagnostics.iter().cloned());
-    Ok(Compiled {
+    Ok(Some(Compiled {
         db,
         design,
         diagnostics,
         index,
-    })
+    }))
 }
 
 fn inputs<'a>(

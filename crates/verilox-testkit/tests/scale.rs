@@ -258,6 +258,19 @@ endmodule
 }
 
 #[test]
+fn output_ports_connected_in_a_ring_end() {
+    let (_, flow) = dataflow_of(
+        "module leaf (input logic i, output wire o); assign o = i; endmodule
+module top (input logic a, output wire y);
+  leaf l (.i(a), .o(l.o));
+  assign y = l.o;
+endmodule",
+    );
+    let found: Vec<&str> = flow.diagnostics.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(found, ["W-MULTI-DRIVER", "W-COMB-LOOP"]);
+}
+
+#[test]
 fn bus_with_a_flip_flop_cell_for_each_bit() {
     let n = 8_000u32;
     let text = format!(
@@ -616,6 +629,25 @@ fn functions_that_multiply_share_a_budget() {
 }
 
 #[test]
+fn value_of_a_loop_that_breaks_grows_with_its_length() {
+    let length = |n: usize| {
+        let text = format!(
+            "module top (input logic [{}:0] v, output logic [15:0] y);
+               always_comb begin
+                 y = 16'hffff;
+                 for (int i = 0; i < {n}; i++) if (v[i]) begin y = 16'(i); break; end
+               end
+             endmodule",
+            n - 1
+        );
+        let (design, df) = dataflow_of(&text);
+        verilox_analysis::to_text(&design, &df, &|_| String::new()).len()
+    };
+    let (short, long) = (length(64), length(512));
+    assert!(long < 10 * short, "{short} {long}");
+}
+
+#[test]
 fn function_with_4000_returns_keeps_its_value() {
     let returns: String = (0..4000)
         .map(|i| format!("    if (v == {i}) return 13'd{};\n", i + 1))
@@ -765,6 +797,27 @@ endmodule
 }
 
 #[test]
+fn overrides_of_equal_value_share_one_elaboration() {
+    let text = "module leaf #(parameter int W = 8, parameter logic [W-1:0] V = 0, parameter U = 1)
+  (input logic [W-1:0] a); endmodule
+module top (input logic [15:0] a);
+  for (genvar i = 0; i < 6; i++) begin : g
+    leaf #(.U(i / 6 + 1), .V(i % 2 + 1), .W(i % 2 + 8)) u (a);
+  end
+endmodule
+";
+    let design = elaborate_text(text.into(), verilox_elab::Options::default());
+    let signals = |k: usize| {
+        let id = design.find(&format!("top.g[{k}].u")).unwrap();
+        design[id].signals.as_ptr()
+    };
+    assert_ne!(signals(0), signals(1));
+    for k in 2..6 {
+        assert_eq!(signals(k), signals(k % 2));
+    }
+}
+
+#[test]
 fn large_enum_range_declares_every_constant() {
     let text = "module top (output logic [15:0] y);
   typedef enum logic [15:0] {S[20000]} big_e;
@@ -864,6 +917,99 @@ fn large_case_state_machine_is_extracted() {
 }
 
 #[test]
+fn large_one_hot_state_machine_is_extracted() {
+    let n = 100;
+    let arms: String = (0..n)
+        .map(|i| format!("state[{i}]: if (go) state <= {n}'d1 << {};\n", (i + 1) % n))
+        .collect();
+    let (design, df) = dataflow_of(&format!(
+        "module top (input logic clk, rst, go, output logic [{n}-1:0] state);
+           always_ff @(posedge clk)
+             if (rst) state <= 1;
+             else case (1'b1) {arms} endcase
+         endmodule"
+    ));
+    let fsms = verilox_analysis::state_machines(&design, &df);
+    assert_eq!(fsms.len(), 1);
+    assert_eq!(fsms[0].states.len(), n);
+    assert_eq!(fsms[0].transitions.len(), n + n - 1);
+}
+
+#[test]
+fn register_that_loads_a_large_table_is_no_state_machine() {
+    let arms: String = (0..8000)
+        .map(|i| format!("{i}: q <= {};\n", i * 40503 % 65536))
+        .collect();
+    let (design, df) = dataflow_of(&format!(
+        "module top (input logic clk, input logic [12:0] a, output logic [15:0] q);
+           always_ff @(posedge clk) case (a) {arms} default: q <= 0; endcase
+         endmodule"
+    ));
+    assert!(verilox_analysis::state_machines(&design, &df).is_empty());
+}
+
+#[test]
+fn findings_in_long_blocks_take_linear_time() {
+    let n = 4000;
+    let each = |f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<String>();
+    let sums = each(&|_| "    sum += a;\n".into());
+    let items = each(&|i| format!("      {}: item = 1'b1;\n", i + 16));
+    let conditions = each(&|i| format!("if (b[{}]) chain = a[{}];\n    else ", i % 8, i % 4));
+    let text = format!(
+        "module top (input logic signed [3:0] a, input logic [3:0] s, input logic [7:0] b,
+  output logic [7:0] sum, output logic item, chain, output logic [{}:0] bits);
+  always_comb begin
+    sum = b;
+{sums}  end
+  always_comb
+    case (s)
+{items}      default: item = 1'b0;
+    endcase
+  always_comb
+    {conditions}chain = 1'b0;
+  initial for (int i = 0; i < {n}; i++) bits[2 * i] = 1'b0;
+  for (genvar i = 0; i < {n}; i++) begin : g
+    always_comb bits[2 * i + 1] = b[0];
+  end
+endmodule
+",
+        2 * n - 1
+    );
+    let design = elaborate_text(text, verilox_elab::Options::default());
+    let df = verilox_analysis::analyze(&design);
+    let count = |code: &str| codes(&design).iter().filter(|c| **c == code).count();
+    assert_eq!(count("W-SIGN-LOST"), n);
+    assert_eq!(count("W-CASE-NEVER"), n);
+    assert_eq!(count("W-COND-COVERED"), 1);
+    let several = |d: &verilox_diag::Diagnostic| d.code.as_str() == "W-MULTI-DRIVER";
+    assert!(!df.diagnostics.iter().any(several));
+}
+
+#[test]
+fn constant_passes_a_long_chain_through_one_vector() {
+    let n = 30_000u32;
+    let text = format!(
+        "module top (input logic a, output logic [{n}:0] t);
+           assign t[0] = a;
+           for (genvar i = 0; i < {n}; i++) begin : g
+             assign t[i + 1] = ~t[i];
+           end
+         endmodule
+"
+    );
+    let (design, df) = dataflow_of(&text);
+    let bits = |name| SignalBits::find(&design, name).unwrap();
+    let one = verilox_const::LogicVec::from_u64(1, 1, false);
+    let fixed = df.with_constants(&[(bits("top.a"), one)]);
+    let last = fixed.drivers_of_bits(SignalBits::new(bits("top.t").signal, n, 1));
+    let values: Vec<_> = last.map(|d| d.value.clone()).collect();
+    assert!(
+        matches!(&*values[0], verilox_analysis::Node::Const(v) if v.to_u64() == Some(1)),
+        "{values:?}"
+    );
+}
+
+#[test]
 fn long_operator_chain_passes_every_stage() {
     let worker = std::thread::Builder::new()
         .stack_size(STACK)
@@ -936,4 +1082,38 @@ endmodule
     assert!(compile_diags.is_empty(), "{compile_diags:?}");
     assert!(rtlil_diags.is_empty(), "{rtlil_diags:?}");
     assert!(text.contains("module \\top"));
+}
+
+#[test]
+fn functions_that_multiply_share_a_budget_in_rtlil() {
+    let chain = |n: usize| {
+        let mut text = String::from(
+            "module top (input logic [7:0] a, output logic [7:0] y);
+  function automatic logic [7:0] f0(input logic [7:0] x); return x + 1; endfunction
+",
+        );
+        for i in 1..n {
+            let f = i - 1;
+            text.push_str(&format!(
+                "  function automatic logic [7:0] f{i}(input logic [7:0] x); return f{f}(x) ^ f{f}(~x); endfunction\n"
+            ));
+        }
+        text.push_str(&format!("  assign y = f{}(a);\nendmodule\n", n - 1));
+        verilox_codegen::emit_rtlil(&elaborate_text(text, Default::default())).diagnostics
+    };
+    assert!(chain(12).is_empty());
+    let found = chain(40);
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
+#[test]
+fn lets_that_multiply_are_one_error() {
+    let mut text = String::from("module top (input logic a, output logic y);\n  let f0(x) = ~x;\n");
+    for i in 1..40 {
+        let f = i - 1;
+        text.push_str(&format!("  let f{i}(x) = f{f}(x) ^ f{f}(~x);\n"));
+    }
+    text.push_str("  assign y = f39(a);\nendmodule\n");
+    let design = elaborate_text(text, Default::default());
+    assert_eq!(codes(&design), ["E-ELAB-LIMIT"]);
 }

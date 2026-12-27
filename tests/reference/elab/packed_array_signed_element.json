@@ -1,0 +1,65 @@
+{
+  "fixture": "elab/packed_array_signed_element",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "ARRAY": "240",
+        "BIT": "1",
+        "BITS": "15",
+        "ELEMENT": "-1",
+        "ENUM": "-8",
+        "ENUMS": "135",
+        "G": "8'd240",
+        "GENERIC": "-1",
+        "INNER": "-1",
+        "IN_MEMBER": "-1",
+        "IN_WHOLE": "15",
+        "LESS": "1'b1",
+        "MEMBER": "240",
+        "MIXED": "1'b1",
+        "NOT_LESS": "1'b0",
+        "OUTER": "240",
+        "PART": "15",
+        "SAME": "1'b0",
+        "STRUCT": "-1",
+        "STRUCTS": "240",
+        "T": "type logic signed[3:0]",
+        "UNPACKED": "-2",
+        "WHOLE": "-16",
+        "WHOLE_MEMBER": "-31"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "n",
+          "signed": false,
+          "type": "logic signed[1:0][3:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "s",
+          "signed": false,
+          "type": "p::s_t[1:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": true,
+          "type": "p::whole_t",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

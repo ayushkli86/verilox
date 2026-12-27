@@ -17,7 +17,7 @@ impl Drop for Dir {
     }
 }
 
-fn compile(test: &str, files: &[(&str, &str)]) -> std::io::Result<(Dir, Compiled)> {
+fn compile<T: AsRef<[u8]>>(test: &str, files: &[(&str, T)]) -> std::io::Result<(Dir, Compiled)> {
     let dir = std::env::temp_dir().join(format!("verilox-rewrite-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     let mut sources = Sources::default();
@@ -65,6 +65,7 @@ module m (input  logic [3:0] d,   // data in
     assign d = q;
   end
   assign s = '{d: d};
+  s_t t = s_t'{default: d};
   assign q = f(d) ^ s.d;
 endmodule
 ";
@@ -86,10 +87,25 @@ module m (input  logic [3:0] data,   // data in
     assign d = q;
   end
   assign s = '{d: data};
+  s_t t = s_t'{default: data};
   assign q = f(data) ^ s.d;
 endmodule
 "
     );
+}
+
+#[test]
+fn rename_leaves_the_variables_of_a_loop_header() {
+    let src = "\
+module m (input logic [1:0] j, output logic [1:0] q);
+  always_comb for (int i = 0, j = 1; i < 2; i++, j--) q[i] = m.j[j];
+endmodule
+";
+    let (_d, c) = compile("loop-header", &[("m.sv", src)]).unwrap();
+    let mut r = Rewriter::new();
+    r.rename(&c, "m", "j", "d").unwrap();
+    let new = src.replace("] j,", "] d,").replace("m.j[", "m.d[");
+    assert_eq!(only(r, &c).unwrap(), new);
 }
 
 #[test]
@@ -476,8 +492,14 @@ fn overlapping_edits_are_refused() {
     .unwrap();
     let mut r = Rewriter::new();
     r.rename(&c, "m", "a", "x").unwrap();
-    r.remove_port(&c, "m", "a").unwrap();
-    assert!(matches!(r.finish(&c), Err(RewriteError::Overlap(_))));
+    assert!(matches!(
+        r.remove_port(&c, "m", "a"),
+        Err(RewriteError::Overlap(_))
+    ));
+    assert_eq!(
+        only(r, &c).unwrap(),
+        "module m (input logic x, b);\nendmodule\n"
+    );
 }
 
 #[test]
@@ -561,4 +583,288 @@ module bare; endmodule
     assert!(!lf.contains('\r'));
     let crlf = edit_lines("crlf", &src.replace('\n', "\r\n")).unwrap();
     assert_eq!(crlf, lf.replace('\n', "\r\n"));
+}
+
+#[test]
+fn a_file_that_is_not_utf8_is_refused() {
+    let latin: &[u8] =
+        b"module m (input logic a, output logic y);\n  // \xb5m\n  assign y = a;\nendmodule\n";
+    let other: &[u8] =
+        b"module top (input logic a, output logic y);\n  m u (.a(a), .y(y));\nendmodule\n";
+    let (dir, c) = compile("latin", &[("latin.sv", latin), ("top.sv", other)]).unwrap();
+    assert!(c.diagnostics.is_empty());
+    let mut r = Rewriter::new();
+    r.rename(&c, "m", "y", "z").unwrap();
+    let refused = r.finish(&c);
+    assert!(
+        matches!(&refused, Err(RewriteError::NotUtf8(p)) if p.ends_with("latin.sv")),
+        "{refused:?}"
+    );
+    let mut r = Rewriter::new();
+    r.rename(&c, "top", "y", "z").unwrap();
+    let text = only(r, &c).unwrap();
+    assert!(text.contains("output logic z") && text.contains(".y(z)"));
+    drop(dir);
+}
+
+#[test]
+fn a_byte_order_mark_and_line_endings_stay() {
+    let src =
+        "\u{FEFF}module m (input logic a, output logic y);\r\n  assign y = a;\r\nendmodule\r\n";
+    let (_dir, c) = compile("mark", &[("m.sv", src)]).unwrap();
+    assert!(c.diagnostics.is_empty(), "{:?}", c.diagnostics);
+    let mut r = Rewriter::new();
+    r.rename(&c, "m", "y", "z").unwrap();
+    let expected = src
+        .replace("logic y", "logic z")
+        .replace("assign y", "assign z");
+    assert_eq!(only(r, &c).unwrap(), expected);
+}
+
+/// Renames `old` of `module` to `n` in `src`.
+#[allow(clippy::unwrap_used)] // only tests call it
+fn renamed(src: &str, module: &str, old: &str) -> Result<String, RewriteError> {
+    let mut sources = Sources::default();
+    sources.texts.push(("t.sv".into(), src.into()));
+    let c = verilox::compile(&sources).unwrap();
+    let mut r = Rewriter::new();
+    r.rename(&c, module, old, "n")?;
+    only(r, &c)
+}
+
+#[test]
+fn rename_changes_every_use_of_the_name() {
+    let leaf = "module leaf(input a, output y); assign y = a; endmodule\n";
+    let ifc = "interface ifc; logic s; modport mp(input s); endinterface\n";
+    for (module, old, src, new) in [
+        (
+            "top",
+            "a",
+            format!("{leaf}module top(input a, output y); leaf u(.*); endmodule\n"),
+            format!("{leaf}module top(input n, output y); leaf u(.a(n), .*); endmodule\n"),
+        ),
+        (
+            "top",
+            "a",
+            "module top(input a, output y); logic q[2]; assign q = '{default: a}; assign y = q[1]; endmodule\n".into(),
+            "module top(input n, output y); logic q[2]; assign q = '{default: n}; assign y = q[1]; endmodule\n".into(),
+        ),
+        (
+            "top",
+            "I",
+            "module top(input a, output y); localparam I = 1; logic q[2]; assign q = '{I: a, default: 0}; assign y = q[1]; endmodule\n".into(),
+            "module top(input a, output y); localparam n = 1; logic q[2]; assign q = '{n: a, default: 0}; assign y = q[1]; endmodule\n".into(),
+        ),
+        (
+            "ifc",
+            "s",
+            format!("{ifc}module c(ifc b, ifc.mp d, output y); assign y = b.s ^ d.s; endmodule\n"),
+            format!("{}module c(ifc b, ifc.mp d, output y); assign y = b.n ^ d.n; endmodule\n", ifc.replace("logic s", "logic n").replace("input s", "input n")),
+        ),
+        (
+            "ifc",
+            "mp",
+            format!("{ifc}module c(ifc.mp d, output y); assign y = d.s; endmodule\n"),
+            format!("{}module c(ifc.n d, output y); assign y = d.s; endmodule\n", ifc.replace("mp", "n")),
+        ),
+        (
+            "s",
+            "a+b",
+            "module s(input \\a+b , output y); assign y = \\a+b ; endmodule\nmodule top(input \\a+b , output y); s u(.\\a+b , .y); endmodule\n".into(),
+            "module s(input n , output y); assign y = n ; endmodule\nmodule top(input \\a+b , output y); s u(.n(\\a+b ) , .y); endmodule\n".into(),
+        ),
+        (
+            "top",
+            "a",
+            "module top(input a, output y); (* a = a *) wire w = a; assign y = w; specify (a => y) = 1; endspecify endmodule\n".into(),
+            "module top(input n, output y); (* a = n *) wire w = n; assign y = w; specify (n => y) = 1; endspecify endmodule\n".into(),
+        ),
+        (
+            "q",
+            "v",
+            "module q; logic v; endmodule\nmodule top(output y); struct packed { logic v; } q; assign q = 0; assign y = q.v; endmodule\n".into(),
+            "module q; logic n; endmodule\nmodule top(output y); struct packed { logic v; } q; assign q = 0; assign y = q.v; endmodule\n".into(),
+        ),
+    ] {
+        assert_eq!(renamed(&src, module, old).unwrap(), new);
+    }
+}
+
+#[test]
+fn rename_refuses_what_it_cannot_follow() {
+    let leaf = "module leaf(input a, n = 1, output y); assign y = a; endmodule\n";
+    for (module, old, src) in [
+        ("top", "a", format!("{leaf}module top(input a, output y); leaf u(.*); endmodule\n")),
+        ("ifc", "s", "interface ifc; logic s; endinterface\nmodule c(interface b, output y); assign y = b.s; endmodule\n".into()),
+        ("leaf", "k", "module leaf; logic k; endmodule\nmodule s(output y); assign y = u.k; endmodule\nmodule top(output y); leaf u(); s v(y); endmodule\n".into()),
+        ("top", "u", "module leaf; logic k; endmodule\nmodule s(output y); assign y = u.k; endmodule\nmodule top(output y); leaf u(); s v(y); endmodule\n".into()),
+        ("top", "B", "module top(output logic [1:0] y); enum logic [1:0] {A, B[2]} e; assign e = B1; assign y = e; endmodule\n".into()),
+        ("top", "a", "module mon(input x); endmodule\nmodule top(input a, output y); assign y = a; endmodule\nbind top mon m(.x(a));\n".into()),
+        ("s", "a", "`define C(p) .p(p)\nmodule s(input a, output y); assign y = ~a; endmodule\nmodule top(input a, output y); s u(`C(a), `C(y)); endmodule\n".into()),
+        ("top", "st", "`define FF(q) always_ff @(posedge clk) q <= q``_d;\nmodule top(input clk, st_d, output logic st); `FF(st) endmodule\n".into()),
+        ("top", "t", "module top(input a, output y); typedef logic t; struct packed { t t; } s; assign s = '{t: a}; assign y = s.t; endmodule\n".into()),
+    ] {
+        let r = renamed(&src, module, old);
+        assert!(r.is_err(), "{src}{r:?}");
+    }
+}
+
+#[test]
+fn an_included_declaration_of_two_modules_is_refused() {
+    let src = "module a(output y); `include \"p.svh\"\nassign y = W; endmodule\nmodule b(output y); `include \"p.svh\"\nassign y = W; endmodule\n";
+    let (_d, c) = compile("shared", &[("p.svh", "localparam W = 1;\n"), ("m.sv", src)]).unwrap();
+    assert!(matches!(
+        Rewriter::new().rename(&c, "a", "W", "V"),
+        Err(RewriteError::Unsupported(_))
+    ));
+}
+
+#[test]
+fn a_new_name_is_checked_against_earlier_edits_and_uses() {
+    let src =
+        "localparam W = 4;\nmodule m(input a, b, output y); assign y = a ^ b ^ W; endmodule\n";
+    let (_d, c) = compile("names", &[("m.sv", src)]).unwrap();
+    let mut r = Rewriter::new();
+    r.rename(&c, "m", "a", "x").unwrap();
+    for e in [
+        r.rename(&c, "m", "b", "x"),
+        r.add_port(&c, "m", Direction::In, "", "x"),
+    ] {
+        assert!(
+            matches!(e, Err(RewriteError::AlreadyDeclared { .. })),
+            "{e:?}"
+        );
+    }
+    let e = r.add_port(&c, "m", Direction::In, "", "W");
+    assert!(matches!(e, Err(RewriteError::NameInUse { .. })), "{e:?}");
+    r.add_port(&c, "m", Direction::In, "", "z").unwrap();
+    assert!(r.rename(&c, "m", "b", "z").is_err());
+}
+
+#[test]
+fn add_port_goes_right_after_the_last_port() {
+    for (src, new) in [
+        (
+            "module m(a, y); input a; output y; assign y = a; endmodule\n",
+            "module m(a, y, z); input a; output y;\n  input z; assign y = a; endmodule\n",
+        ),
+        (
+            "module m(\n  input a,\n  output y /* one\n  two */\n);\nendmodule\n",
+            "module m(\n  input a,\n  output y,\n  input z /* one\n  two */\n);\nendmodule\n",
+        ),
+        (
+            "module m(input a, output \\y.o );\nendmodule\n",
+            "module m(input a, output \\y.o , input z );\nendmodule\n",
+        ),
+    ] {
+        let (_d, c) = compile("after", &[("m.sv", src)]).unwrap();
+        let mut r = Rewriter::new();
+        r.add_port(&c, "m", Direction::In, "", "z").unwrap();
+        assert_eq!(only(r, &c).unwrap(), new);
+    }
+    let src = "module m(\n  input a, // data\n  output y // out\n);\nendmodule\n";
+    let (_d, c) = compile("instead", &[("m.sv", src)]).unwrap();
+    let mut r = Rewriter::new();
+    r.add_port(&c, "m", Direction::In, "", "z").unwrap();
+    r.remove_port(&c, "m", "y").unwrap();
+    let new = "module m(\n  input a, // data\n  input z\n);\nendmodule\n";
+    assert_eq!(only(r, &c).unwrap(), new);
+}
+
+#[test]
+fn removed_ports_leave_the_others_as_they_were() {
+    for (src, names, new) in [
+        (
+            "module m(output logic a, reg b, input c); endmodule\n",
+            &["a"][..],
+            "module m(output reg b, input c); endmodule\n",
+        ),
+        (
+            "module m(input logic a, b, output logic y); endmodule\n",
+            &["a", "b"],
+            "module m(output logic y); endmodule\n",
+        ),
+        (
+            "module m(input logic a, b, c, output y); endmodule\n",
+            &["b", "a"],
+            "module m(input logic c, output y); endmodule\n",
+        ),
+        (
+            "module m(input a, b, output y); endmodule\n",
+            &["b", "y"],
+            "module m(input a); endmodule\n",
+        ),
+        (
+            "module m(input a, output y); endmodule\n",
+            &["a", "y"],
+            "module m(); endmodule\n",
+        ),
+        (
+            "module m(\n  input a, // one\n  // about b\n  input b\n);\nendmodule\n",
+            &["a"],
+            "module m(\n  // about b\n  input b\n);\nendmodule\n",
+        ),
+        (
+            "module m(a, b, y); input a, b; output y; endmodule\nmodule t; m u(.a(), .b(), .y()); endmodule\n",
+            &["b", "y"],
+            "module m(a); input a;  endmodule\nmodule t; m u(.a()); endmodule\n",
+        ),
+    ] {
+        let (_d, c) = compile("neighbours", &[("m.sv", src)]).unwrap();
+        let mut r = Rewriter::new();
+        for n in names {
+            r.remove_port(&c, "m", n).unwrap();
+        }
+        assert_eq!(only(r, &c).unwrap(), new);
+    }
+    let (_d, c) = compile(
+        "concat",
+        &[(
+            "m.sv",
+            "module m({a, b}, .x(c)); input a, b, c; endmodule\n",
+        )],
+    )
+    .unwrap();
+    for n in ["a", "x"] {
+        assert!(Rewriter::new().remove_port(&c, "m", n).is_err(), "{n}");
+    }
+}
+
+#[test]
+fn an_interface_port_after_a_removed_one_gets_no_direction() {
+    let src = "interface ifc; logic x; endinterface\n\
+               module c (input clk, ifc b, output y); assign y = b.x; endmodule\n";
+    let (_d, c) = compile("remove-before-interface", &[("m.sv", src)]).unwrap();
+    let mut r = Rewriter::new();
+    r.remove_port(&c, "c", "clk").unwrap();
+    assert_eq!(only(r, &c).unwrap(), src.replace("input clk, ", ""));
+}
+
+#[test]
+fn words_of_a_macro_that_contain_a_renamed_argument_stay() {
+    let src = "`define FF(q, d) always_ff @(posedge clk) q <= d;\n\
+               module m (input clk, d, output logic q);\n  `FF(q, d)\nendmodule\n";
+    let expected = src
+        .replace("clk, d,", "clk, n,")
+        .replace("`FF(q, d)\n", "`FF(q, n)\n");
+    assert_eq!(renamed(src, "m", "d").unwrap(), expected);
+}
+
+#[test]
+fn names_pasted_from_a_renamed_argument_are_refused() {
+    let src = "`define FF(d) assign d``_q = d;\n\
+               module m (input d, output d_q);\n  `FF(d)\nendmodule\n";
+    let refused = renamed(src, "m", "d").unwrap_err();
+    assert_eq!(refused, RewriteError::InMacro("FF".into()));
+}
+
+#[test]
+fn rename_changes_the_resolution_function_of_a_nettype() {
+    let src =
+        "module m;\n  function automatic logic f(input logic d[]); return d[0]; endfunction\n  \
+               nettype logic wide with f;\n  wide w;\nendmodule\n";
+    let expected = src
+        .replace("logic f(", "logic n(")
+        .replace("with f", "with n");
+    assert_eq!(renamed(src, "m", "f").unwrap(), expected);
 }

@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a module that only holds defparams for another top module, which verilox does not follow, is reported"
+input_file: tests/fixtures/dataflow/defparam_of_other_top.sv
+---
+== diagnostics ==
+W-DEFPARAM 17:12 defparam of 'design_top.u.V' is deprecated; override the parameter in the instantiation
+W-UNFOLLOWED 17:12 defparam of 'design_top.u.V' is not followed, it is outside 'settings'
+== output ==
+-- signals --
+design_top.y
+  comb connection @13:11 <- design_top.u.y
+design_top.u.y
+  comb assign @9:10 <- 4'b1
+  read by design_top.y
+-- constants --
+design_top.u.y = 4'b1
+-- cones --
+fan-in of design_top.y: (none)

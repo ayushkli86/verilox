@@ -1,0 +1,118 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "signals of other instances that are written in part, or read by two modules above, have one driver for each bit"
+input_file: tests/fixtures/codegen/rtlil_reference_written.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire output 3 \y
+  wire output 4 \both
+  wire width 2 output 5 \w
+  wire width 3 output 6 \k
+  wire width 3 \r.u.k
+  wire $xor$1_Y
+  wire $not$2_Y
+  wire width 2 $unconnected$3
+  wire width 3 $unconnected$4
+  wire width 3 $unconnected$5
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \b
+    connect \Y $xor$1_Y
+  end
+  cell $not $not$2
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \b
+    connect \Y $not$2_Y
+  end
+  cell \reader \r
+    connect \a \a
+    connect \y \y
+    connect \both \both
+    connect \u.k { $unconnected$5 [2:1] \r.u.k [0] }
+    connect \u.k.in { \r.u.k [2:1] 1'x }
+  end
+  cell \writer \s
+    connect \a \b
+    connect \top.w { $unconnected$3 [1] \w [0] }
+    connect \top.w.in { \w [1] 1'x }
+    connect \top.r.u.k { $unconnected$4 [2] \r.u.k [1] $unconnected$4 [0] }
+    connect \top.r.u.k.in { \r.u.k [2] 1'x \r.u.k [0] }
+  end
+  connect \r.u.k [2] $xor$1_Y
+  connect \w [1] $not$2_Y
+  connect \k \r.u.k
+end
+module \reader
+  wire input 1 \a
+  wire output 2 \y
+  wire output 3 \both
+  wire width 3 output 4 \u.k
+  wire width 3 input 5 \u.k.in
+  wire $reduce_xor$1_Y
+  wire width 3 $unconnected$2
+  cell $reduce_xor $reduce_xor$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \Y_WIDTH 1
+    connect \A \u.k
+    connect \Y $reduce_xor$1_Y
+  end
+  cell \leaf \u
+    connect \a \a
+    connect \both \both
+    connect \k { $unconnected$2 [2:1] \u.k [0] }
+    connect \k.in { \u.k [2:1] 1'x }
+  end
+  connect \u.k [2:1] \u.k.in [2:1]
+  connect \y $reduce_xor$1_Y
+end
+module \leaf
+  wire input 1 \a
+  wire output 2 \both
+  wire width 3 output 3 \k
+  wire width 3 input 4 \k.in
+  wire $not$1_Y
+  wire $reduce_and$2_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell $reduce_and $reduce_and$2
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 3
+    parameter \Y_WIDTH 1
+    connect \A \k
+    connect \Y $reduce_and$2_Y
+  end
+  connect \k [2:1] \k.in [2:1]
+  connect \k [0] $not$1_Y
+  connect \both $reduce_and$2_Y
+end
+module \writer
+  wire input 1 \a
+  wire width 2 output 2 \top.w
+  wire width 2 input 3 \top.w.in
+  wire width 3 output 4 \top.r.u.k
+  wire width 3 input 5 \top.r.u.k.in
+  connect \top.w [1] \top.w.in [1]
+  connect { \top.r.u.k [2] \top.r.u.k [0] } { \top.r.u.k.in [2] \top.r.u.k.in [0] }
+  connect \top.r.u.k [1] \a
+  connect \top.w [0] \a
+end

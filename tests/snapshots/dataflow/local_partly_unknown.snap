@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a local that is narrower inside than declared keeps its zeros next to the iterations that do not set it
+input_file: tests/fixtures/dataflow/local_partly_unknown.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y
+top.c
+  comb input
+  read by top.y
+top.y
+  comb always_comb @6:3 <- (!top.a[1] ? ((!top.a[0] ? ({{5{top.c[2]}}, top.c} + {3'b0, (top.a[2] || top.a[3])}) : {{5{top.c[2]}}, top.c}) + {3'b0, (top.a[2] || top.a[3])}) : (!top.a[0] ? ({{5{top.c[2]}}, top.c} + {3'b0, (top.a[2] || top.a[3])}) : {{5{top.c[2]}}, top.c}))
+-- cones --
+fan-out of top.a: top.y
+fan-out of top.c: top.y
+fan-in of top.y: top.a, top.c

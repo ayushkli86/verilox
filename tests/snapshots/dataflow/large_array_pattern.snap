@@ -1,0 +1,54 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a pattern gives every element of an array with more than 65,536, also with a replication or a key"
+input_file: tests/fixtures/dataflow/large_array_pattern.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.rst
+  comb input
+  read by top.t
+top.a
+  comb input
+  read by top.s, top.t
+top.b
+  comb input
+  read by top.r, top.m, top.t
+top.p
+  comb assign @9:10 <- 8'd3
+  read by top.t
+top.q
+  comb assign @11:10 <- top.m[99999]
+top.r
+  comb assign @13:10 <- (8'd10 ^ top.b)
+top.s
+  comb assign @18:10 <- top.t[top.a]
+top.m
+  comb assign @10:10 <- {100000{top.b}}
+  read by top.q
+top.t
+  register always_ff @15:3 <- (top.rst ? {100000{top.b}} : hold)
+  memory <- write(top.a, top.p, !top.rst)
+  read by top.s
+-- registers --
+top.t: clock posedge top.clk, enable top.rst, next {100000{top.b}}
+-- memories --
+top.t: 100000 x 8
+  write: clock posedge top.clk, enable !top.rst, address top.a, data top.p
+  read: address top.a to top.s, asynchronous
+-- constants --
+top.p = 8'd3
+-- cones --
+fan-out of top.clk: top.t
+fan-out of top.rst: top.t
+fan-out of top.a: top.s, top.t
+fan-out of top.b: top.q, top.r, top.t
+fan-in of top.p: (none)
+fan-in of top.q: top.b
+fan-in of top.r: top.b
+fan-in of top.s: top.a, top.t

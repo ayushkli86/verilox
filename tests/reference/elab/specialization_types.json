@@ -1,0 +1,355 @@
+{
+  "fixture": "elab/specialization_types",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "l",
+          "signed": false,
+          "type": "struct packed{logic a;logic[2:0] b;}top.s$1",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "r",
+          "signed": false,
+          "type": "struct packed{logic[2:0] a;logic b;}top.s$2",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "W": "4"
+      },
+      "path": "top.again",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.pair_t"
+      },
+      "path": "top.again.pair",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.word_t"
+      },
+      "path": "top.again.word",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic[1:0]"
+      },
+      "path": "top.bits",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "narrow",
+      "kind": "module",
+      "params": {
+        "T": "type logic[2:0]"
+      },
+      "path": "top.deep",
+      "ports": [],
+      "scopes": [
+        "genblk1"
+      ],
+      "signals": []
+    },
+    {
+      "definition": "narrow",
+      "kind": "module",
+      "params": {
+        "T": "type narrow.less_t"
+      },
+      "path": "top.deep.genblk1.u",
+      "ports": [],
+      "scopes": [
+        "genblk1"
+      ],
+      "signals": []
+    },
+    {
+      "definition": "narrow",
+      "kind": "module",
+      "params": {
+        "T": "type narrow.less_t"
+      },
+      "path": "top.deep.genblk1.u.genblk1.u",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic signed[1:0][3:0]"
+      },
+      "path": "top.elements",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "W": "5"
+      },
+      "path": "top.five",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.pair_t"
+      },
+      "path": "top.five.pair",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 9
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.word_t"
+      },
+      "path": "top.five.word",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 5
+        }
+      ]
+    },
+    {
+      "definition": "sub",
+      "kind": "module",
+      "params": {
+        "W": "4"
+      },
+      "path": "top.four",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.pair_t"
+      },
+      "path": "top.four.pair",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 8
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type sub.word_t"
+      },
+      "path": "top.four.word",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "count",
+      "kind": "module",
+      "params": {
+        "HALF": "0",
+        "P": "2"
+      },
+      "path": "top.integral",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic[3:0]"
+      },
+      "path": "top.left",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic[1:0]"
+      },
+      "path": "top.names",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "definition": "count",
+      "kind": "module",
+      "params": {
+        "HALF": "4",
+        "P": "2"
+      },
+      "path": "top.real_value",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic[3:0]"
+      },
+      "path": "top.right",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": false,
+          "type": "leaf.T",
+          "width": 4
+        }
+      ]
+    },
+    {
+      "definition": "leaf",
+      "kind": "module",
+      "params": {
+        "T": "type logic signed[1:0][3:0]"
+      },
+      "path": "top.whole",
+      "ports": [],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "var",
+          "name": "x",
+          "signed": true,
+          "type": "leaf.T",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

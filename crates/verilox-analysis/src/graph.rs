@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use serde_json::{json, Map, Value as Json};
-use verilox_const::LogicVec;
 use verilox_elab::ir::Edge;
 use verilox_elab::{Design, SignalId};
 use verilox_span::Span;
@@ -164,7 +163,7 @@ pub fn to_json(design: &Design, df: &Dataflow, loc: &dyn Fn(Span) -> String) -> 
     let fsms: Vec<Json> = state_machines_of(design, df, &stored)
         .iter()
         .map(|m| {
-            let state = |v: &LogicVec| m.state_name(design, v);
+            let state = m.state_names(design);
             let transitions: Vec<Json> = m
                 .transitions
                 .iter()
@@ -178,8 +177,8 @@ pub fn to_json(design: &Design, df: &Dataflow, loc: &dyn Fn(Span) -> String) -> 
                 .collect();
             json!({
                 "signal": signal_name(design, m.signal, m.lsb, m.width),
-                "states": m.states.iter().map(state).collect::<Vec<_>>(),
-                "reset": m.reset.as_ref().map(state),
+                "states": m.states.iter().map(&state).collect::<Vec<_>>(),
+                "reset": m.reset.as_ref().map(&state),
                 "transitions": transitions,
             })
         })

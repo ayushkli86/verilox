@@ -32,6 +32,14 @@ fn a_file_reached_by_several_paths_loads_once() -> std::io::Result<()> {
 }
 
 #[test]
+#[cfg(unix)]
+fn devices_do_not_load() {
+    let mut db = SourceDb::new();
+    assert!(db.load(Path::new("/dev/zero")).is_err());
+    assert!(db.is_empty());
+}
+
+#[test]
 fn folders_and_missing_files_do_not_load() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut db = SourceDb::new();
@@ -41,4 +49,16 @@ fn folders_and_missing_files_do_not_load() {
     }
     assert!(db.load(Path::new("")).is_err());
     assert!(db.is_empty());
+}
+
+#[test]
+fn windows_paths_are_shown_in_their_usual_form() {
+    let db = SourceDb::new();
+    for (path, shown) in [
+        (r"\\?\C:\rtl\a.v", "C:/rtl/a.v"),
+        (r"\\?\UNC\server\rtl\a.v", "//server/rtl/a.v"),
+        (r"rtl\a.v", "rtl/a.v"),
+    ] {
+        assert_eq!(db.display_path(Path::new(path)), shown);
+    }
 }

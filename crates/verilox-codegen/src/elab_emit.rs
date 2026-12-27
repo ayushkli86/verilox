@@ -3,19 +3,22 @@ use std::collections::{HashMap, HashSet};
 
 use verilox_diag::Diagnostic;
 use verilox_elab::internal::{
-    block_decls, elem_name, is_packed, items, name_dims, port_default, pull, supply,
+    bits, block_decls, elem_name, interface_ports, is_element_signed, is_packed, items,
+    member_default, name_dims, parts, port_default, position, pull, same_contents, supply, Item,
 };
 use verilox_elab::{
-    Base, Design, Direction, Instance, InstanceId, InstanceKind, Param, ParamValue, SignalKind, Ty,
-    Value,
+    Attribute, Base, Design, Direction, Instance, InstanceId, InstanceKind, Param, ParamValue,
+    SignalKind, Ty, Value,
 };
 use verilox_hir::internal as ast;
 use verilox_hir::{DefKind, Library};
 use verilox_span::Span;
+use verilox_syntax::internal::SyntaxNodePtr;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::names::{candidates, labels, ItemNames, Known};
 use crate::printer::{layout, Printer, Tok};
+use crate::rtlil::same_modules;
 use crate::unsupported;
 
 pub(crate) fn simple_name(n: &str) -> bool {
@@ -49,25 +52,45 @@ pub(crate) fn value_text(v: &Value) -> String {
             let parts: Vec<String> = items.iter().map(value_text).collect();
             format!("'{{{}}}", parts.join(", "))
         }
+        // LRM 5.7.2: neither has a literal.
+        Value::Real(r) if r.is_nan() => "(0.0/0.0)".to_string(),
+        Value::Real(r) if r.is_infinite() => format!("({:?}/0.0)", r.signum()),
+        // An integer literal is limited to 32 bits.
+        Value::Real(r) => format!("{r:?}"),
+        // 2147483648 is not an `int`.
+        Value::Logic(b) if v.as_i64() == Some(i32::MIN.into()) && b.width() == 32 => {
+            "32'sh80000000".to_string()
+        }
         other => other.display(),
     }
 }
 
 /// The value as an expression of type `ty`: an enum takes no plain number
-/// (LRM 6.19.3).
+/// (LRM 6.19.3), and an unpacked type takes a pattern.
 pub(crate) fn typed_value(v: &Value, ty: &Ty, types: &Types) -> String {
-    if let Value::Array(items) = v {
-        let parts: Vec<String> = items.iter().map(|i| typed_value(i, ty, types)).collect();
-        return format!("'{{{}}}", parts.join(", "));
-    }
-    let name = ty.name.as_deref().and_then(|n| types.name(n));
-    match name {
-        Some(name) if ty.base == Base::Enum => {
-            let gap = if name.starts_with('\\') { " " } else { "" };
-            format!("{name}{gap}'({})", value_text(v))
+    let cast = |v: &Value| {
+        let name = types.name(ty.name.as_deref()?)?;
+        let gap = if name.starts_with('\\') { " " } else { "" };
+        Some(format!("{name}{gap}'({})", value_text(v)))
+    };
+    let Some(parts) = parts(v, ty) else {
+        let named = cast(v).filter(|_| ty.base == Base::Enum);
+        return named.unwrap_or_else(|| value_text(v));
+    };
+    // LRM 6.24.3: the bits cast to the array, when its elements are of an
+    // enum type without a name here.
+    let unnamed = |t: &Ty| t.base == Base::Enum && !types.names(t);
+    let whole = ty.unpacked.len() == name_dims(ty);
+    if whole && parts.iter().any(|(_, t)| unnamed(t)) {
+        if let Some(text) = bits(v).and_then(|b| cast(&Value::Logic(b))) {
+            return text;
         }
-        _ => value_text(v),
     }
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|(v, t)| typed_value(v, t, types))
+        .collect();
+    format!("'{{{}}}", parts.join(", "))
 }
 
 /// An enum declared in place by a module-level declaration.
@@ -104,6 +127,16 @@ impl<'a> Types<'a> {
     pub(crate) fn names(&self, ty: &Ty) -> bool {
         let name = ty.name.as_deref().or(elem_name(ty).map(|e| e.0));
         name.is_some_and(|n| self.name(n).is_some())
+    }
+
+    /// Whether the text of `ty` keeps the sign of its elements, which only a
+    /// type name or a structure gives them (LRM 7.4.1).
+    pub(crate) fn keeps_signs(&self, ty: &Ty) -> bool {
+        let structure = !ty.members.is_empty();
+        let dims = ty.packed.len() + usize::from(!structure);
+        self.names(ty)
+            || (1..dims).all(|k| !is_element_signed(ty, k))
+                && ty.members.iter().all(|m| self.keeps_signs(&m.ty))
     }
 
     pub(crate) fn at<'b>(&self, scope: &'b str) -> Types<'b>
@@ -162,7 +195,7 @@ fn members_text(ty: &Ty, types: &Types) -> String {
     };
     if is_packed(ty) {
         s.push_str(" packed");
-        if ty.signed {
+        if is_element_signed(ty, ty.packed.len()) {
             s.push_str(" signed");
         }
     }
@@ -173,7 +206,10 @@ fn members_text(ty: &Ty, types: &Types) -> String {
         } else {
             type_text(&m.ty, types)
         };
-        s.push_str(&format!(" {t} {}{u} ;", ident(&m.name)));
+        let default = member_default(m)
+            .map(|v| format!(" = {}", typed_value(v, &m.ty, types)))
+            .unwrap_or_default();
+        s.push_str(&format!(" {t} {}{u}{default} ;", ident(&m.name)));
     }
     s.push_str(" }");
     for (l, r) in &ty.packed {
@@ -279,68 +315,126 @@ fn with_contents(design: &Design) -> Vec<InstanceId> {
     out
 }
 
-/// Groups instances by specialization and names one module per group: the
-/// definition name when it has one specialization, otherwise the name with
-/// its parameter values.
-pub(crate) fn specializations(design: &Design) -> (Vec<Spec>, HashMap<InstanceId, String>) {
-    let mut keys: Vec<(String, InstanceId)> = Vec::new();
+/// Groups instances with the same contents and names one module per group:
+/// the definition name when it has one group, otherwise the name with its
+/// parameter values and those of the interfaces bound to its ports.
+pub(crate) fn specializations(
+    design: &Design,
+    by_signal: bool,
+) -> (Vec<Spec>, HashMap<InstanceId, String>) {
+    let groups = match by_signal {
+        true => same_modules(design),
+        false => same_contents(design, false),
+    };
+    let mut keys: Vec<(InstanceId, InstanceId)> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut written = HashSet::new();
     for id in with_contents(design) {
-        let inst = &design[id];
-        if inst.kind == InstanceKind::Blackbox {
-            continue;
-        }
-        let key = inst.specialization();
-        if !keys.iter().any(|(k, _)| *k == key) {
-            keys.push((key, id));
+        let group = groups[position(id)];
+        let around = design[id].parent.filter(|_| design.expanded);
+        let used = around.is_none_or(|p| written.contains(&p));
+        if design[id].kind != InstanceKind::Blackbox && used && seen.insert(group) {
+            written.insert(id);
+            keys.push((group, id));
         }
     }
     let mut per_def: HashMap<&str, usize> = HashMap::new();
     for (_, id) in &keys {
         *per_def.entry(design[*id].definition.as_str()).or_default() += 1;
     }
-    let mut used: HashMap<String, usize> = HashMap::new();
+    let mut used = HashSet::new();
     let mut specs = Vec::new();
-    let mut by_key: HashMap<String, String> = HashMap::new();
-    for (key, id) in &keys {
-        let inst = &design[*id];
-        let mut name = inst.definition.clone();
+    let mut by_group: HashMap<InstanceId, String> = HashMap::new();
+    for (group, id) in keys {
+        let inst = &design[id];
+        let mut base = inst.definition.clone();
         if per_def.get(inst.definition.as_str()).copied().unwrap_or(0) > 1 {
             let mut suffix = String::new();
-            for p in inst.params.iter().filter(|p| !p.local) {
-                let v = p.value.display();
-                suffix.push('_');
-                suffix.push_str(&p.name);
-                suffix.push('_');
-                suffix.extend(
-                    v.chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }),
-                );
+            param_suffix(inst, &mut suffix);
+            let mut last = None;
+            for p in interface_ports(inst) {
+                let bound = &design[p.interface];
+                let this = Some((&p.port, groups[position(p.interface)]));
+                if this == last {
+                    continue;
+                }
+                for part in [&p.name(), &bound.definition].into_iter().chain(&p.modport) {
+                    suffix.push('_');
+                    suffix.extend(part.chars().map(word_char));
+                }
+                param_suffix(bound, &mut suffix);
+                last = this;
             }
-            name = format!("{name}_{suffix}");
+            if !suffix.is_empty() {
+                base = format!("{base}_{suffix}");
+            }
         }
-        let n = used.entry(name.clone()).or_default();
-        *n += 1;
-        if *n > 1 {
-            name = format!("{name}_{n}");
+        let mut name = base.clone();
+        let mut n = 1;
+        while name != inst.definition && per_def.contains_key(name.as_str())
+            || !used.insert(name.clone())
+        {
+            n += 1;
+            name = format!("{base}_{n}");
         }
-        by_key.insert(key.clone(), name.clone());
-        specs.push(Spec { name, inst: *id });
+        by_group.insert(group, name.clone());
+        specs.push(Spec { name, inst: id });
     }
     let mut names = HashMap::new();
-    for (id, inst) in design.instances() {
-        if let Some(n) = by_key.get(&inst.specialization()) {
+    for ((id, _), group) in design.instances().zip(&groups) {
+        if let Some(n) = by_group.get(group) {
             names.insert(id, n.clone());
         }
     }
     (specs, names)
 }
 
-fn push_text(p: &mut Printer, words: &str, parent: SyntaxKind) {
-    let mut lexed = Vec::new();
-    for w in words.split_whitespace() {
-        lexed.push(w.to_string());
+fn word_char(c: char) -> char {
+    if c.is_ascii_alphanumeric() {
+        c
+    } else {
+        '_'
     }
-    for w in lexed {
+}
+
+fn param_suffix(inst: &Instance, suffix: &mut String) {
+    for p in inst.params.iter().filter(|p| !p.local) {
+        suffix.push('_');
+        suffix.push_str(&p.name);
+        suffix.push('_');
+        suffix.extend(p.value.display().chars().map(word_char));
+    }
+}
+
+/// The parts of `text` between blanks, where a string literal is one part.
+fn words(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let (mut quoted, mut escaped) = (false, false);
+    let mut chars = text.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' if quoted => {
+                chars.next();
+            }
+            // An escaped identifier may contain a quote.
+            '\\' => escaped = true,
+            '"' if !escaped => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => {
+                out.push(&text[start..i]);
+                start = i + c.len_utf8();
+                escaped = false;
+            }
+            _ => {}
+        }
+    }
+    out.push(&text[start..]);
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+fn push_text(p: &mut Printer, text: &str, parent: SyntaxKind) {
+    for w in words(text) {
         let kind = if w == ";" {
             SyntaxKind::Semi
         } else if w == "," {
@@ -350,7 +444,7 @@ fn push_text(p: &mut Printer, words: &str, parent: SyntaxKind) {
         } else {
             SyntaxKind::Ident
         };
-        match w.as_str() {
+        match w {
             "(" => p.push(w, SyntaxKind::LParen, parent),
             ")" => p.push(w, SyntaxKind::RParen, parent),
             "{" => p.push(w, SyntaxKind::LBrace, SyntaxKind::StructType),
@@ -384,6 +478,38 @@ fn localparam(p: &mut Printer, name: &str, v: &Value, ty: &Ty, types: &Types) {
     push_text(p, &text, SyntaxKind::ParamDecl);
 }
 
+fn attributes(p: &mut Printer, list: &[Attribute]) {
+    for (i, a) in list.iter().enumerate() {
+        let (text, kind) = match i {
+            0 => ("(*", SyntaxKind::AttrOpen),
+            _ => (",", SyntaxKind::Comma),
+        };
+        p.push(text, kind, SyntaxKind::Attribute);
+        let name = ident(&a.name);
+        p.push(&name, ident_kind(&name), SyntaxKind::AttrSpec);
+        if !is_set(&a.value) {
+            p.push("=", SyntaxKind::Eq, SyntaxKind::AttrSpec);
+            push_text(p, &value_text(&a.value), SyntaxKind::AttrSpec);
+        }
+    }
+    if !list.is_empty() {
+        p.push("*)", SyntaxKind::AttrClose, SyntaxKind::Attribute);
+    }
+}
+
+/// Whether `v` is what an attribute without a value has (LRM 5.12).
+pub(crate) fn is_set(v: &Value) -> bool {
+    matches!(v, Value::Logic(v) if v.width() == 1 && !v.is_signed() && v.to_bool() == Some(true))
+}
+
+/// The attributes written before `node`, and `node`.
+fn annotated(p: &mut Printer, node: &SyntaxNode) {
+    for a in ast::attributes(node) {
+        p.node(&a);
+    }
+    p.node(node);
+}
+
 fn signals(
     p: &mut Printer,
     inst: &Instance,
@@ -395,6 +521,7 @@ fn signals(
             continue;
         }
         let (t, u) = type_text(&s.ty, &types.around(&s.name));
+        attributes(p, &s.attributes);
         let net = if s.kind == SignalKind::Net {
             "wire "
         } else {
@@ -427,9 +554,14 @@ fn param_decls(p: &mut Printer, params: Vec<&Param>, types: &Types) {
     }
 }
 
-fn known_names<'a>(design: &'a Design, lib: &'a Library, id: InstanceId) -> Known<'a> {
+fn known_names<'a>(
+    design: &'a Design,
+    lib: &'a Library,
+    id: InstanceId,
+    modules: &'a HashMap<InstanceId, String>,
+) -> Known<'a> {
     let inst = &design[id];
-    let mut known = Known::new(design, lib, id);
+    let mut known = Known::new(design, lib, id, modules);
     for item in items(inst).iter().filter(|i| !i.scope.is_empty()) {
         if let Some(node) = item.node(lib) {
             let labels = labels(&node).map(|l| format!("{}.{l}", item.scope));
@@ -510,6 +642,42 @@ fn block_decls_text(inst: &Instance, lib: &Library, known: &Known, types: &Types
     out
 }
 
+/// `#(...)` for a cell whose module is not in the design.
+fn overrides(p: &mut Printer, params: &[Param], types: &Types) {
+    let set = params.iter().filter(|q| !q.local).filter_map(|q| {
+        let value = match &q.value {
+            ParamValue::Value(v, ty) => typed_value(v, ty, types),
+            ParamValue::Type(ty) => type_text(ty, types).0,
+            _ => return None,
+        };
+        Some((q.name.as_str(), value))
+    });
+    for (i, (name, value)) in set.enumerate() {
+        if i == 0 {
+            p.push("#", SyntaxKind::Hash, SyntaxKind::ParamAssign);
+            p.push("(", SyntaxKind::LParen, SyntaxKind::ParamAssign);
+        } else {
+            p.push(",", SyntaxKind::Comma, SyntaxKind::ParamAssign);
+        }
+        // `$1` stands for the first one given by position.
+        if name.starts_with('$') {
+            push_text(p, &value, SyntaxKind::ParamAssign);
+            continue;
+        }
+        p.push(".", SyntaxKind::Dot, SyntaxKind::NamedArg);
+        p.push(ident(name), ident_kind(&ident(name)), SyntaxKind::Name);
+        p.push("(", SyntaxKind::LParen, SyntaxKind::NamedArg);
+        push_text(p, &value, SyntaxKind::NamedArg);
+        p.push(")", SyntaxKind::RParen, SyntaxKind::NamedArg);
+    }
+    if p.toks
+        .last()
+        .is_some_and(|t| t.parent != SyntaxKind::TypeName)
+    {
+        p.push(")", SyntaxKind::RParen, SyntaxKind::ParamAssign);
+    }
+}
+
 #[derive(Default)]
 struct Body {
     /// Assignments, procedural blocks and instances.
@@ -561,11 +729,15 @@ fn body(
                     rename.ports = design[c].ports.iter().map(|p| p.name.clone()).collect();
                 }
                 let mut sub = Printer::new(Some(&rename));
+                attributes(&mut sub, child.map_or(&[], |c| &design[c].attributes));
                 sub.push(
                     ident(&type_name),
                     ident_kind(&ident(&type_name)),
                     SyntaxKind::TypeName,
                 );
+                if let Some(c) = child.filter(|&c| design[c].kind == InstanceKind::Blackbox) {
+                    overrides(&mut sub, &design[c].params, types);
+                }
                 if is_primitive(lib, &type_name) {
                     let delay = |n: &SyntaxNode| {
                         !matches!(n.kind(), SyntaxKind::TypeName | SyntaxKind::HierInstance)
@@ -587,7 +759,7 @@ fn body(
                     .is_some_and(|p| p.kind() == SyntaxKind::NetDecl);
                 let name = ast::name_of(&node).unwrap_or_default();
                 let target = rename.object(&name).unwrap_or(name);
-                let value = ast::exprs(&node).into_iter().last();
+                let value = ast::last_expr(&node);
                 // Parameters are declared after the ports.
                 let closed = |e: &SyntaxNode| names_in(e).next().is_none();
                 if let Some(e) = value.as_ref().filter(|_| !net) {
@@ -627,7 +799,9 @@ fn body(
                 }
                 sub.push(";", SyntaxKind::Semi, SyntaxKind::ContinuousAssign);
             }
-            _ => sub.node(&node),
+            // Yosys takes no attributes on these.
+            SyntaxKind::ContinuousAssign => sub.node(&node),
+            _ => annotated(&mut sub, &node),
         }
         out.toks.extend(sub.toks);
     }
@@ -645,8 +819,11 @@ fn module(
     let inst = &design[spec.inst];
     let def = inst.definition.as_str();
     let decl = lib.find(def).map(|d| d.node.clone());
-    let mut known = known_names(design, lib, spec.inst);
+    let mut known = known_names(design, lib, spec.inst, names);
     for &c in &inst.children {
+        if interface_ports(inst).iter().any(|p| p.interface == c) {
+            continue;
+        }
         let child = &design[c];
         if let Some(rel) = child
             .path
@@ -658,6 +835,8 @@ fn module(
     }
     let module_types = module_types(decl.as_ref(), &inst.params);
     let types = Types::new(def, &module_types, &known.declared);
+    unsupported::paths(lib, inst, &known, diagnostics);
+    unsupported::arrays(lib, inst, &known, names, design, diagnostics);
     unsupported::connections(design, lib, inst, &types, diagnostics);
     unsupported::copies(design, lib, inst, &types, diagnostics);
     unsupported::enum_methods(lib, inst, &known, &types, diagnostics);
@@ -668,6 +847,10 @@ fn module(
     } else {
         (SyntaxKind::KwModule, SyntaxKind::KwEndmodule)
     };
+    // Yosys takes no attributes on interfaces.
+    if open == SyntaxKind::KwModule {
+        attributes(p, &inst.module_attributes);
+    }
     p.push(
         if open == SyntaxKind::KwModule {
             "module"
@@ -689,7 +872,22 @@ fn module(
         }
         let name = ident(&port.name);
         let decl = match (&port.ty, port.direction) {
-            (_, Direction::Interface) | (None, _) => format!("interface {name}"),
+            (_, Direction::Interface) | (None, _) => {
+                let mut elements = interface_ports(inst).iter().filter(|p| p.port == port.name);
+                match elements.next() {
+                    Some(first) => {
+                        let last = elements.next_back().unwrap_or(first);
+                        let dims = first.index.iter().zip(&last.index);
+                        let dims: String = dims.map(|(l, r)| format!("[{l}:{r}]")).collect();
+                        let bound = names.get(&first.interface);
+                        let ty = ident(bound.unwrap_or(&design[first.interface].definition));
+                        let gap = if ty.starts_with('\\') { " " } else { "" };
+                        let modport = first.modport.iter().map(|m| format!("{gap}.{}", ident(m)));
+                        format!("{ty}{} {name} {dims}", modport.collect::<String>())
+                    }
+                    None => format!("interface {name}"),
+                }
+            }
             (Some(ty), dir) => {
                 let (t, u) = type_text(ty, &types);
                 let net = inst
@@ -703,6 +901,7 @@ fn module(
                 format!("{d}{w} {t} {name} {u}{default}")
             }
         };
+        attributes(p, &port.attributes);
         push_text(p, &decl, SyntaxKind::AnsiPort);
         p.toks
             .extend(body.initial.remove(&port.name).unwrap_or_default());
@@ -712,17 +911,26 @@ fn module(
     // Source order: types use parameters and parameters use types.
     let mut params: Vec<&Param> = inst.params.iter().collect();
     let mut after_signals = Vec::new();
+    let first = |path: &str| path.split(['.', '[']).next().unwrap_or(path).to_string();
+    let mut read: HashSet<String> = known.objects.iter().map(|o| first(o)).collect();
+    read.extend(known.objects.iter().cloned());
+    let own = decl.as_ref().map(|d| Item {
+        node: SyntaxNodePtr::new(d),
+        unit: 0,
+        scope: String::new(),
+        consts: Vec::new(),
+    });
     for c in decl.iter().flat_map(|d| d.children()) {
-        if is_function(c.kind()) && names_in(&c).any(|n| known.objects.contains(&n)) {
-            after_signals.push(c);
-        } else if matches!(
-            c.kind(),
-            SyntaxKind::ImportDecl
-                | SyntaxKind::TypedefDecl
-                | SyntaxKind::FunctionDecl
-                | SyntaxKind::TaskDecl
-                | SyntaxKind::LetDecl
-        ) {
+        if let Some(own) = own.as_ref().filter(|_| is_function(c.kind())) {
+            let rename = ItemNames::new(&known, own, &c, &types);
+            let mut sub = Printer::new(Some(&rename));
+            sub.node(&c);
+            if names_in(&c).any(|n| read.contains(&n)) {
+                after_signals.extend(sub.toks);
+            } else {
+                p.toks.extend(sub.toks);
+            }
+        } else if matches!(c.kind(), SyntaxKind::ImportDecl | SyntaxKind::TypedefDecl) {
             p.node(&c);
         } else if matches!(c.kind(), SyntaxKind::ParamDecl | SyntaxKind::ParamPortList) {
             let spans: HashSet<Span> = c.descendants().filter_map(|n| lib.span(&n)).collect();
@@ -758,37 +966,10 @@ fn module(
         }
     }
     signals(p, inst, &types, &mut body.initial);
-    for f in &after_signals {
-        p.node(f);
-    }
+    p.toks.extend(after_signals);
     p.toks.extend(blocks.functions);
-    for m in &inst.modports {
-        let members: Vec<String> = m
-            .members
-            .iter()
-            .map(|(n, d)| {
-                let d = match d {
-                    Direction::In => "input",
-                    Direction::Out => "output",
-                    Direction::Ref => "ref",
-                    _ => "inout",
-                };
-                format!("{d} {}", ident(n))
-            })
-            .collect();
-        push_text(
-            p,
-            &format!("modport {} (", ident(&m.name)),
-            SyntaxKind::ModportDecl,
-        );
-        for (i, mem) in members.iter().enumerate() {
-            if i > 0 {
-                p.push(",", SyntaxKind::Comma, SyntaxKind::ModportItem);
-            }
-            push_text(p, mem, SyntaxKind::ModportPort);
-        }
-        p.push(")", SyntaxKind::RParen, SyntaxKind::ModportItem);
-        p.push(";", SyntaxKind::Semi, SyntaxKind::ModportDecl);
+    for d in decl.iter() {
+        ast::children(d, SyntaxKind::ModportDecl).for_each(|m| p.node(&m));
     }
     p.toks.extend(body.toks);
     p.push(
@@ -833,13 +1014,13 @@ fn elaborated(design: &Design, lib: &Library) -> Verilog {
         .iter()
         .filter(|d| d.kind == DefKind::Package)
     {
-        p.node(&d.node);
+        annotated(&mut p, &d.node);
     }
-    let (specs, names) = specializations(design);
+    let (specs, names) = specializations(design, false);
     let used = primitives(design, lib, &specs);
     for d in lib.definitions.iter() {
         if d.kind == DefKind::Primitive && used.contains(&d.name) {
-            p.node(&d.node);
+            annotated(&mut p, &d.node);
         }
     }
     let mut diagnostics = Vec::new();

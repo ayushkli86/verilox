@@ -1,0 +1,14 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a package exports the declaration that it sees under a name: that of an import of the name before those of wildcard imports, and none for a name that only a function of it declares"
+input_file: tests/fixtures/elab/package_export_import.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam X = 1
+  localparam Y = 12
+  localparam Z = 6
+-- specializations --
+top: 1

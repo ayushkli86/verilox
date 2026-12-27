@@ -1,0 +1,30 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a primitive whose output leaves its first value once and for all, with and without an initial value"
+input_file: tests/fixtures/dataflow/udp_first_value.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 33:9 the table of primitive 'stuck' is not followed, its output has an unknown value
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by top.p, top.s
+top.d
+  comb input
+  read by top.q
+top.p
+  initial initial @31:8 <- 1'b1
+  latch always_latch @31:8 <- (top.clk ? 1'b0 : hold)
+top.q
+  comb assign @32:10 <- ~top.d
+top.s
+  comb assign @33:9 <- unknown(top.clk)
+-- latches --
+top.p: (top.clk ? 1'b0 : hold)
+-- cones --
+fan-out of top.clk: top.p, top.s
+fan-out of top.d: top.q
+fan-in of top.p: top.clk
+fan-in of top.q: top.d
+fan-in of top.s: top.clk

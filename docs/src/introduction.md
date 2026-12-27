@@ -7,7 +7,11 @@ signal and what it feeds, which registers, latches, memories and state
 machines the code describes. It can also edit the source, and write the
 design back out exactly as written, normalized or as RTLIL for Yosys.
 
-It works in stages, each usable on its own:
+If you are new to verilox, start with
+[Your first design in ten minutes](tutorial.md). The recipes each solve one task,
+and the reference describes every part in full.
+
+verilox works in stages, each usable on its own:
 
 1. **Preprocess**: macros, includes and conditional compilation, with a
    source map from every token back to where it came from. Text between

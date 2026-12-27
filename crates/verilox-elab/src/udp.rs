@@ -13,7 +13,7 @@ use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::Elab;
 use crate::ir::{BinaryOp, Edge, Event, Expr, ExprKind, Process, ProcessKind, Stmt, UnaryOp};
-use crate::lower::slice_expr;
+use crate::lower::{concat, terminal};
 use crate::scope::Env;
 
 /// LRM 29.3.4: simulators need not take more inputs.
@@ -336,7 +336,7 @@ impl Primitive {
         let behavior = match rows {
             Some(rows) if (1..=MAX_INPUTS).contains(&inputs) && !rows.is_empty() => {
                 if sequential {
-                    behavior(inputs, &rows)
+                    behavior(inputs, &rows, initial(node))
                 } else {
                     let goal = |now| rows.iter().find(|r| r.matches(now, None, 0));
                     let goals = (0..1 << inputs).map(|now| goal(now).map_or(X, |r| r.next));
@@ -393,6 +393,16 @@ fn next(levels: &[&Row], edges: &[&Row], now: usize, changed: usize, state: usiz
     }
 }
 
+/// [`next`] for an output that is x: only entries for any state apply.
+fn next_from_x(levels: &[&Row], edges: &[&Row], now: usize, changed: usize) -> Option<bool> {
+    let any = |r: &&&Row| (0..2).all(|state| r.matches(now, Some(changed), state));
+    match levels.iter().chain(edges).find(any)?.next {
+        ZERO => Some(false),
+        ONE => Some(true),
+        _ => None,
+    }
+}
+
 /// What all the changes seen so far allow, by the values of the inputs.
 struct Seen(Vec<Goal>);
 
@@ -410,7 +420,7 @@ impl Seen {
     }
 }
 
-fn behavior(inputs: usize, rows: &[Row]) -> Behavior {
+fn behavior(inputs: usize, rows: &[Row], initial: Option<Bit>) -> Behavior {
     let (levels, edges): (Vec<&Row>, Vec<&Row>) = rows.iter().partition(|r| r.level_sensitive());
     let mut changes = Vec::new();
     for now in 0..1usize << inputs {
@@ -436,7 +446,32 @@ fn behavior(inputs: usize, rows: &[Row]) -> Behavior {
         }
         reached = then;
     }
+    // What the output starts with may never come back.
+    let mut first = Vec::new();
+    if let Some(v) = initial {
+        let v = usize::from(v == Bit::One);
+        reached.iter_mut().for_each(|r| r[v] = true);
+    } else {
+        for (now, reached) in reached.iter_mut().enumerate() {
+            for changed in 0..inputs {
+                if let Some(to) = next_from_x(&levels, &edges, now, changed) {
+                    reached[usize::from(to)] = true;
+                    first.push((now, changed, usize::from(!to), to));
+                }
+            }
+        }
+    }
+    let mut more = true;
+    while std::mem::take(&mut more) {
+        for &(now, changed, state, to) in &changes {
+            if reached[now ^ 1 << changed][state] && !reached[now][usize::from(to)] {
+                reached[now][usize::from(to)] = true;
+                more = true;
+            }
+        }
+    }
     changes.retain(|&(now, changed, state, _)| reached[now ^ 1 << changed][state]);
+    changes.extend(first);
     if changes.is_empty() {
         return Behavior::Other;
     }
@@ -447,6 +482,9 @@ fn behavior(inputs: usize, rows: &[Row]) -> Behavior {
     }
     if all.fits() {
         let t = tree((0..inputs).collect(), all.0);
+        if t == Tree::Leaf(HOLD) && initial.is_none() {
+            return Behavior::Other;
+        }
         return match t.holds() {
             true => Behavior::Latch(t),
             false => Behavior::Logic(t),
@@ -489,7 +527,8 @@ fn flip_flop(
             let mut forced = false;
             on.all(|&now| {
                 forced |= rest.0[now] & HOLD == 0;
-                rest.0[now] & to(c.value) != 0
+                let loads = up(now, clock) == rising;
+                rest.0[now] & to(c.value) != 0 && (!loads || load.0[now] & to(c.value) != 0)
             }) && forced
         };
         let control = (0..inputs)
@@ -556,26 +595,12 @@ impl Elab<'_> {
             Some(indices) => indices.len() as u32,
             None => 1,
         };
-        let terminals: Vec<Option<SyntaxNode>> = list
-            .children()
-            .map(|a| ast::exprs(&a).into_iter().next())
-            .collect();
+        let terminals: Vec<Option<SyntaxNode>> =
+            list.children().map(|a| ast::first_expr(&a)).collect();
         let Some(Some(output)) = terminals.first() else {
             return Vec::new();
         };
-        let targets = Expr {
-            width: 0,
-            signed: false,
-            span: dflt,
-            kind: ExprKind::Concat(self.lower_lhs(env, output, dflt)),
-        };
-        let targets = Expr {
-            width: match &targets.kind {
-                ExprKind::Concat(v) => v.iter().fold(0, |w, e| w.saturating_add(e.width)),
-                _ => 0,
-            },
-            ..targets
-        };
+        let targets = concat(self.lower_lhs(env, output, dflt), dflt);
         let mut inputs: Vec<Expr> = Vec::new();
         for at in 1..=p.inputs {
             inputs.push(match terminals.get(at) {
@@ -598,16 +623,11 @@ impl Elab<'_> {
                 ),
             );
         }
+        self.check_terminals(std::iter::once(&targets).chain(&inputs), count);
         let mut out = Vec::new();
         for k in 0..count {
-            // LRM 23.3.3.5: the last instance takes the rightmost bits.
-            let bit = |e: &Expr| match e.width {
-                1 => e.clone(),
-                w if w == count => slice_expr(e, count - 1 - k, 1),
-                _ => slice_expr(e, 0, 1),
-            };
-            let inputs: Vec<Expr> = inputs.iter().map(bit).collect();
-            out.extend(p.processes(&inputs, bit(&targets), dflt, scope));
+            let inputs: Vec<Expr> = inputs.iter().map(|e| terminal(e, count, k)).collect();
+            out.extend(p.processes(&inputs, terminal(&targets, count, k), dflt, scope));
         }
         out
     }
@@ -628,6 +648,7 @@ impl Primitive {
         let process = |kind, events, body| Process {
             kind,
             events,
+            implicit: false,
             body,
             scope: scope.to_string(),
             span,

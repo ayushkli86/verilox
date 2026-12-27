@@ -4,7 +4,9 @@ description: "the clock is the edge the block does not test, wherever it is list
 input_file: tests/fixtures/dataflow/clock_async_set_reset.sv
 ---
 == diagnostics ==
-(none)
+W-RESET-HOLD 12:3 reset on negedge 'rst_n' leaves 'kept' unchanged, so it acts as an enable
+W-RESET-HOLD 12:3 reset on posedge 'set' leaves 'kept' unchanged, so it acts as an enable
+W-RESET-STYLE 22:3 each of posedge 'clk', posedge 'set' loads 'unclear' like a clock
 == output ==
 -- signals --
 top.clk
@@ -20,16 +22,16 @@ top.d
   comb input
   read by top.q, top.kept, top.unclear
 top.q
-  register always_ff @9:3 <- (!top.rst_n ? 1'b0 : (top.set ? 1'b1 : top.d))
+  register always_ff @12:3 <- (!top.rst_n ? 1'b0 : (top.set ? 1'b1 : top.d))
 top.kept
-  register always_ff @9:3 <- (!top.rst_n ? hold : (top.set ? hold : top.d))
+  register always_ff @12:3 <- (!top.rst_n ? hold : (top.set ? hold : top.d))
 top.zero
-  register always_ff @16:3 <- 1'b0
+  register always_ff @19:3 <- 1'b0
 top.unclear
-  register always_ff @19:3 <- top.d
+  register always_ff @22:3 <- top.d
 -- registers --
 top.q: clock posedge top.clk, async reset when !top.rst_n to 1'b0, async reset when top.set to 1'b1, next top.d
-top.kept: clock posedge top.clk, enable !!top.rst_n && !top.set, next top.d
+top.kept: clock posedge top.clk, enable !(!top.rst_n) && !top.set, next top.d
 top.zero: clock posedge top.clk, next 1'b0
 top.unclear: next top.d
 -- cones --

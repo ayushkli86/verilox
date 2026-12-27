@@ -1,31 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
+mod interfaces;
 mod modules;
+mod packages;
 mod share;
 
+use std::cell::{Cell, OnceCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use verilox_const::LogicVec;
-use verilox_diag::{Code, Diagnostic};
+use verilox_diag::{Code, Diagnostic, Severity};
 use verilox_hir::internal as ast;
+use verilox_hir::internal::{with_large_stack, with_stack};
 use verilox_hir::{DefKind, Definition, Library};
 use verilox_span::Span;
-use verilox_syntax::internal::SyntaxNodePtr;
+use verilox_syntax::internal::{green_text, GreenNodeData, SyntaxNodePtr};
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
-use crate::eval::{literal_too_wide, literal_value, ConstCall, Reads};
-use crate::ir::SignalId;
-use crate::lower::{flatten, pull, supply};
-use crate::scope::{Env, Frame, FrameId, Modport, Sym};
-use crate::ty::{Base, Ty, Value};
-use crate::unroll::UNROLL_NODES;
-use crate::{
-    Design, Direction, Instance, InstanceId, InstanceKind, Instances, Item, Options, Param,
-    ParamValue, Port, Scope, Signal, SignalKind,
+use crate::eval::{
+    bits_text, literal_too_wide, literal_value, real_bits, real_of, string_bits, string_ty,
+    unflatten, ConstCall, Literal, Missing, Reads, Shape,
 };
+use crate::inline::Header;
+use crate::ir::{CaseKind, SignalId};
+use crate::list::List;
+use crate::lower::{flatten, is_relation, pull, supply, total_width};
+use crate::scope::{Env, Frame, FrameId, Sym};
+use crate::ty::{Base, Ty, Value};
+use crate::unroll::{INITIAL_NODES, UNROLL_NODES};
+use crate::{
+    Attribute, Design, Direction, Instance, InstanceId, InstanceKind, Instances, Item, Options,
+    Param, ParamValue, Port, Scope, Signal, SignalKind,
+};
+use interfaces::{Bindings, Declared};
 use modules::{Interface, Module, Open};
-use share::{Context, Copied, Finished};
+use packages::{Exports, Offers};
+pub(crate) use share::Copied;
+use share::{inputs_key, Context, Finished};
 
 /// Net types that give an undriven port a value.
 const PULLED_PORT: &[SyntaxKind] = &[
@@ -36,15 +48,36 @@ const PULLED_PORT: &[SyntaxKind] = &[
     SyntaxKind::KwSupply1,
 ];
 const MAX_DEPTH: usize = 256;
+/// Deepest that instances nest on the stack of the caller.
+const MAX_DEPTH_HERE: usize = 40;
 const MAX_ITERATIONS: usize = if cfg!(fuzzing) { 1 << 10 } else { 1 << 16 };
 const MAX_INSTANCES: usize = 1 << 20;
 
-/// A parameter override value, evaluated where the override is written.
+/// A parameter override, evaluated where it is written unless its value
+/// depends on the type of the parameter.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum OvrVal {
     Value(Value, Ty),
     Type(Ty),
+    /// Until the parameter is declared.
+    Written(Rc<Written>),
     Empty,
+}
+
+/// An expression with the scope it is written in.
+#[derive(Debug)]
+pub(crate) struct Written {
+    node: SyntaxNode,
+    env: Env,
+    /// What its names stand for.
+    names: Vec<Option<Sym>>,
+}
+
+impl PartialEq for Written {
+    /// Whether both have the same value for every type.
+    fn eq(&self, other: &Written) -> bool {
+        self.node.green() == other.node.green() && self.names == other.names
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -55,14 +88,52 @@ pub(crate) struct Override {
     span: Option<Span>,
 }
 
+/// How a parameter is declared: its type, `None` for the type of the value
+/// (LRM 6.20.2), and the sign written without a type.
+#[derive(Clone)]
+pub(crate) struct ParamType {
+    ty: Option<Ty>,
+    signed: Option<bool>,
+}
+
 type Inherited = Vec<(Vec<String>, OvrVal, Option<Span>)>;
-type IfaceBindings = HashMap<String, (Option<InstanceId>, Option<String>)>;
 
 struct Defparam {
-    path: Vec<String>,
+    target: SyntaxNode,
+    /// Where the target is in the instance around it, once its indices are
+    /// known.
+    path: Option<Vec<String>>,
     value: SyntaxNode,
     env: Env,
     span: Option<Span>,
+}
+
+/// A parameter value that the sources give from outside the design.
+struct Given {
+    path: Vec<String>,
+    val: OvrVal,
+    span: Option<Span>,
+    used: bool,
+}
+
+/// The names that the items of one scope declare, collected when first needed.
+struct ScopeNames<'n> {
+    nodes: &'n [SyntaxNode],
+    names: OnceCell<HashSet<String>>,
+}
+
+impl<'n> ScopeNames<'n> {
+    fn new(nodes: &'n [SyntaxNode]) -> Self {
+        ScopeNames {
+            nodes,
+            names: OnceCell::new(),
+        }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        let names = self.names.get_or_init(|| declared_names(self.nodes));
+        names.contains(name)
+    }
 }
 
 struct Pending {
@@ -72,19 +143,70 @@ struct Pending {
     def: Definition,
 }
 
+/// The module instances of an instance, which are elaborated after its items.
+#[derive(Default)]
+pub(crate) struct Awaited {
+    pending: Vec<Pending>,
+    /// The scopes that declare each name, collected when first needed.
+    names: OnceCell<HashMap<String, Vec<FrameId>>>,
+}
+
+impl Awaited {
+    fn contains(&self, frame: FrameId, name: &str) -> bool {
+        let names = self.names.get_or_init(|| {
+            let mut names: HashMap<String, Vec<FrameId>> = HashMap::new();
+            for p in &self.pending {
+                if let (Some(name), Some(f)) = (ast::name_of(&p.hier), p.env.frames.last()) {
+                    names.entry(name).or_default().push(*f);
+                }
+            }
+            names
+        });
+        names.get(name).is_some_and(|f| f.contains(&frame))
+    }
+}
+
+/// What is found under a name around an instance.
+pub(crate) enum Near {
+    Scope(Sym),
+    /// An instance that is not elaborated yet.
+    Awaited,
+}
+
+/// The port connections of instances that one name creates.
+struct Connected {
+    hier: SyntaxNode,
+    name: String,
+    conns: HashMap<String, Conn>,
+    bound: Vec<Bindings>,
+    ids: Vec<InstanceId>,
+}
+
+/// What names a member of an instance that is not elaborated yet.
+enum Deferred {
+    Item(SyntaxNode),
+    Connections(Connected),
+}
+
 pub(crate) struct InstState {
     pub id: InstanceId,
     pub nettype_none: bool,
     key: String,
     context: Context,
     overrides: Vec<Override>,
+    /// The overrides whose values are known, for [`Elab::param_types`].
+    bound: String,
     used: Vec<bool>,
     positional: usize,
     has_port_list: bool,
     pending: Vec<Pending>,
+    /// Those of `pending` while they are elaborated.
+    pub awaited: Option<Rc<Awaited>>,
+    connections: Vec<(Env, Connected)>,
     pub checks: Vec<(Env, SyntaxNode)>,
     defparams: Vec<Defparam>,
     inherited: Inherited,
+    ifaces: Bindings,
     port_order: Vec<(String, Option<Span>)>,
     port_dirs: HashMap<String, Direction>,
     blackboxes: Vec<(Env, SyntaxNode, Vec<InstanceId>)>,
@@ -103,13 +225,17 @@ impl InstState {
             key: String::new(),
             context: Context::default(),
             overrides: Vec::new(),
+            bound: String::new(),
             used: Vec::new(),
             positional: 0,
             has_port_list: false,
             pending: Vec::new(),
+            awaited: None,
+            connections: Vec::new(),
             checks: Vec::new(),
             defparams: Vec::new(),
             inherited: Vec::new(),
+            ifaces: Bindings::new(),
             port_order: Vec::new(),
             port_dirs: HashMap::new(),
             blackboxes: Vec::new(),
@@ -132,7 +258,7 @@ struct Spawn<'d> {
     path: String,
     parent: Option<InstanceId>,
     overrides: Vec<Override>,
-    ifaces: IfaceBindings,
+    ifaces: Bindings,
     span: Option<Span>,
     inherited: Inherited,
 }
@@ -155,6 +281,8 @@ pub(crate) enum DeclFrom {
     Implicit,
 }
 
+type Sizes = HashMap<(SyntaxNode, bool), (Vec<FrameId>, Value)>;
+
 pub(crate) struct Elab<'a> {
     pub lib: &'a Library,
     pub(crate) opts: &'a Options,
@@ -165,10 +293,20 @@ pub(crate) struct Elab<'a> {
     pub frames: Vec<Frame>,
     pub unit: FrameId,
     packages: HashMap<String, Option<FrameId>>,
+    given: Vec<Given>,
+    /// What packages export, by their scope.
+    exports: HashMap<FrameId, Exports>,
+    /// What they offer under each name that was looked for.
+    offers: HashMap<String, Offers>,
+    /// The scopes of the packages that are not read to their end.
+    unread: HashSet<FrameId>,
     inst_frames: HashMap<InstanceId, FrameId>,
     /// Copy equal instances instead of elaborating each.
     share: bool,
     finished: HashMap<String, Vec<Finished>>,
+    /// The next parameter with an override that depends on its type, by the
+    /// definition and the overrides whose values are known before it.
+    param_types: HashMap<String, (usize, ParamType)>,
     /// In order of where the copies start.
     copies: Vec<Copied>,
     /// Modules elaborated on their own, by specialization.
@@ -177,15 +315,31 @@ pub(crate) struct Elab<'a> {
     /// Modules being elaborated on their own, outermost first.
     open: Vec<Open>,
     interfaces: HashMap<InstanceId, Rc<Interface>>,
+    /// The interface ports that each definition declares.
+    declared_ports: HashMap<SyntaxNode, Rc<Vec<Declared>>>,
     /// Instances that references through other instances name.
     parts: HashMap<(InstanceId, InstanceId), InstanceId>,
     pub stack: Vec<InstState>,
     blackboxed: HashSet<String>,
+    /// Set when instances nest too deeply for the stack in use; `None` on a
+    /// large one.
+    too_deep_here: Option<Rc<Cell<bool>>>,
+    /// Modules that were inside themselves at the deepest level: the other
+    /// instances in them do not end either.
+    endless: HashSet<String>,
     /// Whether any `let` is declared, so expressions may stand for one.
     pub(crate) has_lets: bool,
+    /// How many lets and default arguments the current item expanded.
+    pub(crate) expansions: usize,
+    /// The headers of functions and tasks being read, innermost last.
+    pub(crate) headers: Vec<(Header, SyntaxNode, Vec<FrameId>)>,
+    /// How many were read for the outermost.
+    pub(crate) headers_read: usize,
+    /// Whether a modport has port expressions.
+    pub(crate) has_port_exprs: bool,
     /// Items that name a member of an instance still being elaborated, such
     /// as a sibling declared later, lowered again once the design is done.
-    deferred: Vec<(Vec<InstanceId>, bool, Env, SyntaxNode)>,
+    deferred: Vec<(Vec<InstanceId>, bool, Env, Deferred)>,
     /// Set when a name is missing from an instance still being elaborated.
     pub(crate) later: bool,
     pub(crate) finalizing: bool,
@@ -196,6 +350,13 @@ pub(crate) struct Elab<'a> {
     /// The statement whose event control starts the `always` block being
     /// lowered, or its first statement.
     pub(crate) timing: Option<SyntaxNode>,
+    /// Whether an `initial` or `final` procedure is being lowered.
+    pub(crate) once: bool,
+    /// Where an expression is reported as not followed. Such a report is
+    /// dropped when the design has an error, which can be the reason.
+    pub(crate) unknown: HashSet<Span>,
+    /// The static variables declared in the procedure being lowered.
+    pub(crate) statics: Vec<crate::statics::Static>,
     /// Instance and position of each `pullup` and `pulldown`.
     pub(crate) pulls: Vec<(InstanceId, Span)>,
     pub(crate) primitives: HashMap<SyntaxNode, Rc<crate::udp::Primitive>>,
@@ -206,10 +367,14 @@ pub(crate) struct Elab<'a> {
     /// Syntax nodes the procedural `for` loops being lowered may still
     /// unroll: shared by one instance, or by one loop nest outside instances.
     pub unroll_left: Option<usize>,
+    /// The same for loops in `initial` blocks, in the whole design.
+    pub initial_left: usize,
     pub jumps: crate::unroll::Jumps,
     /// Spans already reported by the checks of constant expressions and
     /// type names, which see one node several times.
     pub(crate) const_seen: HashSet<Span>,
+    /// Items searched for repeated conditions and operands.
+    pub(crate) searched: HashSet<Span>,
     /// Names of classes and covergroups, and of forward typedefs, in all
     /// files. Filled on first use.
     pub(crate) opaque: Option<(HashSet<String>, HashSet<String>)>,
@@ -223,22 +388,52 @@ pub(crate) struct Elab<'a> {
     pub reads: Vec<Reads>,
     /// Steps the constant function evaluation in progress may still take.
     pub steps_left: Option<u64>,
-    /// Whether the evaluation in progress stopped at its depth, which is
-    /// reported already.
-    pub too_deep: bool,
+    /// Whether an expression that has to be constant is being evaluated, and
+    /// what in it was found to have no value.
+    pub(crate) watched: bool,
+    pub(crate) missing: Option<Missing>,
+    /// Whether the evaluation in progress stopped at a limit that is reported
+    /// already.
+    pub stopped: bool,
+    /// The counts, bounds and widths known inside the one being evaluated,
+    /// by whether what has no value is noted, with the scope they are in.
+    pub(crate) sizes: Option<Sizes>,
+    /// The assignments and increments inside the expressions of constant
+    /// functions.
+    pub(crate) effects: HashMap<SyntaxNode, Rc<[SyntaxNode]>>,
     /// Names of lowered functions by instance, declaration and the values of
     /// the arguments they are lowered for.
     pub lowered_fns: HashMap<(InstanceId, SyntaxNode, Vec<FrameId>, String), String>,
+    /// Names of lowered functions, with the last number given to each.
+    pub fn_names: HashMap<(InstanceId, String), u32>,
     /// Result type of the function body being lowered.
     pub fn_result: Option<Ty>,
     /// Index of each file's tree root in the library.
     roots: HashMap<SyntaxNode, usize>,
+    /// Literals by the address of their green node, which `lib` keeps alive
+    /// and which equal literals of a file share.
+    pub literals: HashMap<*const GreenNodeData, Literal>,
     /// The constants a loop that last unrolled to its end left behind.
     pub loop_exits: HashMap<SyntaxNode, Vec<(String, Value)>>,
+    /// What reads a variable of a module other than as the variable of a loop.
+    pub loop_readers: HashMap<(SyntaxNode, String), Rc<Vec<SyntaxNode>>>,
     /// Set by the loop that just ended because its condition became false.
     pub loop_exit: Option<Vec<(String, Value)>>,
     /// Qualified names of nettypes, whose declarations declare nets.
     nettypes: HashSet<String>,
+}
+
+/// Elaborates on the stack of the caller, or on a large one when the source or
+/// the instances nest deeply.
+pub(crate) fn run(lib: &Library, options: &Options, share: bool) -> Design {
+    let design = with_stack(lib, |lib| {
+        let too_deep = Rc::new(Cell::new(false));
+        let mut elab = Elab::new(lib, options, share);
+        elab.too_deep_here = Some(Rc::clone(&too_deep));
+        let design = elab.run();
+        (!too_deep.get()).then_some(design)
+    });
+    design.unwrap_or_else(|| with_large_stack(lib, |lib| Elab::new(lib, options, share).run()))
 }
 
 impl<'a> Elab<'a> {
@@ -260,32 +455,49 @@ impl<'a> Elab<'a> {
             frames: vec![Frame::default()],
             unit: 0,
             packages: HashMap::new(),
+            given: Vec::new(),
+            exports: HashMap::new(),
+            offers: HashMap::new(),
+            unread: HashSet::new(),
             inst_frames: HashMap::new(),
             share: share && opts.expand,
             finished: HashMap::new(),
+            param_types: HashMap::new(),
             copies: Vec::new(),
             modules: HashMap::new(),
             module_names: HashMap::new(),
             open: Vec::new(),
             interfaces: HashMap::new(),
+            declared_ports: HashMap::new(),
             parts: HashMap::new(),
             stack: Vec::new(),
             blackboxed: HashSet::new(),
+            too_deep_here: None,
+            endless: HashSet::new(),
             has_lets: false,
+            expansions: 0,
+            headers: Vec::new(),
+            headers_read: 0,
+            has_port_exprs: false,
             deferred: Vec::new(),
             later: false,
             finalizing: false,
             loop_blocks: 0,
             runaway_loops: HashSet::new(),
             timing: None,
+            once: false,
+            unknown: HashSet::new(),
+            statics: Vec::new(),
             pulls: Vec::new(),
             primitives: HashMap::new(),
             instance_limit_reported: false,
             fallback: lib.units.first().map(|u| Span::new(u.file, 0, 0)),
             cur_unit: None,
             unroll_left: None,
+            initial_left: INITIAL_NODES,
             jumps: crate::unroll::Jumps::default(),
             const_seen: HashSet::new(),
+            searched: HashSet::new(),
             opaque: None,
             specparams: HashSet::new(),
             inlining: crate::inline::Inlining::default(),
@@ -293,13 +505,20 @@ impl<'a> Elab<'a> {
             calls: HashMap::new(),
             reads: Vec::new(),
             steps_left: None,
-            too_deep: false,
+            watched: false,
+            missing: None,
+            stopped: false,
+            sizes: None,
+            effects: HashMap::new(),
             lowered_fns: HashMap::new(),
+            fn_names: HashMap::new(),
+            loop_readers: HashMap::new(),
             fn_result: None,
             loop_exits: HashMap::new(),
             loop_exit: None,
             names: HashSet::new(),
             nettypes: HashSet::new(),
+            literals: HashMap::new(),
             roots: lib
                 .units
                 .iter()
@@ -311,16 +530,19 @@ impl<'a> Elab<'a> {
 
     pub fn run(mut self) -> Design {
         self.check_literals();
+        self.check_redefined();
         let unit_env = Env {
             frames: vec![self.unit],
             ..Env::default()
         };
         let unit_items: Vec<SyntaxNode> = self.lib.unit_items().collect();
         self.items(&unit_env, unit_items, false);
+        self.given_parameters(&unit_env);
         let mut tops = Vec::new();
         for def in self.pick_tops() {
+            let inherited = self.given_for(&def.name);
             if !self.opts.expand {
-                tops.push(self.top_module(&def));
+                tops.push(self.top_module(&def, inherited));
                 continue;
             }
             let id = self.instantiate(Spawn {
@@ -331,28 +553,36 @@ impl<'a> Elab<'a> {
                 overrides: Vec::new(),
                 ifaces: HashMap::new(),
                 span: None,
-                inherited: Vec::new(),
+                inherited,
             });
             tops.push(id);
         }
+        self.unused_given();
         self.finalizing = true;
-        for (chain, nettype_none, env, node) in std::mem::take(&mut self.deferred) {
+        for (chain, nettype_none, env, deferred) in std::mem::take(&mut self.deferred) {
             let last = chain.len() - 1;
             for (k, &i) in chain.iter().enumerate() {
                 self.stack
                     .push(InstState::bare(i, k == last && nettype_none));
             }
-            self.check_item(&env, &node);
+            match deferred {
+                Deferred::Item(node) => self.check_item(&env, &node),
+                Deferred::Connections(c) => _ = self.connect(&env, &c),
+            }
             self.stack.truncate(self.stack.len() - chain.len());
         }
+        let wrong = self.diags.iter().any(|d| d.severity() == Severity::Error);
+        let unknown = self.unknown;
         let mut seen = HashSet::new();
         let diagnostics = self
             .diags
             .into_iter()
+            .filter(|d| !(wrong && d.code == Code::Unfollowed && unknown.contains(&d.span)))
             .filter(|d| seen.insert((d.code, d.span, d.message.clone())))
             .collect();
         Design {
             instances: self.instances,
+            copies: self.copies,
             tops,
             expanded: self.opts.expand,
             diagnostics,
@@ -376,41 +606,110 @@ impl<'a> Elab<'a> {
 
     fn check_literals(&mut self) {
         let mut found = Vec::new();
-        let mut sizes = Vec::new();
         for unit in &self.lib.units {
-            for lit in unit
-                .root
-                .descendants()
-                .filter(|n| n.kind() == SyntaxKind::LiteralExpr)
-            {
-                let text = ast::text(&lit);
-                let shown = match text.char_indices().nth(40) {
-                    Some((i, _)) => format!("{}...", &text[..i]),
-                    None => text.clone(),
-                };
-                if literal_too_wide(&text) {
-                    sizes.push((
-                        self.lib.span(&lit),
-                        format!(
-                            "literal {shown} is wider than {} bits",
-                            verilox_const::MAX_WIDTH
-                        ),
-                    ));
-                    continue;
-                }
-                if let Some((v, true)) = literal_value(&text) {
-                    found.push((
-                        self.lib.span(&lit),
-                        format!("literal {shown} does not fit in {} bits", v.width()),
-                    ));
-                }
+            // Equal literals of a file share one green node.
+            let mut judged = HashSet::new();
+            let faulty = ast::green_nodes(&unit.root, SyntaxKind::LiteralExpr)
+                .filter(|l| judged.insert(std::ptr::from_ref(*l)))
+                .any(|l| literal_fault(&green_text(l)).is_some());
+            if faulty {
+                let nodes = unit.root.descendants();
+                let literals = nodes.filter(|n| n.kind() == SyntaxKind::LiteralExpr);
+                found.extend(
+                    literals
+                        .filter_map(|l| Some((self.lib.span(&l), literal_fault(&ast::text(&l))?))),
+                );
             }
         }
-        for (span, msg) in found {
-            self.diag(Code::LiteralTrunc, span, msg);
+        found.sort_by_key(|(_, (code, _))| *code != Code::LiteralTrunc);
+        for (span, (code, message)) in found {
+            self.diag(code, span, message);
         }
-        for (span, msg) in sizes {
-            self.diag(Code::BadLiteralSize, span, msg);
+    }
+
+    /// LRM 3.13: a name is defined once among the packages, and once among
+    /// the modules, interfaces and primitives. A file read twice defines
+    /// nothing twice.
+    fn check_redefined(&mut self) {
+        let lib = self.lib;
+        let mut seen = HashSet::new();
+        for (old, new) in lib.redefined() {
+            let at = |d: &Definition| lib.span(&ast::child(&d.node, SyntaxKind::Name)?);
+            let (first, Some(span)) = (at(old), at(new)) else {
+                continue;
+            };
+            seen.extend(first);
+            if !seen.insert(span) {
+                continue;
+            }
+            let kind = match new.kind {
+                DefKind::Module => "module",
+                DefKind::Interface => "interface",
+                DefKind::Primitive => "primitive",
+                _ => "package",
+            };
+            let message = format!("{kind} '{}' is defined again", new.name);
+            self.diags.push(
+                Diagnostic::new(Code::ModuleRedefined, span, message)
+                    .with_note(first, "previous definition, which is not used"),
+            );
+        }
+    }
+
+    /// Reads the parameter values that come with the sources, in the scope of
+    /// the compilation unit.
+    fn given_parameters(&mut self, env: &Env) {
+        let Some(node) = ast::parameters(self.lib) else {
+            return;
+        };
+        let Some(values) = ast::child(node, SyntaxKind::ParamValueAssign) else {
+            return;
+        };
+        self.const_names(env, &values, false);
+        for o in self.overrides(env, &values) {
+            let path = o.name.unwrap_or_default();
+            if o.val == OvrVal::Empty {
+                let message = format!("expected a value for parameter '{path}'");
+                self.diag(Code::ExpectedToken, o.span, message);
+                continue;
+            }
+            let path: Vec<String> = path.split('.').map(str::to_string).collect();
+            self.given.retain(|g| g.path != path);
+            self.given.push(Given {
+                path,
+                val: o.val,
+                span: o.span,
+                used: false,
+            });
+        }
+    }
+
+    /// The given values for the top module `top` and what is below it: a
+    /// plain name is a parameter of every top module, and a path can start
+    /// with the name of one.
+    fn given_for(&self, top: &str) -> Inherited {
+        let given = self.given.iter().map(|g| {
+            let path = match g.path.as_slice() {
+                [first, rest @ ..] if first == top && !rest.is_empty() => rest,
+                path => path,
+            };
+            (path.to_vec(), g.val.clone(), g.span)
+        });
+        given.collect()
+    }
+
+    /// Whether `span` is that of a given value, which is `used` if so.
+    fn is_given(&mut self, span: Option<Span>, used: bool) -> bool {
+        let given = self.given.iter_mut().find(|g| g.span == span);
+        given.map(|g| g.used |= used).is_some()
+    }
+
+    fn unused_given(&mut self) {
+        for g in std::mem::take(&mut self.given) {
+            if !g.used {
+                let message = format!("no top module has a parameter '{}'", g.path.join("."));
+                self.diag(Code::ParamUnknown, g.span, message);
+            }
         }
     }
 
@@ -434,23 +733,14 @@ impl<'a> Elab<'a> {
         }
         let mut used = HashSet::new();
         for d in &self.lib.definitions {
-            for n in d
-                .node
-                .descendants()
-                .filter(|n| n.kind() == SyntaxKind::Instantiation)
-            {
-                if let Some(name) =
-                    ast::child(&n, SyntaxKind::TypeName).and_then(|t| ast::path_segments(&t).pop())
-                {
-                    used.insert(name);
-                }
-            }
+            let instantiations = ast::green_nodes(&d.node, SyntaxKind::Instantiation);
+            used.extend(instantiations.filter_map(ast::instantiated));
         }
         let mut tops: Vec<Definition> = self
             .lib
             .definitions
             .iter()
-            .filter(|d| d.kind == DefKind::Module && !d.library && !used.contains(&d.name))
+            .filter(|d| d.kind == DefKind::Module && !d.library && !used.contains(d.name.as_str()))
             .cloned()
             .collect();
         tops.sort_by(|a, b| a.name.cmp(&b.name));
@@ -480,40 +770,23 @@ impl<'a> Elab<'a> {
             if let Some(s) = self.frames[fid].names.get(name) {
                 return Some(s.clone());
             }
-            for i in 0..self.frames[fid].wildcard.len() {
-                let pkg = &self.frames[fid].wildcard[i];
-                let frame = match self.packages.get(pkg) {
-                    Some(f) => *f,
-                    None => {
-                        let pkg = pkg.clone();
-                        self.package_frame(&pkg)
-                    }
-                };
-                if let Some(s) = frame.and_then(|f| self.frames[f].names.get(name)) {
-                    return Some(s.clone());
-                }
+            if let Some((declared, both)) = self.wildcard(fid, name) {
+                let sym = self.frames[declared].names.get(name);
+                return sym.filter(|_| both.is_none()).cloned();
             }
         }
         None
-    }
-
-    pub fn package_sym(&mut self, pkg: &str, name: &str) -> Option<Sym> {
-        let f = self.package_frame(pkg)?;
-        self.frames[f].names.get(name).cloned()
     }
 
     pub fn package_frame(&mut self, name: &str) -> Option<FrameId> {
         if let Some(f) = self.packages.get(name) {
             return *f;
         }
-        let def = self
-            .lib
-            .find(name)
-            .filter(|d| d.kind == DefKind::Package)?
-            .clone();
+        let def = self.lib.find_package(name)?.clone();
         // Inserted first, so that the package can name its own items.
         let frame = self.new_frame();
         self.packages.insert(name.to_string(), Some(frame));
+        self.unread.insert(frame);
         let env = Env {
             frames: vec![self.unit, frame],
             type_prefix: format!("{name}::"),
@@ -523,12 +796,15 @@ impl<'a> Elab<'a> {
         let items: Vec<SyntaxNode> = def.node.children().collect();
         self.items(&env, items, false);
         self.stack = saved;
+        self.unread.remove(&frame);
         Some(frame)
     }
 
     pub fn define(&mut self, env: &Env, name: String, sym: Sym) {
         if let Some(&f) = env.frames.last() {
-            self.frames[f].names.insert(name, sym);
+            let frame = &mut self.frames[f];
+            frame.imported.retain(|(n, _)| *n != name);
+            frame.names.insert(name, sym);
         }
     }
 
@@ -558,14 +834,18 @@ impl<'a> Elab<'a> {
                 ..Context::default()
             },
             used: vec![false; s.overrides.len()],
+            bound: inputs_key(def, &s.overrides, &s.ifaces),
             overrides: std::mem::take(&mut s.overrides),
             positional: 0,
             has_port_list: ast::child(&def.node, SyntaxKind::ParamPortList).is_some(),
             pending: Vec::new(),
+            awaited: None,
+            connections: Vec::new(),
             checks: Vec::new(),
             blackboxes: Vec::new(),
             defparams: Vec::new(),
             inherited: std::mem::take(&mut s.inherited),
+            ifaces: s.ifaces.clone(),
             port_order: Vec::new(),
             port_dirs: HashMap::new(),
             signal_index: HashMap::new(),
@@ -611,19 +891,25 @@ impl<'a> Elab<'a> {
         let node = def.node.clone();
         let parent_unroll = self.unroll_left.replace(UNROLL_NODES);
         let env = self.enter(id, &mut s);
+        let nodes = flatten_regions(node.children().collect());
+        let declared = ScopeNames::new(&nodes);
+        self.subroutines(&env, &nodes);
+        self.prescan_defparams(&env, &nodes);
+        self.instances[id].module_attributes = self.attributes(&env, &ast::attributes(&node));
+        self.instances[id].definition_span = self.lib.span(&node);
 
         let mut body = Vec::new();
         let mut in_header = true;
         for c in node.children() {
             match c.kind() {
                 SyntaxKind::Name | SyntaxKind::EndLabel | SyntaxKind::Attribute => {}
-                SyntaxKind::ImportDecl if in_header => self.import(&env, &c),
+                SyntaxKind::ImportDecl if in_header => self.import(&env, &c, &declared),
                 SyntaxKind::ParamPortList => {
                     self.param_ports(&env, &c);
                 }
                 SyntaxKind::PortList => {
                     in_header = false;
-                    self.ansi_ports(&env, &c, &s.ifaces);
+                    self.ansi_ports(&env, &c);
                 }
                 SyntaxKind::NonAnsiPortList => {
                     in_header = false;
@@ -661,8 +947,28 @@ impl<'a> Elab<'a> {
             .last_mut()
             .map(|st| std::mem::take(&mut st.pending))
             .unwrap_or_default();
-        for p in pending {
+        let awaited = Rc::new(Awaited {
+            pending,
+            ..Awaited::default()
+        });
+        if let Some(st) = self.stack.last_mut() {
+            st.awaited = Some(awaited.clone());
+        }
+        for p in &awaited.pending {
             self.spawn(&p.env, &p.inst, &p.hier, &p.def);
+        }
+        drop(awaited);
+        let connections = match self.stack.last_mut() {
+            Some(st) => {
+                st.awaited = None;
+                std::mem::take(&mut st.connections)
+            }
+            None => Vec::new(),
+        };
+        for (env, c) in connections {
+            if !self.connect(&env, &c) {
+                self.defer(env, Deferred::Connections(c));
+            }
         }
         let checks = self
             .stack
@@ -675,13 +981,9 @@ impl<'a> Elab<'a> {
             self.later = false;
             self.check_item(&env, &node);
             if self.later && !self.finalizing {
-                self.diags.truncate(diags);
+                self.withdraw(diags);
                 self.instances[id].processes.truncate(procs);
-                let none = self.stack.last().is_some_and(|st| st.nettype_none);
-                // Upward names resolve through the same scopes later.
-                let chain = self.scope_chain();
-                self.deferred.push((chain, none, env, node));
-                self.this_unique();
+                self.defer(env, Deferred::Item(node));
             }
         }
         let blackboxes = self
@@ -692,11 +994,50 @@ impl<'a> Elab<'a> {
         for (env, hier, ids) in blackboxes {
             self.lower_blackbox_connections(&env, &hier, &ids);
         }
+        self.unused_defparams(&def.name);
         if let Some(st) = self.stack.pop() {
             self.finish(st, s, loop_blocks);
         }
         self.unroll_left = parent_unroll;
         id
+    }
+
+    /// Drops the diagnostics after the first `keep`, of something that will be
+    /// checked again. An implicit net is created only once.
+    fn withdraw(&mut self, keep: usize) {
+        let dropped = self.diags.split_off(keep);
+        for d in &dropped {
+            self.const_seen.remove(&d.span);
+        }
+        let nets = dropped.into_iter().filter(|d| d.code == Code::ImplicitNet);
+        self.diags.extend(nets);
+    }
+
+    fn defer(&mut self, env: Env, what: Deferred) {
+        let none = self.stack.last().is_some_and(|st| st.nettype_none);
+        // Upward names resolve through the same scopes later.
+        let chain = self.scope_chain();
+        self.deferred.push((chain, none, env, what));
+        // A copy of an instance above would never get it.
+        self.unique_below(0);
+    }
+
+    /// Checks and lowers the connections of instances. False, without a
+    /// diagnostic, when they name an instance that is not elaborated yet.
+    fn connect(&mut self, env: &Env, c: &Connected) -> bool {
+        let Some(&first) = c.ids.first() else {
+            return true;
+        };
+        let diags = self.diags.len();
+        self.later = false;
+        self.check_connections(env, &c.hier, &c.conns, first, c.ids.len(), &c.name);
+        self.lower_connections(env, &c.conns, &c.ids);
+        self.note_interfaces(&c.bound, &c.ids);
+        let done = !self.later || self.finalizing;
+        if !done {
+            self.withdraw(diags);
+        }
+        done
     }
 
     /// Whether an instance above is of the same definition with the same
@@ -706,19 +1047,55 @@ impl<'a> Elab<'a> {
             self.add_module(s, id, plain);
             return false;
         }
-        let key = self.instances[id].specialization();
+        let mut key = self.instances[id].specialization();
+        let mut ports: Vec<_> = s.ifaces.iter().collect();
+        ports.sort_by_key(|p| p.0);
+        for (port, binding) in ports {
+            key.push_str(&format!(" {port}.{:?}", binding.modport));
+            for (_, bound) in &binding.elements {
+                key.push(':');
+                key.push_str(&self.instances[*bound].specialization());
+            }
+        }
         let n = self.stack.len();
-        let recursive = n > MAX_DEPTH || self.stack[..n - 1].iter().any(|st| st.key == key);
+        if self.is_too_deep_here(n) {
+            return true;
+        }
+        let def = &self.instances[id].definition;
+        let above = &self.stack[..n - 1];
+        let same = |st: &InstState| self.instances[st.id].definition == *def;
+        if self.endless.contains(def) && above.iter().any(same) {
+            self.unique_below(0);
+            return true;
+        }
+        let recursive = n > MAX_DEPTH || above.iter().any(|st| st.key == key);
         if let Some(st) = self.stack.last_mut() {
             st.key = key;
         }
         if recursive {
+            if n > MAX_DEPTH {
+                let mut seen = HashSet::new();
+                let open = self.stack.iter();
+                let open = open.map(|st| &self.instances[st.id].definition);
+                let again = open.filter(|def| !seen.insert(*def)).cloned();
+                self.endless.extend(again);
+            }
             let def = &self.instances[id].definition;
             let message = format!("instantiation of '{def}' recurses without end");
             self.diag(Code::RecursiveInst, Some(span), message);
             self.unique_below(0);
         }
         recursive
+    }
+
+    /// Whether instances nest deeper than the stack of the caller is good
+    /// for, so that the design is elaborated again on a larger one.
+    fn is_too_deep_here(&self, depth: usize) -> bool {
+        let Some(found) = &self.too_deep_here else {
+            return false;
+        };
+        found.set(found.get() || depth > MAX_DEPTH_HERE);
+        found.get()
     }
 
     fn unused_overrides(&mut self, def: &str) {
@@ -730,10 +1107,21 @@ impl<'a> Elab<'a> {
             .filter(|(_, u)| !**u)
             .map(|(o, _)| o.clone())
             .collect();
+        let unknown = st.inherited.iter().filter(|(path, ..)| path.len() == 1);
+        let unknown = unknown.map(|(path, val, span)| Override {
+            name: path.first().cloned(),
+            pos: None,
+            val: val.clone(),
+            span: *span,
+        });
+        let unused: Vec<Override> = unused.into_iter().chain(unknown).collect();
         if !unused.is_empty() {
             self.this_unique();
         }
         for o in unused {
+            if self.is_given(o.span, false) {
+                continue;
+            }
             match (&o.name, o.pos) {
                 (Some(n), _) => self.diag(
                     Code::ParamUnknown,
@@ -750,46 +1138,49 @@ impl<'a> Elab<'a> {
         }
     }
 
-    /// Walks the items of one scope in order.
+    /// Declares the functions, tasks and lets among `nodes`: constant
+    /// expressions before them, as in the ports, may call them (LRM 23.8.1).
+    fn subroutines(&mut self, env: &Env, nodes: &[SyntaxNode]) {
+        for item in nodes {
+            let (node, frames) = (item.clone(), env.frames.clone());
+            let sym = match item.kind() {
+                SyntaxKind::FunctionDecl | SyntaxKind::LetDecl => Sym::Func { node, frames },
+                SyntaxKind::TaskDecl => Sym::Task { node, frames },
+                _ => continue,
+            };
+            self.has_lets |= item.kind() == SyntaxKind::LetDecl;
+            if let Some(n) = ast::name_of(item) {
+                self.define(env, n, sym);
+            }
+        }
+    }
+
+    /// Walks the items of one scope in order. The caller has declared the
+    /// subroutines and defparams of a module body.
     pub fn items(&mut self, env: &Env, nodes: Vec<SyntaxNode>, top: bool) {
         let nodes = flatten_regions(nodes);
-        self.prescan_defparams(env, &nodes);
+        if !top {
+            self.subroutines(env, &nodes);
+            self.prescan_defparams(env, &nodes);
+        }
+        let declared = ScopeNames::new(&nodes);
         let mut construct = 0;
         for item in &nodes {
+            self.expansions = 0;
             match item.kind() {
                 SyntaxKind::ParamDecl => self.param_decl(env, item, top, false),
                 SyntaxKind::TypedefDecl => self.typedef(env, item),
                 SyntaxKind::NettypeDecl => self.nettype(env, item),
                 SyntaxKind::FunctionDecl => {
                     self.void_return(item);
-                    if let Some(n) = ast::name_of(item) {
-                        let sym = Sym::Func {
-                            node: item.clone(),
-                            frames: env.frames.clone(),
-                        };
-                        self.define(env, n, sym);
-                    }
+                    self.repetitions(env, item);
                 }
-                SyntaxKind::LetDecl => {
-                    if let Some(n) = ast::name_of(item) {
-                        self.has_lets = true;
-                        let sym = Sym::Func {
-                            node: item.clone(),
-                            frames: env.frames.clone(),
-                        };
-                        self.define(env, n, sym);
-                    }
+                SyntaxKind::TaskDecl => self.repetitions(env, item),
+                SyntaxKind::ImportDecl => self.import(env, item, &declared),
+                SyntaxKind::DataDecl | SyntaxKind::PortDecl if self.is_port_of(item) => {
+                    self.interface_ports(env, item);
                 }
-                SyntaxKind::TaskDecl => {
-                    if let Some(n) = ast::name_of(item) {
-                        let sym = Sym::Task {
-                            node: item.clone(),
-                            frames: env.frames.clone(),
-                        };
-                        self.define(env, n, sym);
-                    }
-                }
-                SyntaxKind::ImportDecl => self.import(env, item),
+                SyntaxKind::ExportDecl => self.export(env, item),
                 SyntaxKind::DataDecl => self.data_decl(env, item),
                 SyntaxKind::NetDecl => self.net_decl(env, item),
                 SyntaxKind::PortDecl => self.port_decl(env, item),
@@ -800,14 +1191,17 @@ impl<'a> Elab<'a> {
                 | SyntaxKind::GateInstantiation
                 | SyntaxKind::NetAlias => self.record(env, item, true),
                 SyntaxKind::Instantiation => self.instantiation(env, item),
-                SyntaxKind::ModportDecl => self.modport(env, item),
+                SyntaxKind::ModportDecl => {
+                    self.modport(env, item);
+                    self.record_check(env, item);
+                }
                 SyntaxKind::LoopGenerate => {
                     construct += 1;
-                    self.loop_generate(env, item, construct, &nodes);
+                    self.loop_generate(env, item, construct, &declared);
                 }
                 SyntaxKind::IfGenerate | SyntaxKind::CaseGenerate => {
                     construct += 1;
-                    self.cond_generate(env, item, construct, &nodes);
+                    self.cond_generate(env, item, construct, &declared);
                 }
                 SyntaxKind::GenerateBlock => self.standalone_block(env, item),
                 _ => {}
@@ -862,7 +1256,7 @@ impl<'a> Elab<'a> {
                         && ty.members.is_empty()
                         && ty.enum_values.is_empty();
                     let ty = (!plain).then(|| Box::new(Ty::clone(ty)));
-                    consts.insert(name.clone(), (value.clone(), ty));
+                    consts.insert(name.clone(), (Value::clone(value), ty));
                 }
             }
         }
@@ -878,43 +1272,25 @@ impl<'a> Elab<'a> {
         if self.stack.is_empty() {
             return;
         }
-        let mut found = Vec::new();
-        for d in nodes
+        let decls = nodes
             .iter()
-            .filter(|n| n.kind() == SyntaxKind::DefparamDecl)
-        {
-            for a in ast::children(d, SyntaxKind::DefparamAssign) {
-                let ex = ast::exprs(&a);
-                let (Some(target), Some(value)) = (ex.first(), ex.get(1)) else {
-                    continue;
-                };
-                let Some(mut path) = member_path(target) else {
-                    continue;
-                };
-                if path.len() > 2 {
-                    self.this_unique();
-                }
-                let span = self.lib.span(&a);
-                let inst_name = self.current().map(|id| self.instances[id].name.clone());
-                if path.len() > 2 && inst_name.as_deref() == path.first().map(String::as_str) {
-                    path.remove(0);
-                }
-                found.push((path, value.clone(), span));
-            }
-        }
-        for (path, value, span) in found {
-            self.diag(
-                Code::Defparam,
-                span,
-                format!(
-                    "defparam of '{}' is deprecated; override the parameter in the instantiation",
-                    path.join(".")
-                ),
+            .filter(|n| n.kind() == SyntaxKind::DefparamDecl);
+        for a in decls.flat_map(|d| ast::children(d, SyntaxKind::DefparamAssign)) {
+            let ex: Vec<SyntaxNode> = ast::exprs(&a).collect();
+            let (Some(target), Some(value)) = (ex.first(), ex.get(1)) else {
+                continue;
+            };
+            let span = self.lib.span(&a);
+            let message = format!(
+                "defparam of '{}' is deprecated; override the parameter in the instantiation",
+                ast::text(target)
             );
+            self.diag(Code::Defparam, span, message);
             if let Some(st) = self.stack.last_mut() {
                 st.defparams.push(Defparam {
-                    path,
-                    value,
+                    target: target.clone(),
+                    path: None,
+                    value: value.clone(),
                     env: env.clone(),
                     span,
                 });
@@ -922,63 +1298,178 @@ impl<'a> Elab<'a> {
         }
     }
 
-    fn import(&mut self, env: &Env, node: &SyntaxNode) {
-        for item in ast::children(node, SyntaxKind::ImportItem) {
-            let mut names: Vec<String> = ast::children(&item, SyntaxKind::Name)
-                .filter_map(|n| ast::name_text(&n))
-                .collect();
-            names.extend(
-                ast::tokens(&item)
-                    .filter(|t| matches!(t.kind(), SyntaxKind::Ident | SyntaxKind::EscapedIdent))
-                    .map(|t| ast::ident_text(&t)),
-            );
-            let Some(pkg) = names.first().cloned() else {
+    /// Finds the paths of the defparams whose indices are known by now.
+    fn defparam_paths(&mut self) {
+        let Some(st) = self.stack.last_mut() else {
+            return;
+        };
+        let id = st.id;
+        if st.defparams.iter().all(|d| d.path.is_some()) {
+            return;
+        }
+        let mut defparams = std::mem::take(&mut st.defparams);
+        for d in defparams.iter_mut().filter(|d| d.path.is_none()) {
+            let Some(mut path) = self.defparam_path(&d.env, &d.target) else {
                 continue;
             };
-            if self.package_frame(&pkg).is_none() {
-                let span = self.lib.span(&item);
-                self.diag(
-                    Code::Undeclared,
-                    span,
-                    format!("undeclared package '{pkg}'"),
+            if path.len() > 2 {
+                self.this_unique();
+            }
+            // LRM 23.8: the path can start with the name of this instance.
+            let own =
+                self.names_itself(&path) || path.len() > 2 && path[0] == self.instances[id].name;
+            d.path = Some(if own {
+                path.split_off(1)
+            } else {
+                d.env.scope.iter().cloned().chain(path).collect()
+            });
+        }
+        if let Some(st) = self.stack.last_mut() {
+            st.defparams = defparams;
+        }
+    }
+
+    /// Whether `path` starts with the name of the module being elaborated.
+    fn names_itself(&self, path: &[String]) -> bool {
+        let (Some(id), [first, _, ..]) = (self.current(), path) else {
+            return false;
+        };
+        let def = &self.instances[id].definition;
+        let items = || self.lib.find(def).map(|d| d.node.children().collect());
+        first == def
+            && items().is_some_and(|n| !declared_names(&flatten_regions(n)).contains(first))
+    }
+
+    /// The defparams for the parameter `name` of the module they are in, with
+    /// their values.
+    fn own_defparams(&mut self, name: &str) -> Inherited {
+        let defparams = match self.stack.last_mut() {
+            Some(st) if !st.defparams.is_empty() => std::mem::take(&mut st.defparams),
+            _ => return Vec::new(),
+        };
+        let (own, others): (Vec<Defparam>, _) = defparams.into_iter().partition(|d| {
+            let names = || Some((ast::last_expr(&d.target)?, ast::name_of(&d.target)?));
+            let path = match names() {
+                Some((base, last)) if d.target.kind() == SyntaxKind::MemberExpr => {
+                    let mut path = ast::path_segments(&base);
+                    path.push(last);
+                    path
+                }
+                _ => ast::path_segments(&d.target),
+            };
+            d.env.scope.is_empty()
+                && path.last().is_some_and(|n| n == name)
+                && (path.len() == 1 || path.len() == 2 && self.names_itself(&path))
+        });
+        if let Some(st) = self.stack.last_mut() {
+            st.defparams = others;
+        }
+        let mut found = Vec::new();
+        for d in own {
+            if let Some(later) = self.undeclared_name(&d.env, &d.value) {
+                let message = format!(
+                    "defparam of '{}' is not followed, '{later}' is not declared before '{name}'",
+                    ast::text(&d.target)
                 );
+                self.diag(Code::Unfollowed, d.span, message);
                 continue;
             }
-            if ast::has_token(&item, SyntaxKind::Star) {
-                if let Some(f) = env.frames.last() {
-                    if !self.frames[*f].wildcard.contains(&pkg) {
-                        self.frames[*f].wildcard.push(pkg);
-                    }
-                }
-            } else if let Some(name) = names.get(1).cloned() {
-                match self.package_sym(&pkg, &name) {
-                    Some(sym) => self.define(env, name, sym),
-                    None => {
-                        let span = self.lib.span(&item);
-                        self.diag(
-                            Code::Undeclared,
-                            span,
-                            format!("undeclared identifier '{pkg}::{name}'"),
-                        );
-                    }
-                }
+            found.push((Vec::new(), self.ovr_value(&d.env, &d.value), d.span));
+        }
+        found
+    }
+
+    /// The first plain name in `e` that nothing has declared yet.
+    fn undeclared_name(&mut self, env: &Env, e: &SyntaxNode) -> Option<String> {
+        let names = e
+            .descendants()
+            .filter(|n| n.kind() == SyntaxKind::NameExpr)
+            .filter_map(|n| match ast::path_segments(&n).as_mut_slice() {
+                [name] => Some(std::mem::take(name)),
+                _ => None,
+            });
+        names.into_iter().find(|n| self.lookup(env, n).is_none())
+    }
+
+    /// The names of a hierarchical path, with the indices of instance arrays
+    /// and generate loops: `g[1]` and `u` of `g[1].u` (LRM 23.10.1).
+    fn defparam_path(&mut self, env: &Env, e: &SyntaxNode) -> Option<Vec<String>> {
+        let sub: Vec<SyntaxNode> = ast::exprs(e).collect();
+        match (e.kind(), sub.as_slice()) {
+            (SyntaxKind::NameExpr, _) => Some(ast::path_segments(e)),
+            (SyntaxKind::MemberExpr, [base]) => {
+                let mut path = self.defparam_path(env, base)?;
+                path.push(ast::name_of(e)?);
+                Some(path)
+            }
+            (SyntaxKind::SelectExpr, [base, index]) => {
+                let mut path = self.defparam_path(env, base)?;
+                let index = self.try_const(env, index)?.as_i64()?;
+                path.last_mut()?.push_str(&format!("[{index}]"));
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
+    /// Reports the defparams that no instance below has taken.
+    fn unused_defparams(&mut self, def: &str) {
+        let Some(st) = self.stack.last_mut() else {
+            return;
+        };
+        let own = st.defparams.drain(..);
+        let own = own.map(|d| (ast::text(&d.target), d.span, !d.env.scope.is_empty()));
+        let handed = st.inherited.drain(..).filter(|(path, ..)| path.len() > 1);
+        let handed = handed.map(|(path, _, span)| (path.join("."), span, false));
+        let unused: Vec<_> = own.chain(handed).collect();
+        for (path, span, in_block) in unused {
+            if self.is_given(span, false) {
+                continue;
+            }
+            // LRM 23.10.1: the path can lead into another top module, but not
+            // out of a generate block.
+            let first = path.split(['.', '[']).next().unwrap_or_default();
+            if in_block {
+                let message = format!("the generate block has no parameter '{path}'");
+                self.diag(Code::ParamUnknown, span, message);
+            } else if first != def && self.lib.find(first).is_some() {
+                let message =
+                    format!("defparam of '{path}' is not followed, it is outside '{def}'");
+                self.diag(Code::Unfollowed, span, message);
+            } else {
+                let message = format!("'{def}' has no parameter '{path}'");
+                self.diag(Code::ParamUnknown, span, message);
             }
         }
     }
 
-    fn take_override(&mut self, name: &str, local: bool) -> Option<OvrVal> {
+    /// The value given to the parameter `name`, and the place of the override
+    /// among those of the instance.
+    fn take_override(&mut self, name: &str, local: bool) -> Option<(OvrVal, Option<usize>)> {
+        let own = self.own_defparams(name);
         let def = self
             .current()
             .map(|id| self.instances[id].definition.clone())?;
         let st = self.stack.last_mut()?;
-        let mut found = None;
-        if let Some(i) = st
-            .inherited
-            .iter()
-            .position(|(p, _, _)| p.len() == 1 && p[0] == name)
-        {
-            found = Some(st.inherited.remove(i).1);
+        let (mut taken, others): (Inherited, Inherited) = std::mem::take(&mut st.inherited)
+            .into_iter()
+            .partition(|(path, ..)| matches!(path.as_slice(), [only] if only == name));
+        st.inherited = others;
+        taken.extend(own);
+        for (_, _, span) in &taken {
+            self.is_given(*span, true);
         }
+        let last = taken
+            .into_iter()
+            .max_by_key(|(_, _, span)| self.defparam_order(*span));
+        let mut found = None;
+        let mut err = None;
+        match last {
+            Some((_, _, span)) if local => err = Some(span),
+            Some((_, val, _)) => found = Some((val, None)),
+            None => {}
+        }
+        let st = self.stack.last_mut()?;
         let pos = if local {
             None
         } else {
@@ -989,13 +1480,12 @@ impl<'a> Elab<'a> {
             Some(n) => n == name,
             None => o.pos.is_some() && o.pos == pos,
         });
-        let mut err = None;
         if let Some(i) = hit {
             st.used[i] = true;
             if local {
                 err = Some(st.overrides[i].span);
             } else if found.is_none() {
-                found = Some(st.overrides[i].val.clone());
+                found = Some((st.overrides[i].val.clone(), Some(i)));
             }
         }
         if let Some(span) = err {
@@ -1017,21 +1507,8 @@ impl<'a> Elab<'a> {
         let is_type = ast::has_token(decl, SyntaxKind::KwType);
         let specparam = ast::has_token(decl, SyntaxKind::KwSpecparam);
         let dt = ast::child(decl, SyntaxKind::DataType);
-        let declared = match &dt {
-            Some(d) if is_implicit_signing_only(d) => None,
-            Some(d) => Some(self.resolve_type(env, d)),
-            None => None,
-        };
-        let force_signed = dt.as_ref().and_then(|d| {
-            if ast::has_token(d, SyntaxKind::KwSigned) {
-                Some(true)
-            } else if ast::has_token(d, SyntaxKind::KwUnsigned) {
-                Some(false)
-            } else {
-                None
-            }
-        });
-        if let (Some(d), Some(t)) = (&dt, &declared) {
+        let declared = self.param_type(env, dt.as_ref());
+        if let (Some(d), Some(t)) = (&dt, &declared.ty) {
             self.enum_consts(env, d, t);
         }
         let record = top && !self.stack.is_empty();
@@ -1047,7 +1524,7 @@ impl<'a> Elab<'a> {
             };
             if is_type {
                 let ty = match ovr {
-                    Some(OvrVal::Type(t)) => t,
+                    Some((OvrVal::Type(t), _)) => t,
                     _ => self
                         .type_operand(env, &pa)
                         .unwrap_or_else(|| Ty::logic(1, false)),
@@ -1058,31 +1535,23 @@ impl<'a> Elab<'a> {
                 }
                 continue;
             }
-            let dims: Vec<(i64, i64)> = ast::children(&pa, SyntaxKind::UnpackedDim)
-                .filter_map(|d| self.dim_range(env, &d))
-                .collect();
-            let declared = if dims.is_empty() {
-                declared.clone()
-            } else {
-                let mut t = declared.clone().unwrap_or_else(|| Ty::logic(1, false));
-                t.unpacked.splice(0..0, dims);
-                Some(t)
-            };
+            let declared = self.with_dims(env, &pa, declared.clone());
             let (value, ty) = match ovr {
-                Some(OvrVal::Value(v, vty)) => match &declared {
+                Some((OvrVal::Value(v, vty), _)) => match &declared.ty {
                     Some(t) => (convert(v, t), t.clone()),
-                    None => signed_as(v, vty, force_signed),
+                    None => signed_as(v, vty, declared.signed),
                 },
-                _ => match ast::exprs(&pa).last() {
+                Some((OvrVal::Written(w), at)) => {
+                    let (value, ty) = self.param_value(&w.env, &w.node, &declared);
+                    if let Some(at) = at {
+                        self.bind_override(at, &declared, &value, &ty);
+                    }
+                    (value, ty)
+                }
+                _ => match ast::last_expr(&pa).as_ref() {
                     Some(e) => {
                         self.const_names(env, e, !specparam);
-                        match &declared {
-                            Some(t) => (self.eval_to(env, e, t), t.clone()),
-                            None => {
-                                let (v, t) = self.eval_typed(env, e);
-                                signed_as(v, t, force_signed)
-                            }
-                        }
+                        self.param_value(env, e, &declared)
                     }
                     None => (Value::Logic(LogicVec::xs(32)), Ty::integer()),
                 },
@@ -1090,16 +1559,65 @@ impl<'a> Elab<'a> {
             if let Some(&f) = env.frames.last().filter(|_| specparam) {
                 self.specparams.insert((f, name.clone()));
             }
-            self.define(
-                env,
-                name.clone(),
-                Sym::Const {
-                    value: value.clone(),
-                    ty: Rc::new(ty.clone()),
-                },
-            );
+            let sym = Sym::constant(value.clone(), ty.clone());
+            self.define(env, name.clone(), sym);
             if record {
                 self.push_param(name, ParamValue::Value(value, ty), local, span);
+            }
+        }
+    }
+
+    pub(crate) fn param_type(&mut self, env: &Env, dt: Option<&SyntaxNode>) -> ParamType {
+        let Some(d) = dt else {
+            return ParamType {
+                ty: None,
+                signed: None,
+            };
+        };
+        let signed = match (
+            ast::has_token(d, SyntaxKind::KwSigned),
+            ast::has_token(d, SyntaxKind::KwUnsigned),
+        ) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        };
+        let ty = (!is_implicit_signing_only(d)).then(|| self.resolve_type(env, d));
+        ParamType { ty, signed }
+    }
+
+    /// `declared` with the unpacked dimensions of the parameter `pa`.
+    pub(crate) fn with_dims(
+        &mut self,
+        env: &Env,
+        pa: &SyntaxNode,
+        mut declared: ParamType,
+    ) -> ParamType {
+        let dims: Vec<(i64, i64)> = ast::children(pa, SyntaxKind::UnpackedDim)
+            .filter_map(|d| self.dim_range(env, &d))
+            .collect();
+        if !dims.is_empty() {
+            let ty = declared.ty.get_or_insert_with(|| Ty::logic(1, false));
+            ty.unpacked.splice(0..0, dims);
+        }
+        declared
+    }
+
+    pub(crate) fn param_value(
+        &mut self,
+        env: &Env,
+        e: &SyntaxNode,
+        declared: &ParamType,
+    ) -> (Value, Ty) {
+        match &declared.ty {
+            Some(t) => {
+                let span = self.lib.span(e);
+                self.shape_check(env, t, e, span);
+                (self.constant(|me| me.eval_to(env, e, t)), t.clone())
+            }
+            None => {
+                let (v, t) = self.constant(|me| me.eval_typed(env, e));
+                signed_as(v, t, declared.signed)
             }
         }
     }
@@ -1121,15 +1639,17 @@ impl<'a> Elab<'a> {
         if let Some(dt) = ast::child(node, SyntaxKind::DataType) {
             return Some(self.resolve_type(env, &dt));
         }
-        let e = ast::exprs(node).into_iter().last()?;
-        match self.lookup_expr(env, &e) {
-            Some(Sym::Type(t)) => Some(t),
-            _ => None,
-        }
+        let e = ast::last_expr(node)?;
+        self.named_type(env, &e)
     }
 
     /// Value and type of an expression whose type comes from the value.
     pub fn eval_typed(&mut self, env: &Env, e: &SyntaxNode) -> (Value, Ty) {
+        // LRM 6.20.2: an unsized value has at least 32 bits.
+        if is_fill(e) {
+            let ty = Ty::logic(32, false);
+            return (self.eval_to(env, e, &ty), ty);
+        }
         let v = self.eval_self(env, e);
         match v {
             Value::Real(_) => (v, Ty::simple(Base::Real, 64, true)),
@@ -1139,7 +1659,7 @@ impl<'a> Elab<'a> {
                 let width = crate::eval::string_bits(s).width();
                 (v, Ty::logic(width, false))
             }
-            Value::Str(_) => (v, Ty::simple(Base::String, 0, false)),
+            Value::Str(_) => (v, string_ty()),
             Value::Array(_) => {
                 let ty = self.expr_ty(env, e).unwrap_or_else(|| Ty::logic(1, false));
                 (v, ty)
@@ -1195,14 +1715,8 @@ impl<'a> Elab<'a> {
         elem.unpacked.clear();
         let elem = Rc::new(elem);
         for (n, v) in ty.enum_values.iter() {
-            self.define(
-                env,
-                n.clone(),
-                Sym::Const {
-                    value: Value::Logic(v.clone()),
-                    ty: elem.clone(),
-                },
-            );
+            let sym = Sym::constant(Value::Logic(v.clone()), elem.clone());
+            self.define(env, n.clone(), sym);
         }
     }
 
@@ -1228,19 +1742,32 @@ impl<'a> Elab<'a> {
         if let Some(d) = &dt {
             self.enum_consts(env, d, &ty);
         }
+        let attributes = self.attributes(env, &ast::attributes(node));
         for d in ast::children(node, SyntaxKind::Declarator) {
             let Some(name) = ast::name_of(&d) else {
                 continue;
             };
             let t = self.with_unpacked(env, &d, ty.clone());
+            // LRM 6.20.6: a constant variable of a package keeps its value.
+            if self.stack.is_empty() && ast::has_token(node, SyntaxKind::KwConst) {
+                if let Some(x) = ast::last_expr(&d).as_ref() {
+                    let value = self.eval_to(env, x, &t);
+                    self.define(env, name, Sym::constant(value, t));
+                    continue;
+                }
+            }
             let span = self.lib.span(&d);
             let (kind, from) = match &ty.name {
                 Some(n) if self.nettypes.contains(n) => (SignalKind::Net, DeclFrom::Net),
                 _ => (SignalKind::Var, DeclFrom::Data),
             };
+            let starts = kind == SignalKind::Var && t.has_defaults();
             self.declare_signal(env, &name, kind, t, span, from);
-            if !ast::exprs(&d).is_empty() {
+            self.annotate(env, &name, &attributes);
+            if ast::has_expr(&d) {
                 self.record(env, &d, true);
+            } else if starts {
+                self.record_check(env, &d);
             }
         }
     }
@@ -1252,6 +1779,7 @@ impl<'a> Elab<'a> {
             None => Ty::logic(1, false),
         };
         self.net_strength(node, &[SyntaxKind::KwTrireg]);
+        let attributes = self.attributes(env, &ast::attributes(node));
         for d in ast::children(node, SyntaxKind::Declarator) {
             let Some(name) = ast::name_of(&d) else {
                 continue;
@@ -1259,8 +1787,9 @@ impl<'a> Elab<'a> {
             let t = self.with_unpacked(env, &d, ty.clone());
             let span = self.lib.span(&d);
             self.declare_signal(env, &name, SignalKind::Net, t, span, DeclFrom::Net);
+            self.annotate(env, &name, &attributes);
             self.note_wired(env, &name, wired_of(node));
-            if !ast::exprs(&d).is_empty() || supply(&d).or_else(|| pull(&d)).is_some() {
+            if ast::has_expr(&d) || supply(&d).or_else(|| pull(&d)).is_some() {
                 self.record(env, &d, true);
             }
         }
@@ -1291,6 +1820,7 @@ impl<'a> Elab<'a> {
             None => Ty::logic(1, false),
         };
         let kind = port_kind(dir, net, var, explicit);
+        let attributes = self.attributes(env, &ast::attributes(node));
         for d in ast::children(node, SyntaxKind::Declarator) {
             let Some(name) = ast::name_of(&d) else {
                 continue;
@@ -1301,10 +1831,53 @@ impl<'a> Elab<'a> {
                 st.port_dirs.insert(name.clone(), dir);
             }
             self.declare_signal(env, &name, kind, t, span, DeclFrom::Port);
+            self.annotate(env, &name, &attributes);
             self.note_wired(env, &name, wired_of(node));
-            if !ast::exprs(&d).is_empty() {
+            if ast::has_expr(&d) {
                 self.record(env, &d, true);
             }
+        }
+    }
+
+    /// The attributes in `nodes`: of several with one name the last counts
+    /// (LRM 5.12), and one without a constant value is left out.
+    pub(crate) fn attributes(&mut self, env: &Env, nodes: &[SyntaxNode]) -> List<Attribute> {
+        let mut found: Vec<Attribute> = Vec::new();
+        for spec in nodes
+            .iter()
+            .flat_map(|n| ast::children(n, SyntaxKind::AttrSpec))
+        {
+            let name = ast::first_token(&spec).map(|t| ast::ident_text(&t));
+            let value = match ast::first_expr(&spec).as_ref() {
+                Some(e) => self.try_const(env, e),
+                None => Some(Value::Logic(LogicVec::ones(1))),
+            };
+            if let (Some(name), Some(value)) = (name, value) {
+                found.retain(|a| a.name != name);
+                found.push(Attribute { name, value });
+            }
+        }
+        let mut list = List::default();
+        found.into_iter().for_each(|a| list.push(a));
+        list
+    }
+
+    /// Adds attributes to a declared signal.
+    fn annotate(&mut self, env: &Env, name: &str, attributes: &List<Attribute>) {
+        if attributes.is_empty() {
+            return;
+        }
+        let rel = env.qualify(name);
+        let index = self.stack.last().and_then(|st| st.signal_index.get(&rel));
+        let (Some(&index), Some(id)) = (index, self.current()) else {
+            return;
+        };
+        if let Some(s) = self.instances[id].signals.get_mut(index) {
+            let mut all = List::default();
+            let replaced = |a: &&Attribute| !attributes.iter().any(|b| a.name == b.name);
+            let old = s.attributes.iter().filter(replaced);
+            old.chain(attributes).for_each(|a| all.push(a.clone()));
+            s.attributes = all;
         }
     }
 
@@ -1355,12 +1928,15 @@ impl<'a> Elab<'a> {
                     DeclFrom::Net => s.kind = SignalKind::Net,
                     DeclFrom::Port | DeclFrom::AnsiPort | DeclFrom::Implicit => {}
                 }
+                // LRM 23.2.2.1: both are signed when either declaration is.
+                let signed = s.ty.signed || ty.signed;
                 if ty.width() > s.ty.width()
                     || (!matches!(from, DeclFrom::Port | DeclFrom::AnsiPort)
                         && ty.width() == s.ty.width())
                 {
                     s.ty = ty;
                 }
+                s.ty.signed = signed;
                 s.ty.clone()
             }
             None => {
@@ -1369,6 +1945,7 @@ impl<'a> Elab<'a> {
                     kind,
                     ty: ty.clone(),
                     implicit: from == DeclFrom::Implicit,
+                    attributes: List::default(),
                     span,
                 });
                 ty
@@ -1405,18 +1982,26 @@ impl<'a> Elab<'a> {
         clash
     }
 
-    fn add_port(&mut self, name: String, direction: Direction, ty: Option<Ty>, span: Option<Span>) {
+    fn add_port(
+        &mut self,
+        name: String,
+        direction: Direction,
+        ty: Option<Ty>,
+        attributes: List<Attribute>,
+        span: Option<Span>,
+    ) {
         let Some(id) = self.current() else { return };
         let span = span.unwrap_or_else(|| self.own_span(id));
         self.instances[id].ports.push(Port {
             name,
             direction,
             ty,
+            attributes,
             span,
         });
     }
 
-    fn ansi_ports(&mut self, env: &Env, list: &SyntaxNode, ifaces: &IfaceBindings) {
+    fn ansi_ports(&mut self, env: &Env, list: &SyntaxNode) {
         let mut prev: Option<(Direction, SignalKind, Ty)> = None;
         let mut last_wired = None;
         for p in ast::children(list, SyntaxKind::AnsiPort) {
@@ -1425,25 +2010,11 @@ impl<'a> Elab<'a> {
                 continue;
             };
             let span = self.lib.span(&p);
+            let nodes: Vec<SyntaxNode> = ast::children(&p, SyntaxKind::Attribute).collect();
+            let attributes = self.attributes(env, &nodes);
             if let Some((_, modport)) = self.iface_port_type(&p) {
-                let (mut inst, conn_mp) = ifaces.get(&name).cloned().unwrap_or((None, None));
-                if let (Some(bound), Some(module)) = (inst, self.open_module()) {
-                    inst = self.port_interface(module, &name, bound);
-                }
-                let modport = modport.or(conn_mp);
-                if let (Some(bound), Some(id)) = (inst, self.current()) {
-                    let entry = (name.clone(), bound, modport.clone());
-                    self.instances[id].interface_ports.push(entry);
-                }
-                self.define(
-                    env,
-                    name.clone(),
-                    Sym::IfacePort {
-                        iface: inst,
-                        modport,
-                    },
-                );
-                self.add_port(name, Direction::Interface, None, span);
+                self.interface_port(env, &p, &name, modport);
+                self.add_port(name, Direction::Interface, None, attributes, span);
                 prev = None;
                 continue;
             }
@@ -1475,54 +2046,30 @@ impl<'a> Elab<'a> {
             prev = Some((dir, kind, ty.clone()));
             let ty = self.with_unpacked(env, &p, ty);
             self.declare_signal(env, &name, kind, ty.clone(), span, DeclFrom::AnsiPort);
+            self.annotate(env, &name, &attributes);
             self.note_wired(env, &name, last_wired);
-            let default = ast::exprs(&p).into_iter().last();
+            let default = ast::last_expr(&p);
             if default.is_some() && dir != Direction::In {
                 self.record(env, &p, true);
+            } else if kind == SignalKind::Var && dir == Direction::Out && ty.has_defaults() {
+                self.record_check(env, &p);
             }
             if let (Some(x), Direction::In, Some(id)) = (default, dir, self.current()) {
-                if let Some(value) = flatten(&self.eval_to(env, &x, &ty)) {
+                if let Some(value) = flatten(&self.constant(|me| me.eval_to(env, &x, &ty))) {
                     let defaults = &mut self.instances[id].port_defaults;
                     defaults.push((name.clone(), value));
                 }
             }
-            self.add_port(name, dir, Some(ty), span);
+            self.add_port(name, dir, Some(ty), attributes, span);
         }
-    }
-
-    /// Interface name and modport of an interface port declaration.
-    fn iface_port_type(&self, p: &SyntaxNode) -> Option<(String, Option<String>)> {
-        if let Some(ipt) = ast::child(p, SyntaxKind::InterfacePortType) {
-            let names: Vec<String> = ast::children(&ipt, SyntaxKind::Name)
-                .filter_map(|n| ast::name_text(&n))
-                .collect();
-            if ast::has_token(&ipt, SyntaxKind::KwInterface) {
-                return Some((String::new(), names.first().cloned()));
-            }
-            return Some((names.first().cloned()?, names.get(1).cloned()));
-        }
-        if direction_of(p).is_some() || has_net_type(p) {
-            return None;
-        }
-        let dt = ast::child(p, SyntaxKind::DataType)?;
-        if dt.children().count() != 1 {
-            return None;
-        }
-        let tn = ast::child(&dt, SyntaxKind::TypeName)?;
-        let segs = ast::path_segments(&tn);
-        let [n] = segs.as_slice() else { return None };
-        self.lib
-            .find(n)
-            .filter(|d| d.kind == DefKind::Interface)
-            .map(|d| (d.name.clone(), None))
     }
 
     fn non_ansi_list(&mut self, list: &SyntaxNode) {
         let mut order = Vec::new();
         for p in ast::children(list, SyntaxKind::NonAnsiPort) {
             let name = ast::name_of(&p).or_else(|| {
-                ast::exprs(&p)
-                    .first()
+                ast::first_expr(&p)
+                    .as_ref()
                     .and_then(|e| ast::path_segments(e).pop())
             });
             if let Some(name) = name {
@@ -1541,7 +2088,13 @@ impl<'a> Elab<'a> {
         let id = st.id;
         for (name, span) in order {
             let dir = dirs.get(&name).copied().unwrap_or(Direction::InOut);
-            let ty = match self.instances[id].signal(&name) {
+            if dir == Direction::Interface {
+                self.add_port(name, dir, None, List::default(), span);
+                continue;
+            }
+            let signal = self.instances[id].signal(&name);
+            let attributes = signal.map_or(List::default(), |s| s.attributes.clone());
+            let ty = match signal {
                 Some(s) => s.ty.clone(),
                 None => {
                     let ty = Ty::logic(1, false);
@@ -1556,36 +2109,7 @@ impl<'a> Elab<'a> {
                     ty
                 }
             };
-            self.add_port(name, dir, Some(ty), span);
-        }
-    }
-
-    fn modport(&mut self, env: &Env, node: &SyntaxNode) {
-        let Some(id) = self.current() else { return };
-        for item in ast::children(node, SyntaxKind::ModportItem) {
-            let Some(name) = ast::name_of(&item) else {
-                continue;
-            };
-            let mut dir = Direction::InOut;
-            let mut members = Vec::new();
-            for p in ast::children(&item, SyntaxKind::ModportPort) {
-                if let Some(d) = direction_of(&p) {
-                    dir = d;
-                }
-                if ast::has_token(&p, SyntaxKind::KwImport)
-                    || ast::has_token(&p, SyntaxKind::KwExport)
-                {
-                    continue;
-                }
-                if let Some(m) = ast::name_of(&p) {
-                    members.push((m, dir));
-                }
-            }
-            self.instances[id].modports.push(Modport {
-                name: name.clone(),
-                members,
-            });
-            self.define(env, name, Sym::Modport);
+            self.add_port(name, dir, Some(ty), attributes, span);
         }
     }
 
@@ -1600,15 +2124,11 @@ impl<'a> Elab<'a> {
     }
 
     /// `genblk<n>`, with zeros inserted until it clashes with no name
-    /// declared in the scope (LRM 27.6).
-    fn genblk(&self, n: usize, nodes: &[SyntaxNode]) -> String {
-        let declared = declared_names(nodes);
+    /// declared in the scope (LRM 27.6), in a module header or in `declared`.
+    fn genblk(&self, env: &Env, n: usize, declared: &ScopeNames) -> String {
+        let header = env.frames.last().map(|&f| &self.frames[f].names);
         let taken = |name: &String| {
-            declared.contains(name)
-                || self
-                    .stack
-                    .last()
-                    .is_some_and(|st| st.signal_index.contains_key(name))
+            declared.contains(name) || header.is_some_and(|names| names.contains_key(name))
         };
         let mut zeros = String::new();
         loop {
@@ -1620,16 +2140,16 @@ impl<'a> Elab<'a> {
         }
     }
 
-    fn loop_generate(&mut self, env: &Env, node: &SyntaxNode, n: usize, nodes: &[SyntaxNode]) {
+    fn loop_generate(&mut self, env: &Env, node: &SyntaxNode, n: usize, declared: &ScopeNames) {
         let Some(init) = ast::child(node, SyntaxKind::GenvarInit) else {
             return;
         };
         let Some(gv) = ast::name_of(&init) else {
             return;
         };
-        let Some(first) = ast::exprs(&init)
-            .first()
-            .and_then(|e| self.eval_self(env, e).as_i64())
+        let Some(first) = ast::first_expr(&init)
+            .as_ref()
+            .and_then(|e| self.constant(|me| me.eval_self(env, e)).as_i64())
         else {
             return;
         };
@@ -1656,7 +2176,8 @@ impl<'a> Elab<'a> {
             .as_ref()
             .filter(|b| b.kind() == SyntaxKind::GenerateBlock)
             .and_then(ast::name_of);
-        let base = label.unwrap_or_else(|| self.genblk(n, nodes));
+        let named = label.is_some();
+        let base = label.unwrap_or_else(|| self.genblk(env, n, declared));
         let span = self.lib.span(node);
         let values = if self.runaway_loops.contains(node) {
             Some(Vec::new())
@@ -1688,7 +2209,7 @@ impl<'a> Elab<'a> {
             }
             blocks.push((val, frame, block_env.scope_name()));
         }
-        self.define(env, base, Sym::GenArray(blocks));
+        self.define_block(env, base, named, Sym::GenArray(blocks));
     }
 
     /// The values a loop generate runs with; `None` over the iteration limit.
@@ -1718,7 +2239,8 @@ impl<'a> Elab<'a> {
                 break;
             }
             self.frames[frame].names.insert(gv.to_string(), genvar(val));
-            if truth(&self.eval_self(&iter_env, cond)) != Some(true) {
+            let holds = self.constant(|me| truth(&me.eval_self(&iter_env, cond)));
+            if holds != Some(true) {
                 break;
             }
             if values.len() == MAX_ITERATIONS {
@@ -1730,7 +2252,7 @@ impl<'a> Elab<'a> {
             locals.names.insert(gv.to_string(), genvar(val));
             let mut step_env = iter_env.clone();
             step_env.locals.push(locals);
-            self.step(&mut step_env, step);
+            self.constant(|me| me.step(&mut step_env, step));
             next = match step_env.locals.last().and_then(|f| f.names.get(gv)) {
                 Some(Sym::Const { value, .. }) => value.as_i64(),
                 _ => None,
@@ -1757,13 +2279,7 @@ impl<'a> Elab<'a> {
                 let sel = node.children().find(|c| ast::is_expr(c.kind()))?;
                 let labels =
                     ast::children(node, SyntaxKind::CaseGenerateItem).flat_map(|i| ast::exprs(&i));
-                let operands: Vec<SyntaxNode> = [sel.clone()].into_iter().chain(labels).collect();
-                let common = self.common_shape(env, &operands);
-                let mut at_common = |x: &SyntaxNode| match self.eval_self(env, x) {
-                    Value::Logic(_) => Value::Logic(self.eval_at(env, x, common)),
-                    other => other,
-                };
-                let sv = at_common(&sel);
+                let selector = self.case_selector(env, &sel, labels);
                 let mut default = None;
                 for item in ast::children(node, SyntaxKind::CaseGenerateItem) {
                     let body = item.children().find(|c| !ast::is_expr(c.kind()));
@@ -1772,7 +2288,7 @@ impl<'a> Elab<'a> {
                         continue;
                     }
                     for e in ast::exprs(&item) {
-                        if values_match(&sv, &at_common(&e)) {
+                        if self.case_hit(env, &selector, &e, CaseKind::Case) {
                             return body;
                         }
                     }
@@ -1783,11 +2299,15 @@ impl<'a> Elab<'a> {
         }
     }
 
-    fn cond_generate(&mut self, env: &Env, node: &SyntaxNode, n: usize, nodes: &[SyntaxNode]) {
-        let mut chosen = self.select_branch(env, node).map(|b| bare_branch(&b));
+    fn cond_generate(&mut self, env: &Env, node: &SyntaxNode, n: usize, declared: &ScopeNames) {
+        let mut select = |node: &SyntaxNode| {
+            let branch = self.constant(|me| me.select_branch(env, node));
+            branch.map(|b| bare_branch(&b))
+        };
+        let mut chosen = select(node);
         while let Some(c) = &chosen {
             if matches!(c.kind(), SyntaxKind::IfGenerate | SyntaxKind::CaseGenerate) {
-                chosen = self.select_branch(env, &c.clone()).map(|b| bare_branch(&b));
+                chosen = select(c);
             } else {
                 break;
             }
@@ -1796,23 +2316,31 @@ impl<'a> Elab<'a> {
         let label = (b.kind() == SyntaxKind::GenerateBlock)
             .then(|| ast::name_of(&b))
             .flatten();
-        let name = label.unwrap_or_else(|| self.genblk(n, nodes));
-        self.enter_block(env, &b, name);
+        let named = label.is_some();
+        let name = label.unwrap_or_else(|| self.genblk(env, n, declared));
+        self.enter_block(env, &b, name, named);
     }
 
-    fn enter_block(&mut self, env: &Env, b: &SyntaxNode, name: String) {
+    /// LRM 27.6: the name of an unnamed block names nothing in the source, so
+    /// it is kept with a space before it.
+    fn define_block(&mut self, env: &Env, name: String, named: bool, sym: Sym) {
+        let name = if named { name } else { format!(" {name}") };
+        self.define(env, name, sym);
+    }
+
+    fn enter_block(&mut self, env: &Env, b: &SyntaxNode, name: String, named: bool) {
         let frame = self.new_frame();
         let mut block_env = env.clone();
         block_env.frames.push(frame);
         block_env.scope.push(name.clone());
         self.add_scope(&block_env, b);
         self.items(&block_env, block_items(b), false);
-        self.define(env, name, Sym::GenBlock(frame));
+        self.define_block(env, name, named, Sym::GenBlock(frame));
     }
 
     fn standalone_block(&mut self, env: &Env, b: &SyntaxNode) {
         match ast::name_of(b) {
-            Some(name) => self.enter_block(env, b, name),
+            Some(name) => self.enter_block(env, b, name, true),
             None => self.items(env, block_items(b), false),
         }
     }
@@ -1863,6 +2391,12 @@ impl<'a> Elab<'a> {
                             span,
                             format!("unknown module '{def_name}'"),
                         );
+                        if let Some(name) = ast::name_of(&hier) {
+                            let indices = self.array_indices(env, &hier);
+                            for (_, name) in element_names(&name, indices) {
+                                self.defparams_for(env, &name);
+                            }
+                        }
                     }
                     self.record_check(env, &hier);
                 }
@@ -1945,6 +2479,19 @@ impl<'a> Elab<'a> {
         false
     }
 
+    /// The value a black box is given, of the type that the value has.
+    fn given_value(&mut self, value: OvrVal) -> Option<ParamValue> {
+        match value {
+            OvrVal::Value(value, ty) => Some(ParamValue::Value(value, ty)),
+            OvrVal::Written(w) => {
+                let (value, ty) = self.constant(|me| me.eval_typed(&w.env, &w.node));
+                Some(ParamValue::Value(value, ty))
+            }
+            OvrVal::Type(ty) => Some(ParamValue::Type(ty)),
+            OvrVal::Empty => None,
+        }
+    }
+
     fn blackbox(&mut self, env: &Env, inst: &SyntaxNode, def_name: &str, hier: &SyntaxNode) {
         let Some(parent) = self.current() else { return };
         let Some(name) = ast::name_of(hier) else {
@@ -1955,26 +2502,15 @@ impl<'a> Elab<'a> {
             Some(p) => self.overrides(env, &p),
             None => Vec::new(),
         };
+        let around = self.instances[parent].span;
         // Unnamed values are named by position as Yosys's own frontend does.
-        let params: Vec<Param> = overrides
-            .into_iter()
-            .filter_map(|o| {
-                let OvrVal::Value(value, ty) = o.val else {
-                    return None;
-                };
-                let name = match (o.name, o.pos) {
-                    (Some(n), _) => n,
-                    (None, Some(p)) => format!("${}", p + 1),
-                    (None, None) => return None,
-                };
-                Some(Param {
-                    name,
-                    value: ParamValue::Value(value, ty),
-                    local: false,
-                    span: o.span.unwrap_or(self.instances[parent].span),
-                })
-            })
-            .collect();
+        let mut params: Vec<Param> = Vec::new();
+        for o in overrides {
+            let name = o.name.or_else(|| Some(format!("${}", o.pos? + 1)));
+            if let (Some(name), Some(value)) = (name, self.given_value(o.val)) {
+                set_param(&mut params, name, value, o.span.or(span).unwrap_or(around));
+            }
+        }
         if self.blackboxed.insert(def_name.to_string()) {
             self.diag(
                 Code::Blackbox,
@@ -1986,8 +2522,15 @@ impl<'a> Elab<'a> {
         if !self.room_for(names.len(), span) {
             return;
         }
+        let attributes = self.attributes(env, &ast::attributes(inst));
         let mut ids = Vec::new();
         for (i, n) in names {
+            let mut params = params.clone();
+            for (path, value, at) in self.defparams_for(env, &n) {
+                if let ([name], Some(value)) = (path.as_slice(), self.given_value(value)) {
+                    set_param(&mut params, name.clone(), value, at.unwrap_or(around));
+                }
+            }
             let path = format!("{}.{}", self.instances[parent].path, env.qualify(&n));
             let span = span.unwrap_or(self.instances[parent].span);
             let id = self.instances.alloc(Instance::new(
@@ -1998,9 +2541,10 @@ impl<'a> Elab<'a> {
                 Some(parent),
                 span,
             ));
-            for p in &params {
-                self.instances[id].params.push(p.clone());
+            for p in params {
+                self.instances[id].params.push(p);
             }
+            self.instances[id].attributes = attributes.clone();
             self.instances[parent].children.push(id);
             ids.push((i, id));
         }
@@ -2032,7 +2576,7 @@ impl<'a> Elab<'a> {
     fn overrides(&mut self, env: &Env, pva: &SyntaxNode) -> Vec<Override> {
         let mut out = Vec::new();
         let Some(list) = ast::child(pva, SyntaxKind::ArgList) else {
-            if let Some(e) = ast::exprs(pva).into_iter().next() {
+            if let Some(e) = ast::first_expr(pva) {
                 let val = self.ovr_value(env, &e);
                 out.push(Override {
                     name: None,
@@ -2079,64 +2623,83 @@ impl<'a> Elab<'a> {
         if node.kind() == SyntaxKind::DataType {
             return OvrVal::Type(self.resolve_type(env, node));
         }
-        if let Some(Sym::Type(t)) = self.lookup_expr(env, node) {
+        if let Some(t) = self.named_type(env, node) {
             return OvrVal::Type(t);
         }
-        let (v, t) = self.eval_typed(env, node);
-        OvrVal::Value(v, t)
+        if !needs_type(node) {
+            let (v, t) = self.constant(|me| me.eval_typed(env, node));
+            return OvrVal::Value(v, t);
+        }
+        let names = node
+            .descendants()
+            .filter(|n| matches!(n.kind(), SyntaxKind::NameExpr | SyntaxKind::TypeName));
+        let names = names.map(|n| match ast::path_segments(&n).as_slice() {
+            [name] => self.lookup(env, name),
+            [pkg, name] => self.package_sym(pkg, name),
+            _ => None,
+        });
+        OvrVal::Written(Rc::new(Written {
+            names: names.collect(),
+            node: node.clone(),
+            env: env.clone(),
+        }))
     }
 
-    /// Defparam overrides for child `name` written in `env`'s scope, and
-    /// deeper defparams to hand down to it.
+    /// The defparams for the child `name` in the scope of `env` and for what
+    /// is below it, with their paths from there.
     fn defparams_for(&mut self, env: &Env, name: &str) -> Inherited {
+        self.defparam_paths();
         let Some(st) = self.stack.last_mut() else {
             return Vec::new();
         };
-        let mut mine = Vec::new();
-        let mut i = 0;
-        while i < st.defparams.len() {
-            let d = &st.defparams[i];
-            if d.env.scope == env.scope && d.path.len() >= 2 && d.path[0] == name {
-                mine.push(st.defparams.remove(i));
-            } else {
-                i += 1;
-            }
+        if st.defparams.is_empty() && st.inherited.is_empty() {
+            return Vec::new();
         }
-        let mut forwarded: Inherited = Vec::new();
-        let mut j = 0;
-        while j < st.inherited.len() {
-            if st.inherited[j].0.len() >= 2 && st.inherited[j].0[0] == name {
-                let (p, v, s) = st.inherited.remove(j);
-                forwarded.push((p[1..].to_vec(), v, s));
-            } else {
-                j += 1;
-            }
+        let mut child = env.scope.clone();
+        child.push(name.to_string());
+        let below = |path: &[String]| path.len() > child.len() && path.starts_with(&child);
+        let (own, others) = std::mem::take(&mut st.defparams)
+            .into_iter()
+            .partition(|d: &Defparam| d.path.as_deref().is_some_and(below));
+        st.defparams = others;
+        let (mut found, others): (Inherited, Inherited) = std::mem::take(&mut st.inherited)
+            .into_iter()
+            .partition(|(path, ..)| below(path));
+        st.inherited = others;
+        let own: Vec<Defparam> = own;
+        for d in own {
+            let value = self.ovr_value(&d.env, &d.value);
+            found.push((d.path.unwrap_or_default(), value, d.span));
         }
-        for d in mine {
-            let v = self.ovr_value(&d.env, &d.value);
-            forwarded.push((d.path[1..].to_vec(), v, d.span));
+        for (path, ..) in &mut found {
+            path.drain(..child.len());
         }
-        forwarded
+        found.sort_by_key(|(_, _, span)| self.defparam_order(*span));
+        found
     }
 
-    /// Port names of a definition in declaration order, and which are
-    /// interface ports.
-    fn port_names(&self, def: &Definition) -> Vec<(String, bool)> {
+    /// LRM 23.10.1: the last defparam in the source counts, and a value from
+    /// outside the design counts more.
+    fn defparam_order(&self, span: Option<Span>) -> impl Ord {
+        let given = self.given.iter().any(|g| g.span == span);
+        (given, span.map(|s| (s.file.index(), s.start)))
+    }
+
+    /// Port names of a definition in declaration order.
+    pub(crate) fn port_names(def: &Definition) -> Vec<String> {
         if let Some(list) = ast::child(&def.node, SyntaxKind::PortList) {
             return ast::children(&list, SyntaxKind::AnsiPort)
-                .filter_map(|p| ast::name_of(&p).map(|n| (n, self.iface_port_type(&p).is_some())))
+                .filter_map(|p| ast::name_of(&p))
                 .collect();
         }
         if let Some(list) = ast::child(&def.node, SyntaxKind::NonAnsiPortList) {
             return ast::children(&list, SyntaxKind::NonAnsiPort)
                 .filter_map(|p| {
-                    ast::name_of(&p)
-                        .or_else(|| {
-                            ast::exprs(&p)
-                                .first()
-                                .and_then(|e| ast::path_segments(e).pop())
-                        })
-                        .map(|n| (n, false))
+                    ast::name_of(&p).or_else(|| {
+                        ast::first_expr(&p)
+                            .as_ref()
+                            .and_then(|e| ast::path_segments(e).pop())
+                    })
                 })
                 .collect();
         }
@@ -2144,7 +2707,7 @@ impl<'a> Elab<'a> {
     }
 
     fn connections(&mut self, hier: &SyntaxNode, def: &Definition) -> HashMap<String, Conn> {
-        let ports = self.port_names(def);
+        let ports = Self::port_names(def);
         let mut map = HashMap::new();
         let Some(list) = ast::child(hier, SyntaxKind::ArgList) else {
             return map;
@@ -2153,11 +2716,11 @@ impl<'a> Elab<'a> {
         let mut wildcard = false;
         for a in list.children() {
             let span = self.lib.span(&a);
-            let expr = ast::exprs(&a).into_iter().next();
+            let expr = ast::first_expr(&a);
             match a.kind() {
                 SyntaxKind::NamedArg => {
                     let Some(p) = ast::name_of(&a) else { continue };
-                    if !ports.iter().any(|(n, _)| *n == p) {
+                    if !ports.contains(&p) {
                         self.diag(
                             Code::PortUnknown,
                             span,
@@ -2177,7 +2740,7 @@ impl<'a> Elab<'a> {
                 }
                 SyntaxKind::OrderedArg => {
                     match ports.get(pos) {
-                        Some((p, _)) => {
+                        Some(p) => {
                             map.insert(
                                 p.clone(),
                                 Conn {
@@ -2201,7 +2764,7 @@ impl<'a> Elab<'a> {
         }
         if wildcard {
             let span = self.lib.span(hier);
-            for (p, _) in &ports {
+            for p in &ports {
                 map.entry(p.clone()).or_insert(Conn {
                     expr: None,
                     implicit: true,
@@ -2222,36 +2785,20 @@ impl<'a> Elab<'a> {
             Some(p) => self.overrides(env, &p),
             None => Vec::new(),
         };
-        let inherited = self.defparams_for(env, &name);
         let conns = self.connections(hier, def);
-        let mut ifaces = HashMap::new();
-        for (p, is_iface) in self.port_names(def) {
-            if !is_iface {
-                continue;
-            }
-            let binding = match conns.get(&p) {
-                Some(c) => match &c.expr {
-                    Some(e) => self.iface_binding(env, e),
-                    None if c.implicit => match self.lookup(env, &p) {
-                        Some(Sym::Instance(id)) => Some((Some(id), None)),
-                        Some(Sym::IfacePort { iface, modport }) => Some((iface, modport)),
-                        _ => None,
-                    },
-                    None => None,
-                },
-                None => None,
-            };
-            if let Some(b) = binding {
-                ifaces.insert(p, b);
-            }
-        }
-        let names = element_names(&name, self.array_indices(env, hier));
+        let (indices, names): (Vec<_>, Vec<_>) =
+            element_names(&name, self.array_indices(env, hier))
+                .into_iter()
+                .unzip();
         if !self.room_for(names.len(), span) {
             return;
         }
+        let bound = self.bind_ports(env, hier, def, &conns, &indices);
+        let attributes = self.attributes(env, &ast::attributes(inst));
         let mut ids = Vec::new();
-        for (i, n) in names {
+        for ((i, n), ifaces) in indices.into_iter().zip(names).zip(&bound) {
             let path = format!("{}.{}", self.instances[parent].path, env.qualify(&n));
+            let inherited = self.defparams_for(env, &n);
             let spawn = Spawn {
                 def,
                 name: n,
@@ -2260,33 +2807,33 @@ impl<'a> Elab<'a> {
                 overrides: overrides.clone(),
                 ifaces: ifaces.clone(),
                 span,
-                inherited: inherited.clone(),
+                inherited,
             };
             let id = if self.opts.expand || def.kind == DefKind::Interface {
                 self.instantiate(spawn)
             } else {
                 self.refer(spawn)
             };
+            self.instances[id].attributes = attributes.clone();
             ids.push((i, id));
         }
-        let first = ids.first().map(|(_, id)| *id);
-        let count = ids.len();
         let all: Vec<InstanceId> = ids.iter().map(|(_, id)| *id).collect();
-        self.define_instances(env, name.clone(), ids);
-        if let Some(first) = first {
-            self.check_connections(env, hier, &conns, first, count, &name);
-            self.lower_connections(env, &conns, &all);
+        if let (Some(&first), Some(ifaces)) = (all.first(), bound.first()) {
+            self.check_sizes(hier, &conns, ifaces, first);
         }
-    }
-
-    fn iface_binding(
-        &mut self,
-        env: &Env,
-        e: &SyntaxNode,
-    ) -> Option<(Option<InstanceId>, Option<String>)> {
-        match self.resolve(env, e)? {
-            crate::check::Res::Instance(id, mp) => Some((Some(id), mp)),
-            _ => None,
+        let connected = Connected {
+            hier: hier.clone(),
+            name: name.clone(),
+            conns,
+            bound,
+            ids: all,
+        };
+        self.define_instances(env, name, ids);
+        // Interfaces are elaborated before the module instances around them.
+        if def.kind == DefKind::Interface || !self.connect(env, &connected) {
+            if let Some(st) = self.stack.last_mut() {
+                st.connections.push((env.clone(), connected));
+            }
         }
     }
 }
@@ -2323,10 +2870,10 @@ fn bare_branch(b: &SyntaxNode) -> SyntaxNode {
 }
 
 fn genvar(val: i64) -> Sym {
-    Sym::Const {
-        value: Value::Logic(LogicVec::from_i64(32, val, true)),
-        ty: Rc::new(Ty::integer()),
-    }
+    Sym::constant(
+        Value::Logic(LogicVec::from_i64(32, val, true)),
+        Ty::integer(),
+    )
 }
 
 fn block_items(b: &SyntaxNode) -> Vec<SyntaxNode> {
@@ -2337,16 +2884,24 @@ fn block_items(b: &SyntaxNode) -> Vec<SyntaxNode> {
     }
 }
 
-fn member_path(e: &SyntaxNode) -> Option<Vec<String>> {
-    match e.kind() {
-        SyntaxKind::NameExpr => Some(ast::path_segments(e)),
-        SyntaxKind::MemberExpr => {
-            let mut p = member_path(&ast::exprs(e).into_iter().next()?)?;
-            p.push(ast::name_of(e)?);
-            Some(p)
-        }
-        _ => None,
-    }
+/// Why an integer literal is not what it says: it is too wide or cut to its
+/// size.
+fn literal_fault(text: &str) -> Option<(Code, String)> {
+    let (code, fault) = if literal_too_wide(text) {
+        let fault = format!("is wider than {} bits", verilox_const::MAX_WIDTH);
+        (Code::BadLiteralSize, fault)
+    } else {
+        let (value, true) = literal_value(text)? else {
+            return None;
+        };
+        let fault = format!("does not fit in {} bits", value.width());
+        (Code::LiteralTrunc, fault)
+    };
+    let shown = match text.char_indices().nth(40) {
+        Some((i, _)) => format!("{}...", &text[..i]),
+        None => text.to_string(),
+    };
+    Some((code, format!("literal {shown} {fault}")))
 }
 
 fn declared_names(nodes: &[SyntaxNode]) -> HashSet<String> {
@@ -2362,28 +2917,60 @@ fn declared_names(nodes: &[SyntaxNode]) -> HashSet<String> {
             | SyntaxKind::FunctionDecl
             | SyntaxKind::TaskDecl
             | SyntaxKind::LetDecl => out.extend(ast::name_of(n)),
-            SyntaxKind::Instantiation => out.extend(
-                ast::children(n, SyntaxKind::HierInstance).filter_map(|h| ast::name_of(&h)),
-            ),
-            SyntaxKind::LoopGenerate
-            | SyntaxKind::IfGenerate
-            | SyntaxKind::CaseGenerate
-            | SyntaxKind::GenerateBlock => {
-                for b in n
-                    .descendants()
-                    .filter(|d| d.kind() == SyntaxKind::GenerateBlock)
-                {
-                    out.extend(ast::name_of(&b));
-                }
+            SyntaxKind::Instantiation | SyntaxKind::GateInstantiation => {
+                out.extend(n.children().filter_map(|h| ast::name_of(&h)))
             }
+            SyntaxKind::GenvarDecl => {
+                out.extend(ast::children(n, SyntaxKind::Name).filter_map(|n| ast::name_text(&n)))
+            }
+            SyntaxKind::LoopGenerate => out.extend(
+                n.children()
+                    .filter(is_generate_block)
+                    .filter_map(|b| ast::name_of(&b)),
+            ),
+            SyntaxKind::IfGenerate | SyntaxKind::CaseGenerate => branch_names(n, &mut out),
+            SyntaxKind::GenerateBlock => out.extend(ast::name_of(n)),
             _ => {}
+        }
+        if let Some(ty) = ast::child(n, SyntaxKind::DataType) {
+            let enumerators = ty
+                .descendants()
+                .filter(|e| e.kind() == SyntaxKind::Enumerator);
+            out.extend(enumerators.filter_map(|e| ast::name_of(&e)));
         }
     }
     out
 }
 
+fn is_generate_block(n: &SyntaxNode) -> bool {
+    n.kind() == SyntaxKind::GenerateBlock
+}
+
+/// The names of the blocks that a conditional generate chooses from, those of
+/// an `else if` included.
+fn branch_names(construct: &SyntaxNode, out: &mut HashSet<String>) {
+    let mut todo = vec![construct.clone()];
+    while let Some(n) = todo.pop() {
+        for c in n.children() {
+            match bare_branch(&c) {
+                b if is_generate_block(&b) => out.extend(ast::name_of(&b)),
+                b if matches!(
+                    b.kind(),
+                    SyntaxKind::IfGenerate
+                        | SyntaxKind::CaseGenerate
+                        | SyntaxKind::CaseGenerateItem
+                ) =>
+                {
+                    todo.push(b)
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 pub(crate) fn direction_of(node: &SyntaxNode) -> Option<Direction> {
-    ast::tokens(node).find_map(|t| match t.kind() {
+    ast::token_kinds(node).find_map(|k| match k {
         SyntaxKind::KwInput => Some(Direction::In),
         SyntaxKind::KwOutput => Some(Direction::Out),
         SyntaxKind::KwInout => Some(Direction::InOut),
@@ -2395,7 +2982,7 @@ pub(crate) fn direction_of(node: &SyntaxNode) -> Option<Direction> {
 /// LRM 6.6.3: `wor` and `trior` (true), `wand` and `triand` (false).
 fn wired_of(node: &SyntaxNode) -> Option<bool> {
     use SyntaxKind::*;
-    ast::tokens(node).find_map(|t| match t.kind() {
+    ast::token_kinds(node).find_map(|k| match k {
         KwWor | KwTrior => Some(true),
         KwWand | KwTriand => Some(false),
         _ => None,
@@ -2404,9 +2991,9 @@ fn wired_of(node: &SyntaxNode) -> Option<bool> {
 
 fn has_net_type(node: &SyntaxNode) -> bool {
     use SyntaxKind::*;
-    ast::tokens(node).any(|t| {
+    ast::token_kinds(node).any(|k| {
         matches!(
-            t.kind(),
+            k,
             KwWire
                 | KwTri
                 | KwTri0
@@ -2434,7 +3021,7 @@ fn is_explicit_type(dt: &SyntaxNode) -> bool {
         return true;
     }
     !matches!(
-        ast::first_token(dt).map(|t| t.kind()),
+        ast::token_kinds(dt).next(),
         None | Some(LBracket | KwSigned | KwUnsigned)
     )
 }
@@ -2474,6 +3061,16 @@ pub(crate) fn truth(v: &Value) -> Option<bool> {
     }
 }
 
+fn set_param(params: &mut Vec<Param>, name: String, value: ParamValue, span: Span) {
+    params.retain(|p| p.name != name);
+    params.push(Param {
+        name,
+        value,
+        local: false,
+        span,
+    });
+}
+
 pub(crate) fn values_match(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Logic(x), Value::Logic(y)) => {
@@ -2483,9 +3080,15 @@ pub(crate) fn values_match(a: &Value, b: &Value) -> bool {
             let y = y.clone().resize(w).with_signed(signed);
             x.case_eq(&y).to_bool() == Some(true)
         }
-        (Value::Real(x), Value::Real(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
-        _ => false,
+        // LRM 5.9: next to a vector a string is one too.
+        (Value::Str(s), v @ Value::Logic(_)) | (v @ Value::Logic(_), Value::Str(s)) => {
+            values_match(&Value::Logic(string_bits(s)), v)
+        }
+        _ => match (real_of(a.clone()), real_of(b.clone())) {
+            (Some(x), Some(y)) => x == y,
+            _ => false,
+        },
     }
 }
 
@@ -2499,27 +3102,50 @@ pub(crate) fn convert(v: Value, t: &Ty) -> Value {
             Value::Array(items) => {
                 Value::Array(items.into_iter().map(|x| convert(x, &elem)).collect())
             }
+            Value::Logic(l) if l.width() == total_width(t) => convert(unflatten(&l, t), t),
+            // LRM 5.9: a string literal fills an array of bytes from its left.
+            Value::Str(s) if t.unpacked.len() == 1 && elem.width() == 8 => {
+                let n = t.unpacked_sizes().first().copied().unwrap_or(0) as usize;
+                let bytes = s.bytes().chain(std::iter::repeat(0)).take(n);
+                let byte = |b: u8| Value::Logic(LogicVec::from_u64(8, b.into(), false));
+                Value::Array(bytes.map(|b| convert(byte(b), &elem)).collect())
+            }
             _ => {
                 let n = t.unpacked_sizes().first().copied().unwrap_or(0) as usize;
                 let x = convert(Value::Logic(LogicVec::xs(elem.width().max(1))), &elem);
-                Value::Array(vec![x; n.min(MAX_ITERATIONS)])
+                Value::Array(vec![x; if t.holds_constant() { n } else { 0 }])
             }
         };
     }
     if t.is_real() {
+        return match (real_of(v.clone()), t.base) {
+            (Some(r), Base::Shortreal) => Value::Real(f64::from(r as f32)),
+            (Some(r), _) => Value::Real(r),
+            (None, _) => v,
+        };
+    }
+    if t.is_string() {
         return match v {
-            Value::Logic(l) => Value::Real(to_f64(&l)),
+            Value::Logic(l) => Value::Str(bits_text(&l)),
             other => other,
         };
     }
-    if t.is_string() || !t.is_integral() {
+    if !t.is_integral() {
         return v;
     }
     let l = match v {
         Value::Logic(l) => l,
-        Value::Real(r) => LogicVec::from_i64(64, r.round() as i64, true),
+        Value::Real(r) => real_bits(
+            r,
+            Shape {
+                width: t.width(),
+                signed: t.signed,
+            },
+        ),
         Value::Str(s) => crate::eval::string_bits(&s),
-        Value::Array(_) => LogicVec::xs(t.width().max(1)),
+        v => flatten(&v)
+            .filter(|l| l.width() == t.width())
+            .unwrap_or_else(|| LogicVec::xs(t.width().max(1))),
     };
     Value::Logic(fit(&l, t))
 }
@@ -2545,26 +3171,54 @@ pub(crate) fn two_state(mut v: LogicVec) -> LogicVec {
     v
 }
 
-pub(crate) fn to_f64(l: &LogicVec) -> f64 {
-    match l.to_bigint() {
+/// LRM 6.12.1: x and z bits count as 0.
+pub(crate) fn to_f64(l: LogicVec) -> f64 {
+    match two_state(l).to_bigint() {
         Some(b) => b.to_string().parse().unwrap_or(f64::NAN),
         None => f64::NAN,
     }
 }
 
+/// `'0`, `'1`, `'x` or `'z`.
+fn is_fill(e: &SyntaxNode) -> bool {
+    match e.kind() {
+        SyntaxKind::ParenExpr => ast::first_expr(e).as_ref().is_some_and(is_fill),
+        SyntaxKind::LiteralExpr => {
+            ast::first_token(e).is_some_and(|t| t.kind() == SyntaxKind::UnbasedUnsized)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the value of `e` depends on the type it is assigned to
+/// (LRM 10.8, 11.6.1).
+fn needs_type(e: &SyntaxNode) -> bool {
+    use SyntaxKind::*;
+    match e.kind() {
+        AssignPatternExpr | TaggedExpr | ConcatExpr => true,
+        ParenExpr => ast::first_expr(e).as_ref().is_some_and(needs_type),
+        ConditionalExpr => ast::exprs(e)
+            .collect::<Vec<_>>()
+            .iter()
+            .skip(1)
+            .any(needs_type),
+        UnaryExpr => matches!(ast::operator(e), Some(Plus | Minus | Tilde)),
+        BinaryExpr => ast::operator(e).is_some_and(|op| !is_relation(op)),
+        _ => is_fill(e),
+    }
+}
+
 fn is_string_literal(e: &SyntaxNode) -> bool {
     match e.kind() {
-        SyntaxKind::ParenExpr => ast::exprs(e).first().is_some_and(is_string_literal),
-        SyntaxKind::LiteralExpr => {
-            ast::first_token(e).is_some_and(|t| t.kind() == SyntaxKind::StringLiteral)
-        }
+        SyntaxKind::ParenExpr => ast::first_expr(e).as_ref().is_some_and(is_string_literal),
+        SyntaxKind::LiteralExpr => ast::token_kinds(e).next() == Some(SyntaxKind::StringLiteral),
         _ => false,
     }
 }
 
 /// LRM 6.20.2: a parameter without a type takes the type of its value, so a
 /// string literal makes it a packed value.
-pub(crate) fn packed_string(v: Value, t: Ty) -> (Value, Ty) {
+fn packed_string(v: Value, t: Ty) -> (Value, Ty) {
     match v {
         Value::Str(s) if t.is_integral() => (Value::Logic(crate::eval::string_bits(&s)), t),
         v => (v, t),
@@ -2584,13 +3238,18 @@ fn signed_as(v: Value, t: Ty, signed: Option<bool>) -> (Value, Ty) {
 
 /// Names of the instances an instantiation creates, with their index
 /// tuples: `u[1][0]` for arrays, the bare name otherwise.
+pub(crate) fn element_name(name: &str, index: &[i64]) -> String {
+    let index: String = index.iter().map(|i| format!("[{i}]")).collect();
+    format!("{name}{index}")
+}
+
 fn element_names(name: &str, indices: Option<Vec<Vec<i64>>>) -> Vec<(Option<Vec<i64>>, String)> {
     match indices {
         Some(v) => v
             .into_iter()
             .map(|ix| {
-                let n: String = ix.iter().map(|i| format!("[{i}]")).collect();
-                (Some(ix), format!("{name}{n}"))
+                let n = element_name(name, &ix);
+                (Some(ix), n)
             })
             .collect(),
         None => vec![(None, name.to_string())],

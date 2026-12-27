@@ -1,0 +1,36 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a modport that lists names the interface does not have, a port that stands for nothing, a signal behind a port and input ports that are driven"
+input_file: tests/fixtures/elab/error_modport_expression.sv
+---
+== diagnostics ==
+E-UNDECLARED 10:16 undeclared identifier 'missing'
+E-UNDECLARED 10:34 undeclared identifier 'nothing'
+E-UNDECLARED 16:14 'open' of modport 's' stands for nothing
+E-UNDECLARED 17:14 'd' is not in modport 's' of 'bus'
+E-MODPORT-DIR 18:10 'low' is an input of modport 's' and cannot be driven
+E-MODPORT-DIR 19:10 'ends' is an input of modport 's' and cannot be driven
+== output ==
+top (module top)
+  port output q: logic[3:0]
+  port output r: logic
+  port output t: logic
+  var q: logic[3:0] width 4
+  var r: logic width 1
+  var t: logic width 1
+top.b (interface bus)
+  modport bad: input missing, input e
+  modport s: input low, input ends, input open
+  var d: logic[7:0] width 8
+top.u (module sink)
+  port interface b
+  port output q: logic[3:0]
+  port output r: logic
+  port output t: logic
+  var q: logic[3:0] width 4
+  var r: logic width 1
+  var t: logic width 1
+-- specializations --
+top: 1
+bus: 1
+sink: 1

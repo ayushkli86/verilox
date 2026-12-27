@@ -14,7 +14,7 @@ use verilox_syntax::{Parse, Preprocessed};
 
 pub use elab_emit::{emit_elaborated, Verilog};
 pub use emit::emit;
-pub use rtlil::{emit_rtlil, Rtlil};
+pub use rtlil::{emit_rtlil, emit_rtlil_with_sources, Rtlil};
 
 /// The file as written, rebuilt from its syntax tree byte for byte.
 pub fn reprint(parse: &Parse, pp: &Preprocessed, file: FileId) -> String {

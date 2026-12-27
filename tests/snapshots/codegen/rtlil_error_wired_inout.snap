@@ -1,0 +1,48 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "several inout ports that drive one wired net have no rtlil form, one that drives it alone has"
+input_file: tests/fixtures/codegen/rtlil_error_wired_inout.sv
+---
+== diagnostics ==
+E-RTLIL-UNSUPPORTED 19:11 an inout port on a wired net with other drivers has no rtlil form
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire output 3 \y
+  wire output 4 \z
+  wire \one
+  wire \two
+  cell \ask \k1
+    connect \r \one
+    connect \a \a
+  end
+  cell \see \s1
+    connect \r \one
+    connect \y \y
+  end
+  cell \ask \k2
+    connect \r \two
+    connect \a \a
+  end
+  cell \ask \k3
+    connect \r \two
+    connect \a \b
+  end
+  cell \see \s2
+    connect \r \two
+    connect \y \z
+  end
+end
+module \ask
+  wire inout 1 \r
+  wire input 2 \a
+  connect \r \a
+end
+module \see
+  wire inout 1 \r
+  wire output 2 \y
+  connect \y \r
+end

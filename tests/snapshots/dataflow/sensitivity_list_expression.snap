@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "an operator in a sensitivity list only wakes the block when its result changes, W-SENSITIVITY; concatenations, inversions and a block that reads only that result are not reported"
+input_file: tests/fixtures/dataflow/sensitivity_expression.sv
+---
+== diagnostics ==
+W-SENSITIVITY 11:3 sensitivity list has 'a', 'b' only in an expression, which may not change with it
+W-SENSITIVITY 15:3 sensitivity list has 'v' only in an expression, which may not change with it
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.either, top.both, top.same, top.joined, top.other, event control
+top.b
+  comb input
+  read by top.either, top.both, top.same, top.joined, event control
+top.v
+  comb input
+  read by top.joined, top.other, event control
+top.either
+  comb always @11:3 <- (top.a ^ top.b)
+top.both
+  comb always @12:3 <- (top.a ^ top.b)
+top.same
+  comb always @13:3 <- !(top.a | top.b)
+top.joined
+  comb always @14:3 <- ((top.a ^ top.b) ^ top.v[0])
+top.other
+  comb always @15:3 <- ((top.v == 4'b11) ? top.a : top.v[0])
+-- cones --
+fan-out of top.a: top.either, top.both, top.same, top.joined, top.other
+fan-out of top.b: top.either, top.both, top.same, top.joined
+fan-out of top.v: top.joined, top.other
+fan-in of top.either: top.a, top.b
+fan-in of top.both: top.a, top.b
+fan-in of top.same: top.a, top.b
+fan-in of top.joined: top.a, top.b, top.v
+fan-in of top.other: top.a, top.v

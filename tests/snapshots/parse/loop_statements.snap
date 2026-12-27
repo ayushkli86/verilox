@@ -4,7 +4,7 @@ description: "for, while, do-while, repeat, forever and foreach"
 input_file: tests/fixtures/parse/loop_statements.sv
 ---
 == diagnostics ==
-N-NONSYNTH 11:3 initial block is kept but ignored by analysis
+N-NONSYNTH 11:3 initial block is kept, analysis uses only the values it sets
 N-NONSYNTH 16:13 delay control is kept but ignored by analysis
 == output ==
 SourceFile

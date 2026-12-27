@@ -1,0 +1,102 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a module whose instances mean different signals by one name is written once for each
+input_file: tests/fixtures/codegen/rtlil_mixed_names.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 2 output 2 \x
+  wire \m1.k
+  wire \m2.k
+  cell \mid \m1
+    connect \a \a [0]
+    connect \x \x [0]
+    connect \k \m1.k
+    connect \top.m2.k \m2.k
+  end
+  cell \mid_2 \m2
+    connect \a \a [1]
+    connect \x \x [1]
+    connect \k \m2.k
+    connect \top.m1.k \m1.k
+  end
+end
+module \mid
+  wire input 1 \a
+  wire output 2 \x
+  wire output 3 \k
+  wire input 4 \top.m2.k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf \l
+    connect \x \x
+    connect \top.m1.k \k
+    connect \top.m2.k \top.m2.k
+  end
+  connect \k $not$1_Y
+end
+module \leaf
+  wire output 1 \x
+  wire input 2 \top.m1.k
+  wire input 3 \top.m2.k
+  wire $and$1_Y
+  cell $and $and$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.m1.k
+    connect \B \top.m2.k
+    connect \Y $and$1_Y
+  end
+  connect \x $and$1_Y
+end
+module \mid_2
+  wire input 1 \a
+  wire output 2 \x
+  wire output 3 \k
+  wire input 4 \top.m1.k
+  wire $not$1_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf_2 \l
+    connect \x \x
+    connect \top.m1.k \top.m1.k
+    connect \top.m2.k \k
+  end
+  connect \k $not$1_Y
+end
+module \leaf_2
+  wire output 1 \x
+  wire input 2 \top.m1.k
+  wire input 3 \top.m2.k
+  wire $and$1_Y
+  cell $and $and$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \top.m1.k
+    connect \B \top.m2.k
+    connect \Y $and$1_Y
+  end
+  connect \x $and$1_Y
+end

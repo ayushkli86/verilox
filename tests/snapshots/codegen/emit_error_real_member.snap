@@ -1,0 +1,13 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elaborated output reports a constant structure with a real member, whose value it does not have"
+input_file: tests/fixtures/codegen/emit_error_real_member.sv
+---
+== diagnostics ==
+E-EMIT-UNSUPPORTED 9:22 'M' has a real or string member, whose value is not kept
+== output ==
+module top (output logic [15:0] y);
+  typedef struct { int a; real r; } mixed_t;
+  localparam mixed_t M = '{5, 64'sh0};
+  assign y = 16'(int'(M.r * 4)) + 16'(M.a);
+endmodule

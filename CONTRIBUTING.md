@@ -71,8 +71,8 @@ python3 -m venv .venv
 pip install pyslang==12.2.0
 ```
 
-- Rust: the latest stable toolchain. verilox tracks stable and does not
-  promise to build with older versions.
+- Rust: the latest stable toolchain. The crates must also build with the
+  `rust-version` in `Cargo.toml`, which CI checks.
 - Python: a virtual environment with `pyslang==12.2.0`, used by the fixture
   checks. CI pins the same version.
 - Line endings are LF everywhere (`.gitattributes`). Fixtures are compared
@@ -109,15 +109,19 @@ python3 scripts/check_spdx.py
 ```
 
 CI runs the same checks, with the tests on Linux, macOS and Windows, and also
-audits dependency licenses with `cargo deny check licenses` (allowed licenses
-in `deny.toml`). Every Rust, Python and shell source starts with
+builds the API documentation and the crate packages and audits dependency
+licenses with `cargo deny check licenses` (allowed licenses in `deny.toml`).
+Every Rust, Python and shell source starts with
 `SPDX-License-Identifier: Apache-2.0`; `python3 scripts/check_spdx.py --fix`
-adds missing lines.
+adds missing lines. The wheels carry the license texts of the crates in them:
+when `bindings/python/Cargo.lock` changes, run
+`python3 scripts/third_party_licenses.py`.
 
 Changes to the Python bindings also need these checks, which CI runs on
 Linux, macOS and Windows. A change to the Python API updates the stub
 `bindings/python/python/verilox/__init__.pyi` in the same commit; stubtest
-fails otherwise.
+fails otherwise. The doc comment of a class or method in Rust and its
+docstring in the stub are the same text, which a test compares.
 
 ```sh
 pip install maturin==1.16.0 mypy==2.4.1
@@ -147,6 +151,14 @@ The format, naming and diagnostic code registry are in
    accepting it; a snapshot only proves that output did not change, so the
    first version must be checked by hand. Explain each changed snapshot in
    the pull request.
+
+## Guide
+
+The guide is in `docs/src`, its Python scripts are in `bindings/python/examples`,
+its Rust programs in `crates/verilox/examples` and its designs in `examples`.
+Tests run every example. What an example prints stands in a `text` block right
+below it, in which `...` stands for any text. The start of
+`bindings/python/tests/test_guide.py` lists the other rules for a page.
 
 ## Code rules
 
@@ -198,8 +210,9 @@ The nine library crates and the Python package share one version. To
 release X.Y.Z:
 
 1. Set the version in `[workspace.package]`, in the `verilox-*` entries of
-   `[workspace.dependencies]` and in `bindings/python/Cargo.toml`, then build
-   once in the root, `bindings/python` and `fuzz` so the lockfiles follow.
+   `[workspace.dependencies]`, which keep the `=`, and in
+   `bindings/python/Cargo.toml`, then build once in the root,
+   `bindings/python` and `fuzz` so the lockfiles follow.
 2. Move the changelog's Unreleased entries under `## X.Y.Z - YYYY-MM-DD`.
 3. Commit, push to `main` and wait for CI.
 4. `git tag -a vX.Y.Z -m "verilox X.Y.Z"` and `git push origin vX.Y.Z`.

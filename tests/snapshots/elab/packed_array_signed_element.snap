@@ -1,0 +1,38 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "elements of a named signed type are signed, the packed array of them is not"
+input_file: tests/fixtures/elab/packed_array_signed_element.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param T = type logic signed[3:0]
+  localparam G = 8'd240
+  localparam ARRAY = 240
+  localparam ELEMENT = -1
+  localparam PART = 15
+  localparam BITS = 15
+  localparam BIT = 1
+  localparam OUTER = 240
+  localparam INNER = -1
+  localparam WHOLE = -16
+  localparam IN_WHOLE = 15
+  localparam STRUCT = -1
+  localparam STRUCTS = 240
+  localparam ENUM = -8
+  localparam ENUMS = 135
+  localparam GENERIC = -1
+  localparam MEMBER = 240
+  localparam IN_MEMBER = -1
+  localparam WHOLE_MEMBER = -31
+  localparam UNPACKED = -2
+  localparam LESS = 1'b1
+  localparam NOT_LESS = 1'b0
+  localparam MIXED = 1'b1
+  localparam SAME = 1'b0
+  var n: logic signed[1:0][3:0] width 8
+  var w: p::whole_t width 8 signed
+  var s: p::s_t[1:0] width 8
+-- specializations --
+top T=logic signed[3:0]: 1

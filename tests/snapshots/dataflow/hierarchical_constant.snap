@@ -1,0 +1,82 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "enum constants, parameters, array elements and structure members of instances above and below, of an interface, a generate block and a package variable are constants"
+input_file: tests/fixtures/dataflow/hierarchical_constant.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.go
+  comb input
+  read by top.u.go, top.v.go
+top.i
+  comb input
+  read by top.at
+top.warm
+  comb assign @47:10 <- 2'b10
+top.hot
+  comb assign @48:10 <- (top.u.st == 2'b11)
+top.same
+  comb assign @49:10 <- 1'b1
+top.req
+  comb connection @42:18 <- top.m.y
+top.lo
+  comb assign @50:10 <- 5'b1001
+top.elem
+  comb assign @51:10 <- 8'd3
+top.at
+  comb assign @52:10 <- 96'h20000000300000004[top.i * -32 + 64 +: 32][7:0]
+top.neg
+  comb assign @53:10 <- 8'd253
+top.up
+  comb connection @43:11 <- top.f.up
+top.lim
+  comb assign @54:10 <- 6'b101010
+top.f.up
+  comb assign @30:10 <- 8'd17
+  read by top.up
+top.l.st
+  comb assign @39:10 <- 2'b10
+  read by top.m.y
+top.m.y
+  comb assign @26:10 <- (top.l.st == 2'b1)
+  read by top.req
+top.u.go
+  comb connection @40:22 <- top.go
+  read by top.u.st
+top.u.run
+  comb assign @22:10 <- (top.u.st == 2'b11)
+top.u.st
+  comb assign @21:10 <- (top.u.go ? 2'b11 : 2'b10)
+  read by top.hot, top.u.run
+top.v.go
+  comb connection @41:13 <- top.go
+  read by top.v.st
+top.v.run
+  comb assign @22:10 <- (top.v.st == 2'b10)
+top.v.st
+  comb assign @21:10 <- (top.v.go ? 2'b10 : 2'b1)
+  read by top.v.run
+-- constants --
+top.l.st = 2'b10
+top.warm = 2'b10
+top.same = 1'b1
+top.lo = 5'b1001
+top.elem = 8'd3
+top.neg = 8'd253
+top.lim = 6'b101010
+top.f.up = 8'd17
+-- cones --
+fan-out of top.go: top.hot
+fan-out of top.i: top.at
+fan-in of top.warm: (none)
+fan-in of top.hot: top.go
+fan-in of top.same: (none)
+fan-in of top.req: (none)
+fan-in of top.lo: (none)
+fan-in of top.elem: (none)
+fan-in of top.at: top.i
+fan-in of top.neg: (none)
+fan-in of top.up: (none)
+fan-in of top.lim: (none)

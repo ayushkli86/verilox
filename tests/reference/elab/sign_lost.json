@@ -1,0 +1,273 @@
+{
+  "fixture": "elab/sign_lost",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {},
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "added"
+        },
+        {
+          "direction": "output",
+          "name": "all"
+        },
+        {
+          "direction": "input",
+          "name": "b"
+        },
+        {
+          "direction": "output",
+          "name": "bits"
+        },
+        {
+          "direction": "output",
+          "name": "carry"
+        },
+        {
+          "direction": "output",
+          "name": "cast"
+        },
+        {
+          "direction": "input",
+          "name": "ci"
+        },
+        {
+          "direction": "output",
+          "name": "cmp"
+        },
+        {
+          "direction": "output",
+          "name": "half"
+        },
+        {
+          "direction": "output",
+          "name": "inc"
+        },
+        {
+          "direction": "output",
+          "name": "less"
+        },
+        {
+          "direction": "output",
+          "name": "low"
+        },
+        {
+          "direction": "output",
+          "name": "mask"
+        },
+        {
+          "direction": "input",
+          "name": "n"
+        },
+        {
+          "direction": "output",
+          "name": "ones"
+        },
+        {
+          "direction": "output",
+          "name": "pick"
+        },
+        {
+          "direction": "output",
+          "name": "same"
+        },
+        {
+          "direction": "output",
+          "name": "sum"
+        },
+        {
+          "direction": "output",
+          "name": "third"
+        },
+        {
+          "direction": "output",
+          "name": "top"
+        },
+        {
+          "direction": "input",
+          "name": "u"
+        },
+        {
+          "direction": "input",
+          "name": "w"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "added",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "all",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "b",
+          "signed": true,
+          "type": "logic signed[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "bits",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "carry",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "cast",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "ci",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "cmp",
+          "signed": false,
+          "type": "logic[2:0]",
+          "width": 3
+        },
+        {
+          "kind": "var",
+          "name": "half",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "inc",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "less",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "var",
+          "name": "low",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "var",
+          "name": "mask",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "net",
+          "name": "n",
+          "signed": false,
+          "type": "logic[31:0]",
+          "width": 32
+        },
+        {
+          "kind": "var",
+          "name": "ones",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "pick",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "same",
+          "signed": false,
+          "type": "logic[1:0]",
+          "width": 2
+        },
+        {
+          "kind": "var",
+          "name": "sum",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "third",
+          "signed": true,
+          "type": "logic signed[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "top",
+          "signed": false,
+          "type": "logic",
+          "width": 1
+        },
+        {
+          "kind": "net",
+          "name": "u",
+          "signed": false,
+          "type": "logic[3:0]",
+          "width": 4
+        },
+        {
+          "kind": "net",
+          "name": "w",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

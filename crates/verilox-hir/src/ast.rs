@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Typed access to syntax nodes.
 
-use verilox_syntax::internal::{GreenNodeData, TextRange};
+use verilox_syntax::internal::{below, GreenNodeData, TextRange};
 use verilox_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 // Every node handle is an allocation, so these helpers search the green
@@ -25,20 +25,37 @@ fn green_child(node: &GreenNodeData, kind: SyntaxKind) -> Option<&GreenNodeData>
         .find(|n| SyntaxKind::from_raw(n.kind().0) == kind)
 }
 
-/// First direct node or token whose kind is `want`.
-fn find(node: &SyntaxNode, want: impl Fn(SyntaxKind) -> bool) -> Option<SyntaxElement> {
+/// Direct node or token number `n` of those whose kind is `want`.
+fn find_nth(
+    node: &SyntaxNode,
+    n: usize,
+    want: impl Fn(SyntaxKind) -> bool,
+) -> Option<SyntaxElement> {
     let mut start = node.text_range().start();
+    let mut skipped = n;
     for c in node.green().children() {
         let len = c.text_len();
         if want(SyntaxKind::from_raw(c.kind().0)) {
-            if len == 0.into() {
-                return node.children_with_tokens().find(|e| want(e.kind()));
+            if skipped == 0 {
+                // Children without text share their offset with others.
+                if len == 0.into() {
+                    return node
+                        .children_with_tokens()
+                        .filter(|e| want(e.kind()))
+                        .nth(n);
+                }
+                return node.child_or_token_at_range(TextRange::at(start, len));
             }
-            return node.child_or_token_at_range(TextRange::at(start, len));
+            skipped -= 1;
         }
         start += len;
     }
     None
+}
+
+/// First direct node or token whose kind is `want`.
+fn find(node: &SyntaxNode, want: impl Fn(SyntaxKind) -> bool) -> Option<SyntaxElement> {
+    find_nth(node, 0, want)
 }
 
 /// Child nodes of `kind`.
@@ -49,6 +66,16 @@ pub fn children(node: &SyntaxNode, kind: SyntaxKind) -> impl Iterator<Item = Syn
 /// First child node of `kind`.
 pub fn child(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxNode> {
     find(node, |k| k == kind)?.into_node()
+}
+
+/// The attribute instances written before `node` (LRM 5.12).
+pub fn attributes(node: &SyntaxNode) -> Vec<SyntaxNode> {
+    let before = std::iter::successors(node.prev_sibling(), |n| n.prev_sibling());
+    let mut found: Vec<SyntaxNode> = before
+        .take_while(|n| n.kind() == SyntaxKind::Attribute)
+        .collect();
+    found.reverse();
+    found
 }
 
 /// Direct tokens that are not trivia.
@@ -65,7 +92,17 @@ pub fn token(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
 
 /// Whether the node has a direct token of `kind`.
 pub fn has_token(node: &SyntaxNode, kind: SyntaxKind) -> bool {
-    green_tokens(node.green()).any(|(k, _)| k == kind)
+    token_kinds(node).any(|k| k == kind)
+}
+
+/// Kinds of the direct tokens that are not trivia.
+pub fn token_kinds(node: &SyntaxNode) -> impl Iterator<Item = SyntaxKind> + '_ {
+    green_tokens(node.green()).map(|(k, _)| k)
+}
+
+/// Text of the first direct token that is not trivia.
+pub fn first_text(node: &SyntaxNode) -> Option<&str> {
+    green_tokens(node.green()).map(|(_, text)| text).next()
 }
 
 /// First direct token that is not trivia.
@@ -115,10 +152,33 @@ pub fn path_segments(node: &SyntaxNode) -> Vec<String> {
 
 /// [`path_segments`] without copying the text.
 pub fn segments(node: &SyntaxNode) -> impl Iterator<Item = &str> {
-    let node = node.green();
+    green_segments(node.green())
+}
+
+fn green_segments(node: &GreenNodeData) -> impl Iterator<Item = &str> {
     green_tokens(green_child(node, SyntaxKind::ScopedName).unwrap_or(node))
         .filter(|(k, _)| is_ident(*k))
         .map(unescaped)
+}
+
+/// Name of the module, interface or primitive of an `Instantiation`.
+pub fn instantiated(node: &GreenNodeData) -> Option<&str> {
+    green_segments(green_child(node, SyntaxKind::TypeName)?).last()
+}
+
+/// Whether a node or token of a kind that is `want` is at or below `node`.
+pub fn contains(node: &SyntaxNode, want: impl Fn(SyntaxKind) -> bool) -> bool {
+    want(node.kind()) || below(node.green()).any(|e| want(SyntaxKind::from_raw(e.kind().0)))
+}
+
+/// Green nodes of `kind` below `node`, in source order.
+pub fn green_nodes(
+    node: &SyntaxNode,
+    kind: SyntaxKind,
+) -> impl Iterator<Item = &GreenNodeData> + '_ {
+    below(node.green())
+        .filter_map(|e| e.into_node())
+        .filter(move |n| SyntaxKind::from_raw(n.kind().0) == kind)
 }
 
 /// Whether a node kind is an expression.
@@ -155,16 +215,104 @@ pub fn is_expr(kind: SyntaxKind) -> bool {
 }
 
 /// Child expression nodes, in order.
-pub fn exprs(node: &SyntaxNode) -> Vec<SyntaxNode> {
-    node.children().filter(|c| is_expr(c.kind())).collect()
+pub fn exprs(node: &SyntaxNode) -> impl Iterator<Item = SyntaxNode> {
+    node.children().filter(|c| is_expr(c.kind()))
+}
+
+/// The first `N` child expression nodes.
+pub fn operands<const N: usize>(node: &SyntaxNode) -> [Option<SyntaxNode>; N] {
+    let mut exprs = exprs(node);
+    std::array::from_fn(|_| exprs.next())
+}
+
+/// Child expression node number `n`, from 0.
+pub fn nth_expr(node: &SyntaxNode, n: usize) -> Option<SyntaxNode> {
+    find_nth(node, n, is_expr)?.into_node()
+}
+
+/// First child expression node.
+pub fn first_expr(node: &SyntaxNode) -> Option<SyntaxNode> {
+    nth_expr(node, 0)
+}
+
+/// Last child expression node.
+pub fn last_expr(node: &SyntaxNode) -> Option<SyntaxNode> {
+    nth_expr(node, green_exprs(node).count().checked_sub(1)?)
+}
+
+/// Whether the node has a child expression node.
+pub fn has_expr(node: &SyntaxNode) -> bool {
+    green_exprs(node).next().is_some()
+}
+
+fn green_exprs(node: &SyntaxNode) -> impl Iterator<Item = SyntaxKind> + '_ {
+    let kinds = node.green().children();
+    kinds
+        .map(|c| SyntaxKind::from_raw(c.kind().0))
+        .filter(|k| is_expr(*k))
+}
+
+/// The type of the variable that an entry of a `for` header declares: its
+/// own, or that of the entry before it (LRM 12.7.1). `None` for an assignment
+/// to a variable declared outside the loop.
+pub fn for_init_type(init: &SyntaxNode) -> Option<SyntaxNode> {
+    green_child(init.green(), SyntaxKind::Name)?;
+    std::iter::successors(Some(init.clone()), |i| i.prev_sibling())
+        .filter(|i| i.kind() == SyntaxKind::ForInit)
+        .find_map(|i| child(&i, SyntaxKind::DataType))
+}
+
+/// The variable that an entry of a `for` header declares or assigns.
+pub fn for_init_name(init: &SyntaxNode) -> Option<String> {
+    name_of(init).or_else(|| path_segments(&first_expr(init)?).pop())
+}
+
+/// Whether `node` is the key of a `key: value` assignment pattern item, which
+/// can be the name of a member.
+pub fn is_pattern_key(node: &SyntaxNode) -> bool {
+    node.parent().is_some_and(|p| {
+        p.kind() == SyntaxKind::PatternItem && p.last_child().as_ref() != Some(node)
+    })
 }
 
 /// The operator token of a unary or binary expression.
 pub fn operator(node: &SyntaxNode) -> Option<SyntaxKind> {
-    green_tokens(node.green()).map(|(k, _)| k).next()
+    token_kinds(node).next()
 }
 
 /// Significant text of a node with single spaces, as in diagnostics.
 pub fn text(node: &SyntaxNode) -> String {
     verilox_syntax::node_text(node)
+}
+
+#[cfg(test)]
+mod tests {
+    use verilox_span::SourceDb;
+    use verilox_syntax::{parse, preprocess, Options, ParseOptions};
+
+    use super::*;
+
+    #[test]
+    fn single_operands_equal_those_of_exprs() {
+        let mut db = SourceDb::new();
+        let file = db.add(
+            "t",
+            "module m; assign y = a ? : b[3:0] + {2{c}}; assign = ; initial x = f(, 1)[]; endmodule",
+        );
+        let pp = preprocess(&mut db, file, &Options::default());
+        let tree = parse(&db, &pp, &ParseOptions::default()).syntax();
+        let mut empty = 0;
+        for node in tree.descendants() {
+            let all: Vec<SyntaxNode> = exprs(&node).collect();
+            empty += all.iter().filter(|e| e.text_range().is_empty()).count();
+            assert_eq!(has_expr(&node), !all.is_empty());
+            assert_eq!(first_expr(&node).as_ref(), all.first());
+            assert_eq!(last_expr(&node).as_ref(), all.last());
+            assert_eq!(operands(&node), [0, 1, 2].map(|n| all.get(n).cloned()));
+            for n in 0..=all.len() {
+                assert_eq!(nth_expr(&node, n).as_ref(), all.get(n));
+            }
+        }
+        assert!(empty > 0);
+    }
 }

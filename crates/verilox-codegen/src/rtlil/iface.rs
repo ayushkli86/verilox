@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 use std::collections::{BTreeMap, HashMap};
 
-use verilox_elab::internal::{port_interface, port_modport};
-use verilox_elab::ir::{Expr, ExprKind, Stmt};
-use verilox_elab::{Design, Direction, Instance, InstanceId, InstanceKind, SignalId};
+use verilox_elab::internal::{interface_ports, interfaces_behind};
+use verilox_elab::ir::{Expr, ExprKind, Process};
+use verilox_elab::{Design, Instance, InstanceId, InstanceKind, SignalId};
 
-use super::{stmt_exprs, total_width};
+use super::shared::{add, driven_outside, none, Bits};
+use super::stmt_exprs;
 
-/// A signal of the interface bound to an interface port, as a port of the
-/// module: `\b.data`. It is an output when the module or one below it
-/// drives the signal.
+/// A signal of the interface bound to an interface port, or of one inside it,
+/// as a port of the module: `\b.data`.
 #[derive(Clone)]
 pub(super) struct IfacePort {
-    pub port: String,
-    pub member: usize,
+    at: Member,
     pub name: String,
     pub width: u32,
-    pub output: bool,
+    /// The bits that the module or one below it drives.
+    pub driven: Bits,
+}
+
+/// A signal by the path of its interface from an interface port on.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Member {
+    path: String,
+    index: usize,
 }
 
 /// The interface ports of each specialization. The module that instantiates
@@ -25,6 +32,34 @@ pub(super) struct IfacePort {
 #[derive(Default)]
 pub(super) struct Ifaces {
     ports: HashMap<String, Vec<IfacePort>>,
+}
+
+impl IfacePort {
+    /// The signal behind the port in an instance of the module, whose ports
+    /// lead to the interfaces `behind`.
+    pub fn signal(&self, behind: &HashMap<String, InstanceId>) -> Option<SignalId> {
+        let interface = behind.get(&self.at.path)?;
+        Some(SignalId::new(*interface, self.at.index))
+    }
+}
+
+/// The interfaces instantiated in `id`, with those inside them. The ones
+/// behind the interface ports of a top module are outside it.
+pub(super) fn own_interfaces(design: &Design, id: InstanceId) -> Vec<InstanceId> {
+    let ports = interface_ports(&design[id]);
+    let inside = |id: InstanceId| {
+        let children = design[id].children.iter().copied();
+        children
+            .filter(|&c| design[c].kind == InstanceKind::Interface)
+            .filter(|&c| !ports.iter().any(|p| p.interface == c))
+    };
+    let mut out: Vec<InstanceId> = inside(id).collect();
+    let mut next = 0;
+    while let Some(&i) = out.get(next) {
+        out.extend(inside(i));
+        next += 1;
+    }
+    out
 }
 
 impl Ifaces {
@@ -69,88 +104,35 @@ impl Ifaces {
             return Vec::new();
         };
         let inst = &design[rep];
-        let mut found: BTreeMap<(String, usize), bool> = BTreeMap::new();
-        // Every member of the modport is a port, as yosys-slang has it; with
-        // no modport, every signal of the interface.
-        for port in inst
-            .ports
-            .iter()
-            .filter(|p| p.direction == Direction::Interface)
-        {
-            let Some(bound) = port_interface(inst, &port.name) else {
-                continue;
-            };
-            let iface = &design[bound];
-            let modport = port_modport(inst, &port.name)
-                .and_then(|m| iface.modports.iter().find(|x| x.name == m));
-            match modport {
-                Some(m) => {
-                    for (member, dir) in &m.members {
-                        if let Some(k) = iface.signals.iter().position(|s| &s.name == member) {
-                            let out = matches!(dir, Direction::Out | Direction::InOut);
-                            *found.entry((port.name.clone(), k)).or_default() |= out;
-                        }
-                    }
-                }
-                None => {
-                    for k in 0..iface.signals.len() {
-                        found.entry((port.name.clone(), k)).or_default();
-                    }
-                }
-            }
-        }
-        let note = |sig: SignalId, write: bool, found: &mut BTreeMap<(String, usize), bool>| {
-            let owner = &design[sig.instance()];
-            if owner.kind != InstanceKind::Interface || owner.parent == Some(rep) {
+        let mut uses: BTreeMap<SignalId, Bits> = BTreeMap::new();
+        let mut note = |sig: SignalId, driven: &[bool]| {
+            if design[sig.instance()].kind != InstanceKind::Interface {
                 return;
             }
-            if let Some(port) = bound_port(inst, sig.instance()) {
-                *found.entry((port, sig.index())).or_default() |= write;
+            if !uses.contains_key(&sig) {
+                uses.extend(none(design, sig).map(|bits| (sig, bits)));
+            }
+            if let Some(bits) = uses.get_mut(&sig) {
+                add(bits, driven);
             }
         };
-        let mut uses = Vec::new();
-        for p in &inst.processes {
-            for ev in &p.events {
-                ev.expr.visit(&mut |e| reads(e, &mut uses));
-            }
-            statement_uses(&p.body, &mut uses);
-        }
-        for f in &inst.functions {
-            statement_uses(&f.body, &mut uses);
-        }
-        for &c in &inst.children {
-            let child = &design[c];
-            for conn in &child.connections {
-                let Some(e) = &conn.expr else { continue };
-                let out = child
-                    .port(&conn.port)
-                    .is_some_and(|p| matches!(p.direction, Direction::Out | Direction::InOut));
-                e.visit(&mut |x| {
-                    if let Some(s) = root_signal(x) {
-                        uses.push((s, out));
-                    }
-                });
-            }
-        }
-        // A call of an interface function reads what the function reads.
-        let mut calls = Vec::new();
-        for p in &inst.processes {
-            stmt_exprs(&p.body, &mut |e| {
-                if let ExprKind::Call(name, _) = &e.kind {
-                    calls.push(name.clone());
+        // Every member of the modport is a port, as yosys-slang has it; with
+        // no modport, every signal of the interface.
+        for port in interface_ports(inst) {
+            let iface = &design[port.interface];
+            let named = port.modport.as_ref();
+            let modport = named.and_then(|m| iface.modports.iter().find(|x| x.name == *m));
+            for (k, s) in iface.signals.iter().enumerate() {
+                if modport.is_none_or(|m| m.members.iter().any(|(n, _)| *n == s.name)) {
+                    note(SignalId::new(port.interface, k), &[]);
                 }
-            });
-        }
-        for name in calls {
-            let Some((port, func)) = name.rsplit_once('.') else {
-                continue;
-            };
-            if let Some(bound) = port_interface(inst, port) {
-                function_reads(design, bound, func, &mut uses);
             }
         }
-        for (sig, write) in uses {
-            note(sig, write, &mut found);
+        for i in own_interfaces(design, rep).into_iter().chain([rep]) {
+            reads(design, &design[i], &mut |sig| note(sig, &[]));
+            for (sig, bits) in driven_outside(design, i) {
+                note(sig, &bits);
+            }
         }
         for &c in &inst.children {
             let child = &design[c];
@@ -158,117 +140,54 @@ impl Ifaces {
                 continue;
             }
             let Some(cspec) = names.get(&c) else { continue };
+            let behind = interfaces_behind(design, child).into_iter().collect();
             for ip in self.of_spec(design, names, rep_of, cspec) {
-                let Some(bound) = port_interface(child, &ip.port) else {
-                    continue;
-                };
-                if design[bound].parent == Some(rep) {
-                    continue;
-                }
-                if let Some(port) = bound_port(inst, bound) {
-                    *found.entry((port, ip.member)).or_default() |= ip.output;
+                if let Some(sig) = ip.signal(&behind) {
+                    note(sig, &ip.driven);
                 }
             }
         }
-        let ports: Vec<IfacePort> = found
-            .into_iter()
-            .filter_map(|((port, member), output)| {
-                let bound = port_interface(inst, &port)?;
-                let s = design[bound].signals.get(member)?;
-                Some(IfacePort {
-                    name: format!("{port}.{}", s.name),
-                    port,
-                    member,
-                    width: total_width(s),
-                    output,
-                })
-            })
-            .collect();
+        let mut paths: HashMap<InstanceId, String> = HashMap::new();
+        for (path, id) in interfaces_behind(design, inst) {
+            paths.entry(id).or_insert(path);
+        }
+        let mut found: BTreeMap<Member, (String, Bits)> = BTreeMap::new();
+        for (sig, driven) in uses {
+            let signal = design[sig.instance()].signals.get(sig.index());
+            if let (Some(path), Some(s)) = (paths.get(&sig.instance()), signal) {
+                let (path, index) = (path.clone(), sig.index());
+                let name = format!("{path}.{}", s.name);
+                found.insert(Member { path, index }, (name, driven));
+            }
+        }
+        let port = |(at, (name, driven)): (Member, (String, Bits))| IfacePort {
+            at,
+            name,
+            width: driven.len() as u32,
+            driven,
+        };
+        let ports: Vec<IfacePort> = found.into_iter().map(port).collect();
         self.ports.insert(spec.to_string(), ports.clone());
         ports
     }
 }
 
-/// Signals of interface `iface` that its function `func` reads, with the
-/// functions it calls.
-fn function_reads(design: &Design, iface: InstanceId, func: &str, out: &mut Vec<(SignalId, bool)>) {
-    let owner = &design[iface];
-    let mut todo = vec![func.to_string()];
-    let mut seen = Vec::new();
-    while let Some(name) = todo.pop() {
-        if seen.contains(&name) {
-            continue;
+/// Signals that the processes, functions and connections of `inst` name.
+fn reads(design: &Design, inst: &Instance, note: &mut impl FnMut(SignalId)) {
+    let mut read = |e: &Expr| {
+        if let ExprKind::Signal { signal, .. } | ExprKind::Dynamic { signal, .. } = &e.kind {
+            note(*signal);
         }
-        let Some(f) = owner.functions.iter().find(|f| f.name == name) else {
-            continue;
-        };
-        stmt_exprs(&f.body, &mut |e| match &e.kind {
-            ExprKind::Call(n, _) => todo.push(n.clone()),
-            _ => reads(e, out),
-        });
-        seen.push(name);
+    };
+    let events = inst.processes.iter().flat_map(|p: &Process| &p.events);
+    events.for_each(|ev| ev.expr.visit(&mut read));
+    let bodies = inst.processes.iter().map(|p| &p.body);
+    for body in bodies.chain(inst.functions.iter().map(|f| &f.body)) {
+        stmt_exprs(body, &mut read);
     }
-}
-
-/// The interface port of `inst` bound to interface instance `iface`.
-fn bound_port(inst: &Instance, iface: InstanceId) -> Option<String> {
-    inst.ports
-        .iter()
-        .filter(|p| p.direction == Direction::Interface)
-        .find(|p| port_interface(inst, &p.name) == Some(iface))
-        .map(|p| p.name.clone())
-}
-
-fn root_signal(e: &Expr) -> Option<SignalId> {
-    match &e.kind {
-        ExprKind::Signal { signal, .. } | ExprKind::Dynamic { signal, .. } => Some(*signal),
-        _ => None,
-    }
-}
-
-fn reads(e: &Expr, out: &mut Vec<(SignalId, bool)>) {
-    if let Some(s) = root_signal(e) {
-        out.push((s, false));
-    }
-}
-
-/// Signals `s` reads, and those it assigns, marked as writes.
-fn statement_uses(s: &Stmt, out: &mut Vec<(SignalId, bool)>) {
-    stmt_exprs(s, &mut |e| reads(e, out));
-    lvalues(s, out);
-}
-
-fn lvalues(s: &Stmt, out: &mut Vec<(SignalId, bool)>) {
-    match s {
-        Stmt::Assign { lhs, .. } => {
-            for e in lhs {
-                e.visit(&mut |x| {
-                    if let Some(sig) = root_signal(x) {
-                        out.push((sig, true));
-                    }
-                });
-            }
+    for &c in &inst.children {
+        for e in design[c].connections.iter().filter_map(|c| c.expr.as_ref()) {
+            e.visit(&mut read);
         }
-        Stmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            lvalues(then_branch, out);
-            if let Some(e) = else_branch {
-                lvalues(e, out);
-            }
-        }
-        Stmt::Case { items, default, .. } => {
-            for i in items {
-                lvalues(&i.body, out);
-            }
-            if let Some(d) = default {
-                lvalues(d, out);
-            }
-        }
-        Stmt::Block(v) => v.iter().for_each(|s| lvalues(s, out)),
-        Stmt::Loop { body, .. } => lvalues(body, out),
-        _ => {}
     }
 }

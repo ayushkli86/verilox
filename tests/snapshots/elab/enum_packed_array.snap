@@ -14,7 +14,7 @@ top (module top)
   var y: logic[3:0] width 4
   var z: logic[3:0] width 4
   var s: top.state_t width 2
-  var v: logic[1:0][1:0] width 4
-  var w: logic[1:0][1:0] width 4
+  var v: top.state_t[1:0] width 4
+  var w: top.state_t[1:0] width 4
 -- specializations --
 top: 1

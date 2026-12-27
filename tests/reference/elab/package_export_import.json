@@ -1,0 +1,22 @@
+{
+  "fixture": "elab/package_export_import",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "X": "1",
+        "Y": "12",
+        "Z": "6"
+      },
+      "path": "top",
+      "ports": [],
+      "scopes": [],
+      "signals": []
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

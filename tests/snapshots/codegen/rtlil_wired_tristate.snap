@@ -1,0 +1,154 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a driver of a wired net that is z leaves it to the others; a value that is z in some bits gets a tristate cell for each part
+input_file: tests/fixtures/codegen/rtlil_wired_tristate.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \a
+  wire input 2 \b
+  wire input 3 \c
+  wire input 4 \d
+  wire input 5 \e
+  wire width 2 input 6 \m
+  wire width 2 input 7 \n
+  wire output 8 \x
+  wire output 9 \y
+  wire width 4 output 10 \w
+  wire output 11 \p
+  wire output 12 \q
+  wire \r
+  wire \s
+  wire $mux$1_Y
+  wire $mux$2_Y
+  wire $mux$3_Y
+  wire $mux$4_Y
+  wire $mux$5_Y
+  wire $mux$6_Y
+  wire $mux$7_Y
+  wire $mux$8_Y
+  wire width 2 $mux$9_Y
+  wire width 2 $mux$10_Y
+  wire $not$12_Y
+  wire width 2 $mux$14_Y
+  wire width 2 $mux$15_Y
+  wire $not$16_Y
+  wire $mux$19_Y
+  wire $and$22_Y
+  wire $or$23_Y
+  cell $mux $mux$2
+    parameter \WIDTH 1
+    connect \A 1'1
+    connect \B \b
+    connect \S \a
+    connect \Y $mux$2_Y
+  end
+  cell $mux $mux$4
+    parameter \WIDTH 1
+    connect \A 1'1
+    connect \B \d
+    connect \S \c
+    connect \Y $mux$4_Y
+  end
+  cell $mux $mux$6
+    parameter \WIDTH 1
+    connect \A 1'0
+    connect \B \b
+    connect \S \a
+    connect \Y $mux$6_Y
+  end
+  cell $mux $mux$8
+    parameter \WIDTH 1
+    connect \A 1'0
+    connect \B \d
+    connect \S \c
+    connect \Y $mux$8_Y
+  end
+  cell $tribuf $tribuf$11
+    parameter \WIDTH 2
+    connect \A \m
+    connect \EN \e
+    connect \Y \w [1:0]
+  end
+  cell $not $not$12
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \e
+    connect \Y $not$12_Y
+  end
+  cell $tribuf $tribuf$13
+    parameter \WIDTH 2
+    connect \A \n
+    connect \EN $not$12_Y
+    connect \Y \w [3:2]
+  end
+  cell $not $not$16
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \e
+    connect \Y $not$16_Y
+  end
+  cell $tribuf $tribuf$17
+    parameter \WIDTH 2
+    connect \A \m
+    connect \EN $not$16_Y
+    connect \Y \w [1:0]
+  end
+  cell $tribuf $tribuf$18
+    parameter \WIDTH 2
+    connect \A \n
+    connect \EN \e
+    connect \Y \w [3:2]
+  end
+  cell $tribuf $tribuf$20
+    parameter \WIDTH 1
+    connect \A \a
+    connect \EN \e
+    connect \Y \p
+  end
+  cell $tribuf $tribuf$21
+    parameter \WIDTH 1
+    connect \A \a
+    connect \EN \e
+    connect \Y \q
+  end
+  cell $and $and$22
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $mux$2_Y
+    connect \B $mux$4_Y
+    connect \Y $and$22_Y
+  end
+  cell $or $or$23
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $mux$6_Y
+    connect \B $mux$8_Y
+    connect \Y $or$23_Y
+  end
+  connect $mux$1_Y $mux$2_Y
+  connect $mux$3_Y $mux$4_Y
+  connect $mux$5_Y $mux$6_Y
+  connect $mux$7_Y $mux$8_Y
+  connect \x \r
+  connect \y \s
+  connect $mux$9_Y \w [1:0]
+  connect $mux$10_Y \w [3:2]
+  connect $mux$14_Y \w [1:0]
+  connect $mux$15_Y \w [3:2]
+  connect $mux$19_Y \p
+  connect \r $and$22_Y
+  connect \s $or$23_Y
+end

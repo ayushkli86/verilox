@@ -4,7 +4,7 @@ description: "initial blocks, delays and system tasks are kept in the tree with 
 input_file: tests/fixtures/parse/nonsynth_kept.sv
 ---
 == diagnostics ==
-N-NONSYNTH 6:3 initial block is kept but ignored by analysis
+N-NONSYNTH 6:3 initial block is kept, analysis uses only the values it sets
 N-NONSYNTH 7:30 delay control is kept but ignored by analysis
 N-NONSYNTH 10:5 simulation system tasks are kept but ignored by analysis
 == output ==

@@ -2,6 +2,8 @@
 // @desc: a cast keeps its operand to itself in a wider expression, also in a comparison and a compound assignment
 // @lrm: VLX-DATAFLOW, 6.24.1, 11.6.1, 11.4.1
 // @top: top
+// @expect: warning
+// @diag: W-SIGN-LOST
 module top (
     input  logic [7:0]        a,
     input  logic [7:0]        b,

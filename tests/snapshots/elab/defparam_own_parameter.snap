@@ -1,0 +1,45 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "defparam of a parameter of the module it is in, by its name and with the name of the module, before what depends on it and over the values of the instances"
+input_file: tests/fixtures/elab/defparam_own_parameter.sv
+---
+== diagnostics ==
+W-DEFPARAM 9:12 defparam of 'W' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 17:12 defparam of 'body.M' is deprecated; override the parameter in the instantiation
+W-DEFPARAM 24:12 defparam of 'store.N' is deprecated; override the parameter in the instantiation
+== output ==
+top (module top)
+  port output a: logic[4:0]
+  port output b: logic[4:0]
+  var a: logic[4:0] width 5
+  var b: logic[4:0] width 5
+top.u (module own)
+  param W = 4
+  param D = 5
+  localparam L = 8
+  port output q: logic[4:0]
+  var q: logic[4:0] width 5
+top.v (module own)
+  param W = 4
+  param D = 5
+  localparam L = 8
+  port output q: logic[4:0]
+  var q: logic[4:0] width 5
+top.x (module body)
+  param N = 1
+  localparam K = 5
+  param M = 5
+  var q: logic[4:0] width 5
+top.y (module store)
+  param N = 1
+top.y.store (module body)
+  param N = 7
+  localparam K = 11
+  param M = 11
+  var q: logic[10:0] width 11
+-- specializations --
+top: 1
+own W=4 D=5: 2
+body N=1 M=5: 1
+store N=1: 1
+body N=7 M=11: 1

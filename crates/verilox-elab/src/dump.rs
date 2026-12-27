@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use serde_json::{json, Map, Value as Json};
 
-use crate::{Design, Instance, InstanceKind, ParamValue};
+use crate::{Attribute, Design, Instance, InstanceKind, ParamValue};
 
 fn param_text(v: &ParamValue) -> String {
     match v {
@@ -91,25 +91,35 @@ pub fn to_text(design: &Design) -> String {
     if !design.expanded {
         return out;
     }
-    let mut specs: Vec<(String, usize)> = Vec::new();
+    let mut specs: Vec<(String, String, usize)> = Vec::new();
     for &id in &order {
         let inst = &design.instances[id];
         if inst.kind == InstanceKind::Blackbox {
             continue;
         }
         let key = inst.specialization();
-        match specs.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n += 1,
-            None => specs.push((key, 1)),
+        match specs.iter_mut().find(|(k, ..)| *k == key) {
+            Some((.., n)) => *n += 1,
+            None => specs.push((key, inst.with_params(ParamValue::display), 1)),
         }
     }
     if !specs.is_empty() {
         out.push_str("-- specializations --\n");
-        for (k, n) in specs {
-            let _ = writeln!(out, "{k}: {n}");
+        for (_, text, n) in specs {
+            let _ = writeln!(out, "{text}: {n}");
         }
     }
     out
+}
+
+fn attributes(obj: &mut Map<String, Json>, key: &str, list: &[Attribute]) {
+    if !list.is_empty() {
+        let values: BTreeMap<&str, String> = list
+            .iter()
+            .map(|a| (a.name.as_str(), a.value.display()))
+            .collect();
+        obj.insert(key.into(), json!(values));
+    }
 }
 
 /// The hierarchy as JSON, format `verilox-elab`, schema version 1, as the
@@ -125,6 +135,8 @@ pub fn to_json(design: &Design) -> String {
             obj.insert("path".into(), json!(inst.path));
             obj.insert("definition".into(), json!(inst.definition));
             obj.insert("kind".into(), json!(inst.kind.as_str()));
+            attributes(&mut obj, "attributes", &inst.attributes);
+            attributes(&mut obj, "module_attributes", &inst.module_attributes);
             if inst.kind == InstanceKind::Blackbox {
                 return Json::Object(obj);
             }
@@ -144,7 +156,13 @@ pub fn to_json(design: &Design) -> String {
                 Json::Array(
                     ports
                         .iter()
-                        .map(|p| json!({"name": p.name, "direction": p.direction.as_str()}))
+                        .map(|p| {
+                            let mut o = Map::new();
+                            o.insert("name".into(), json!(p.name));
+                            o.insert("direction".into(), json!(p.direction.as_str()));
+                            attributes(&mut o, "attributes", &p.attributes);
+                            Json::Object(o)
+                        })
                         .collect(),
                 ),
             );
@@ -171,6 +189,7 @@ pub fn to_json(design: &Design) -> String {
                             if !sizes.is_empty() {
                                 o.insert("unpacked".into(), json!(sizes));
                             }
+                            attributes(&mut o, "attributes", &s.attributes);
                             Json::Object(o)
                         })
                         .collect(),

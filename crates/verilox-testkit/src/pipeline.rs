@@ -269,6 +269,11 @@ pub fn elaborate_fixture(fx: &Fixture) -> Elaborated {
             files.push((id, true));
         }
     }
+    let parameters = &fx.directives.parameters;
+    if !parameters.is_empty() {
+        let text = verilox_hir::internal::parameters_text(parameters);
+        files.push((db.add("<parameters>", text), true));
+    }
     let parse_opts = parse_options(fx);
     let ids: Vec<_> = files.iter().map(|&(f, _)| f).collect();
     let pps = preprocess_all(&mut db, &ids, &opts);

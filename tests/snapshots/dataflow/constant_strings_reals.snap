@@ -1,0 +1,42 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "string and real parameters in run-time code: a case and an if they decide, characters, a method, a rounded value, and arrays of parameters declared in a block"
+input_file: tests/fixtures/dataflow/constant_strings_reals.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y1, top.y2, top.y3, top.y5
+top.s
+  comb input
+  read by top.y6
+top.y1
+  comb always_comb @8:3 <- ~top.a
+top.y2
+  comb always_comb @14:3 <- ~top.a
+top.y3
+  comb assign @20:10 <- top.a
+top.y4
+  comb assign @21:10 <- 8'd8
+top.y5
+  comb always_comb @22:3 <- (8'd102 ^ top.a)
+top.y6
+  comb always_comb @23:3 <- (top.s ? 32'd8 : 8'd3)
+top.y7
+  comb assign @27:10 <- 24'd6359650
+-- constants --
+top.y4 = 8'd8
+top.y7 = 24'd6359650
+-- cones --
+fan-out of top.a: top.y1, top.y2, top.y3, top.y5
+fan-out of top.s: top.y6
+fan-in of top.y1: top.a
+fan-in of top.y2: top.a
+fan-in of top.y3: top.a
+fan-in of top.y4: (none)
+fan-in of top.y5: top.a
+fan-in of top.y6: top.s
+fan-in of top.y7: (none)

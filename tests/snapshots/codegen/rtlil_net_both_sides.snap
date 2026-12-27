@@ -1,0 +1,61 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a net that its module and one above drive with z is an inout port
+input_file: tests/fixtures/codegen/rtlil_net_both_sides.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 2 input 1 \a
+  wire width 2 input 2 \b
+  wire input 3 \e
+  wire input 4 \f
+  wire width 2 output 5 \y
+  wire width 2 output 6 \z
+  wire width 2 \m.b.n
+  wire width 2 $mux$1_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 2
+    connect \A \b
+    connect \EN \f
+    connect \Y \m.b.n
+  end
+  cell \mid \m
+    connect \d \a
+    connect \en \e
+    connect \q \y
+    connect \b.n \m.b.n
+  end
+  connect $mux$1_Y \m.b.n
+  connect \z \m.b.n
+end
+module \mid
+  wire width 2 input 1 \d
+  wire input 2 \en
+  wire width 2 output 3 \q
+  wire width 2 inout 4 \b.n
+  cell \bus \b
+    connect \d \d
+    connect \en \en
+    connect \q \q
+    connect \n \b.n
+  end
+end
+module \bus
+  wire width 2 input 1 \d
+  wire input 2 \en
+  wire width 2 output 3 \q
+  wire width 2 inout 4 \n
+  wire width 2 $mux$1_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 2
+    connect \A \d
+    connect \EN \en
+    connect \Y \n
+  end
+  connect $mux$1_Y \n
+  connect \q \n
+end

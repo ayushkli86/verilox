@@ -4,6 +4,7 @@
 // @top: top
 // @expect: warning
 // @diag: W-CONST-COMPARE
+// @diag: W-SIGN-LOST
 module top #(parameter int MAX = 256, N = 4) (
   input logic [7:0] a, input logic signed [3:0] s, input logic [2:0] st, input logic [63:0] wide,
   input logic en, output logic [10:0] bad, output logic [9:0] good
