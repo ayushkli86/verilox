@@ -178,6 +178,17 @@ fn direction(node: &SyntaxNode) -> Option<Direction> {
     })
 }
 
+/// Whether an increment of `x` changes something. Each step lowers `x` more
+/// than once, so steps of steps would double it every time.
+fn may_be_target(x: &SyntaxNode) -> bool {
+    use SyntaxKind::*;
+    match x.kind() {
+        ParenExpr => ast::first_expr(x).is_some_and(|x| may_be_target(&x)),
+        NameExpr | MemberExpr | SelectExpr | ConcatExpr => true,
+        _ => false,
+    }
+}
+
 impl Elab<'_> {
     pub(crate) fn callee(&mut self, env: &Env, call: &SyntaxNode) -> Option<Callee> {
         if let Some(sym) = self.member_subroutine(env, call) {
@@ -811,7 +822,7 @@ impl Elab<'_> {
         x: &SyntaxNode,
         span: Span,
     ) -> Option<Expr> {
-        if self.inlining.at_once == 0 || !self.takes_steps() {
+        if self.inlining.at_once == 0 || !self.takes_steps() || !may_be_target(x) {
             return None;
         }
         let targets = self.output(env, x, span);

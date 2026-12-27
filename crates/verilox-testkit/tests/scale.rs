@@ -1177,3 +1177,16 @@ endmodule",
     let design = elaborate_text(text, Default::default());
     assert!(design.diagnostics.is_empty(), "{:?}", design.diagnostics);
 }
+
+#[test]
+fn steps_of_steps_are_errors_and_do_not_double() {
+    let steps = "++ ".repeat(200);
+    let text = format!(
+        "module top (input logic [3:0] a, output logic [3:0] y);
+  task automatic t(input logic [3:0] x); y = x; endtask
+  always_comb t({steps} y);
+endmodule"
+    );
+    let design = elaborate_text(text, Default::default());
+    assert!(codes(&design).contains(&"E-NOT-TARGET"));
+}

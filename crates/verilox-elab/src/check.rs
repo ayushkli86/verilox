@@ -939,7 +939,7 @@ impl Elab<'_> {
                 }
             }
             BinaryExpr | UnaryExpr | ConditionalExpr | LiteralExpr | ReplicationExpr | CallExpr
-            | SystemCallExpr => {
+            | SystemCallExpr | IncDecExpr | AssignExpr => {
                 let message = format!("'{}' cannot be assigned", ast::text(e));
                 self.diag(Code::NotTarget, self.lib.span(e), message);
             }
