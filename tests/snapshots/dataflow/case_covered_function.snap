@@ -1,0 +1,17 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an item of a case in a function that an earlier one covers
+input_file: tests/fixtures/dataflow/case_covered_function.sv
+---
+== diagnostics ==
+W-CASE-COVERED 12:7 an earlier case item covers '2'b0'
+== output ==
+-- signals --
+top.s
+  comb input
+  read by top.y
+top.y
+  comb assign @16:10 <- ((top.s == 2'b0) ? 2'b1 : ((top.s == 2'b1) ? 2'b10 : ((top.s == 2'b0) ? 2'b11 : 2'b0)))
+-- cones --
+fan-out of top.s: top.y
+fan-in of top.y: top.s

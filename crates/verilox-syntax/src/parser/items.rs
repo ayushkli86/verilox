@@ -301,7 +301,7 @@ pub(crate) fn module_item(p: &mut Parser) {
         _ if is_assertion(k) => skip_assertion(p),
         _ if at_name(p) && p.nth(1) == Colon && is_assertion(p.nth(2)) => skip_assertion(p),
         // LRM 20.11: elaboration system tasks are module items.
-        SystemIdent => {
+        SystemIdent if p.nth(1) != ColonColon => {
             let m = p.start();
             if postfix_expr_or_error(p) {
                 p.expect(Semi);
@@ -366,6 +366,8 @@ pub(crate) fn block_decl(p: &mut Parser) {
     match p.current() {
         KwParameter | KwLocalparam => param_decl(p, true),
         KwTypedef => typedef(p),
+        KwImport => import_decl(p),
+        KwLet => let_decl(p),
         k if is_direction(k) => port_decl(p),
         KwConst if p.nth(1) == KwRef => port_decl(p),
         _ => data_decl(p),
@@ -387,6 +389,8 @@ pub(crate) fn is_decl_start(p: &Parser) -> bool {
             | KwParameter
             | KwLocalparam
             | KwTypedef
+            | KwImport
+            | KwLet
             | KwInput
             | KwOutput
             | KwInout

@@ -420,6 +420,8 @@ fn primary(p: &mut Parser) -> Option<CompletedMarker> {
         IntLiteral | IntegerBase | UnbasedUnsized | RealLiteral | TimeLiteral | StringLiteral
         | Dollar | KwNull | KwThis | KwSuper => literal(p),
         Ident | EscapedIdent => name_ref(p),
+        // LRM 23.8: `$unit::name`.
+        SystemIdent if p.nth(1) == ColonColon => name_ref(p),
         SystemIdent => {
             let m = p.start();
             p.bump();

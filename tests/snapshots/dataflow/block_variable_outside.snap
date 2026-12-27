@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a variable of a named block that is read from outside is reported as not followed
+input_file: tests/fixtures/dataflow/block_variable_outside.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 13:14 'b.t' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y
+top.y
+  comb always_comb @8:3 <- (top.a ^ 4'b11)
+top.z
+  comb assign @13:10 <- unknown()
+-- cones --
+fan-out of top.a: top.y
+fan-in of top.y: top.a
+fan-in of top.z: (none)

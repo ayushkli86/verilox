@@ -157,7 +157,7 @@ pub fn segments(node: &SyntaxNode) -> impl Iterator<Item = &str> {
 
 fn green_segments(node: &GreenNodeData) -> impl Iterator<Item = &str> {
     green_tokens(green_child(node, SyntaxKind::ScopedName).unwrap_or(node))
-        .filter(|(k, _)| is_ident(*k))
+        .filter(|(k, _)| is_ident(*k) || *k == SyntaxKind::SystemIdent)
         .map(unescaped)
 }
 

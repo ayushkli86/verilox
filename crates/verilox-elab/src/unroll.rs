@@ -305,7 +305,7 @@ fn declares(s: &SyntaxNode, name: &str) -> bool {
             .take_while(|c| {
                 matches!(
                     c.kind(),
-                    Name | Attribute | DataDecl | ParamDecl | TypedefDecl
+                    Name | Attribute | DataDecl | ParamDecl | TypedefDecl | ImportDecl | LetDecl
                 )
             })
             .any(|c| c.kind() == DataDecl && ast::children(&c, Declarator).any(|d| is_name(&d))),

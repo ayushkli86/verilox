@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a member that a structure does not have
+input_file: tests/fixtures/elab/error_struct_member.sv
+---
+== diagnostics ==
+E-UNDECLARED 9:30 the structure has no member 'r'
+== output ==
+top (module top)
+  port input a: logic[1:0]
+  port output y: logic
+  port output z: logic
+  net a: logic[1:0] width 2
+  var y: logic width 1
+  var z: logic width 1
+  var s: logic[1:0] width 2
+-- specializations --
+top: 1

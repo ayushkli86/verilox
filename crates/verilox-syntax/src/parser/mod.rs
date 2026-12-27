@@ -514,7 +514,9 @@ impl<'a> Parser<'a> {
 }
 
 pub(crate) fn at_name(p: &Parser) -> bool {
-    matches!(p.current(), Ident | EscapedIdent)
+    // LRM 23.8: `$unit::name`.
+    let unit = || p.at(SystemIdent) && p.nth(1) == ColonColon;
+    matches!(p.current(), Ident | EscapedIdent) || unit()
 }
 
 pub(crate) fn is_name_kind(k: SyntaxKind) -> bool {
@@ -591,7 +593,8 @@ pub(crate) fn skip_group(p: &Parser, mut i: usize, open: SyntaxKind, close: Synt
 
 /// Index after a possibly scoped type name `a::b` starting at `i`.
 pub(crate) fn skip_type_name(p: &Parser, mut i: usize) -> usize {
-    if !is_name_kind(p.nth(i)) {
+    let unit = || p.nth(i) == SystemIdent && p.nth(i + 1) == ColonColon;
+    if !is_name_kind(p.nth(i)) && !unit() {
         return i;
     }
     i += 1;

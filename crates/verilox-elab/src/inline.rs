@@ -330,7 +330,15 @@ impl Elab<'_> {
         call: Option<&SyntaxNode>,
     ) -> Option<(SyntaxNode, Env)> {
         let body = ast::last_expr(decl)?;
-        let decl_env = env.inside(&frames, decl);
+        let mut decl_env = env.inside(&frames, decl);
+        // A let in a block is only used there, and sees what the block has.
+        let of_block = |n: SyntaxNode| {
+            use SyntaxKind::*;
+            matches!(n.kind(), SeqBlock | ParBlock | FunctionDecl | TaskDecl)
+        };
+        if decl.parent().is_some_and(of_block) {
+            decl_env.locals.clone_from(&env.locals);
+        }
         let mut ordered = Vec::new();
         let mut named = HashMap::new();
         if let Some(list) = call.and_then(|c| ast::child(c, SyntaxKind::ArgList)) {

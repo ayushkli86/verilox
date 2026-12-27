@@ -9,7 +9,7 @@ use verilox_span::Span;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::{truth, Conn, DeclFrom, Elab, Near};
-use crate::eval::{is_assign_op, real_function, select_elem, stream_parts, CastTo};
+use crate::eval::{is_assign_op, is_structure, real_function, select_elem, stream_parts, CastTo};
 use crate::internal::connected;
 use crate::ir::{Expr, ExprKind, ProcessKind, SignalId, Stmt};
 use crate::lower::{flatten, is_relation, takes_type, total_width};
@@ -536,6 +536,9 @@ impl Elab<'_> {
                     dir,
                     id,
                 },
+                None if is_structure(&ty) => {
+                    Res::Missing(format!("the structure has no member '{name}'"))
+                }
                 None => Res::Opaque,
             },
             Res::InstArray {
@@ -934,6 +937,11 @@ impl Elab<'_> {
                 } else if let Some(base) = ast::first_expr(e).as_ref() {
                     self.constant_target(env, base);
                 }
+            }
+            BinaryExpr | UnaryExpr | ConditionalExpr | LiteralExpr | ReplicationExpr | CallExpr
+            | SystemCallExpr => {
+                let message = format!("'{}' cannot be assigned", ast::text(e));
+                self.diag(Code::NotTarget, self.lib.span(e), message);
             }
             _ => {}
         }
@@ -1855,7 +1863,10 @@ impl Elab<'_> {
                 None => unconnected(self),
                 Some(c) => match (&c.expr, c.implicit) {
                     (Some(x), _) => {
-                        if matches!(p.direction, Direction::Out | Direction::InOut) {
+                        // Supply pins that are declared inout are often tied to
+                        // a constant.
+                        let tied = p.direction == Direction::InOut && self.is_const(env, x);
+                        if matches!(p.direction, Direction::Out | Direction::InOut) && !tied {
                             self.constant_target(env, x);
                         }
                         let known = self.connection_expr(env, x);
@@ -1964,6 +1975,7 @@ impl Elab<'_> {
                         DataDecl => self.local_decl(env, &c),
                         ParamDecl => self.local_param(env, &c),
                         TypedefDecl => self.local_typedef(env, &c),
+                        ImportDecl | LetDecl => self.local_names(env, &c),
                         Name | EndLabel | Attribute => {}
                         _ => self.stmt(env, &c),
                     }
@@ -2224,6 +2236,18 @@ impl Elab<'_> {
             if let Some(f) = env.locals.last_mut() {
                 f.names.insert(n, Sym::constant(value, ty));
             }
+        }
+    }
+
+    /// An import or a let in a block.
+    pub(crate) fn local_names(&mut self, env: &mut Env, c: &SyntaxNode) {
+        if c.kind() == SyntaxKind::ImportDecl {
+            return self.local_import(env, c);
+        }
+        self.has_lets = true;
+        let (node, frames) = (c.clone(), env.frames.clone());
+        if let Some((f, n)) = env.locals.last_mut().zip(ast::name_of(c)) {
+            f.names.insert(n, Sym::Func { node, frames });
         }
     }
 

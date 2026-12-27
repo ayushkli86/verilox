@@ -220,7 +220,7 @@ pub(crate) fn statement(p: &mut Parser) {
             p.expect(Semi);
             m.complete(p, ExprStmt);
         }
-        SystemIdent => {
+        SystemIdent if p.nth(1) != ColonColon => {
             if SIM_TASKS.contains(&p.nth_text(0)) {
                 p.note_nonsynth(
                     "simtask",
@@ -335,8 +335,15 @@ fn case_stmt(p: &mut Parser) {
     paren_expr(p);
     let inside = p.eat(KwInside);
     let matches = p.eat(KwMatches);
+    let mut default = false;
     while !p.at(KwEndcase) && !p.at(Eof) && !p.at_any(END_KEYWORDS) {
         let before = p.position();
+        if p.at(KwDefault) {
+            if default {
+                p.error_expected("a label, as this case has a default");
+            }
+            default = true;
+        }
         if matches {
             case_pattern_item(p);
         } else {

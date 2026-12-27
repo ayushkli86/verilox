@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "imports and lets in functions and blocks, and names of the compilation unit after $unit"
+input_file: tests/fixtures/elab/names_in_blocks.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  localparam U = 4
+  port input a: logic[7:0]
+  port output y: logic[7:0]
+  port output z: logic[7:0]
+  port output w: logic[7:0]
+  port output u: logic[7:0]
+  net a: logic[7:0] width 8
+  var y: logic[7:0] width 8
+  var z: logic[7:0] width 8
+  var w: logic[7:0] width 8
+  var u: logic[7:0] width 8
+  var q: ut width 6
+-- specializations --
+top: 1

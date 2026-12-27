@@ -1,0 +1,20 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: an undeclared parameter in a width gives no further reports about widths
+input_file: tests/fixtures/elab/error_unsized_width.sv
+---
+== diagnostics ==
+E-UNDECLARED 7:26 undeclared identifier 'W'
+E-UNDECLARED 7:71 undeclared identifier 'W'
+== output ==
+top (module top)
+  port input a: logic
+  port input b: logic[7:0]
+  port output y: logic
+  port output z: logic
+  net a: logic width 1
+  net b: logic[7:0] width 8
+  var y: logic width 1
+  var z: logic width 1
+-- specializations --
+top: 1

@@ -1321,6 +1321,29 @@ E-CONST-ASSIGN 30:20 assignment to constant 'L'
 E-CONST-ASSIGN 34:7 assignment to constant 'g'
 ```
 
+## `E-NOT-TARGET`
+
+Assignment to an expression or a literal, error.
+
+Example, `tests/fixtures/elab/error_not_target.sv`:
+
+```systemverilog
+module leaf (output logic [3:0] o, inout wire supply);
+  assign o = 4'd1;
+endmodule
+module top (input logic [3:0] a, b, output wire [3:0] y);
+  assign a + b = y;
+  leaf u (.o(4'd3), .supply(1'b1));
+endmodule
+```
+
+Reports:
+
+```text
+E-NOT-TARGET 11:10 'a + b' cannot be assigned
+E-NOT-TARGET 12:14 '4'd3' cannot be assigned
+```
+
 ## `E-VOID-RETURN`
 
 Return with a value from a void function, error.
@@ -1921,19 +1944,22 @@ N-UNCONNECTED 12:8 input 'en' of 'u_missing' is unconnected
 
 Same bits driven by more than one driver, warning.
 
-Example, `tests/fixtures/dataflow/multiple_drivers.sv`:
+Example, `tests/fixtures/dataflow/multi_driver_bits.sv`:
 
 ```systemverilog
-module top (input logic a, b, output wire y);
-  assign y = a;
-  assign y = b;
+module top (input logic [63:0] a, output wire [63:0] y, z);
+  assign y[31:0] = a[31:0];
+  assign y[63:31] = a[63:31];
+  assign z = a;
+  assign z = ~a;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-MULTI-DRIVER 9:10 'top.y' has more than one driver
+W-MULTI-DRIVER 9:10 'top.y[31]' has more than one driver
+W-MULTI-DRIVER 11:10 'top.z' has more than one driver
 ```
 
 ## `W-LATCH-INFERRED`
@@ -1988,39 +2014,26 @@ W-COMB-LOOP 9:10 combinational loop through 'top.loop_p', 'top.loop_q'
 
 Case item that is never chosen, as an earlier one covers it, warning.
 
-Example, `tests/fixtures/dataflow/case_exclusive_arms.sv`:
+Example, `tests/fixtures/dataflow/case_covered_function.sv`:
 
 ```systemverilog
-module top (
-  input logic clk, input logic [2:0] s, input logic [3:0] a, b, output logic [3:0] p, q, r, w
-);
-  always_ff @(posedge clk)
+module top (input logic [1:0] s, output logic [1:0] y);
+  function automatic logic [1:0] f(input logic [1:0] s);
     case (s)
-      0: p <= a;
-      1, 2: q <= a;
-      2, 3: q <= b;
-      0, 4: p <= b;
-      5: r <= a;
-      default: r <= b;
+      2'd0: f = 1;
+      2'd1: f = 2;
+      2'd0: f = 3;
+      default: f = 0;
     endcase
-  always_comb begin
-    w = a;
-    casez (s)
-      3'b1??: w = a;
-      3'b11?: w = b;
-      3'b001: w = ~b;
-      default: ;
-    endcase
-  end
+  endfunction
+  assign y = f(s);
 endmodule
 ```
 
 Reports:
 
 ```text
-W-CASE-COVERED 14:7 an earlier case item covers '2'
-W-CASE-COVERED 15:7 an earlier case item covers '0'
-W-CASE-COVERED 23:7 an earlier case item covers '3'b11z'
+W-CASE-COVERED 12:7 an earlier case item covers '2'b0'
 ```
 
 ## `W-SENSITIVITY`
@@ -2288,23 +2301,23 @@ W-LOOP-UNROLL 14:5 loop cannot be unrolled, the values it assigns are unknown
 
 Construct whose effect the dataflow does not have, or has only in part, warning.
 
-Example, `tests/fixtures/dataflow/call_in_assign.sv`:
+Example, `tests/fixtures/dataflow/block_variable_outside.sv`:
 
 ```systemverilog
-module top (input logic [3:0] a, output logic y);
-  logic [3:0] last;
-  function automatic logic parity(input logic [3:0] x);
-    last = x;
-    return ^x;
-  endfunction
-  assign y = parity(a);
+module top (input logic [3:0] a, output logic [3:0] y, z);
+  always_comb begin : b
+    logic [3:0] t;
+    t = a ^ 4'd3;
+    y = t;
+  end
+  assign z = b.t;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-UNFOLLOWED 13:14 call of 'parity' is not followed, what it returns and assigns is unknown
+W-UNFOLLOWED 13:14 'b.t' is not followed, its value is unknown
 ```
 
 ## `W-READMEM`

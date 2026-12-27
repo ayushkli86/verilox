@@ -1,0 +1,84 @@
+{
+  "fixture": "elab/names_in_blocks",
+  "instances": [
+    {
+      "definition": "top",
+      "kind": "module",
+      "params": {
+        "U": "4"
+      },
+      "path": "top",
+      "ports": [
+        {
+          "direction": "input",
+          "name": "a"
+        },
+        {
+          "direction": "output",
+          "name": "u"
+        },
+        {
+          "direction": "output",
+          "name": "w"
+        },
+        {
+          "direction": "output",
+          "name": "y"
+        },
+        {
+          "direction": "output",
+          "name": "z"
+        }
+      ],
+      "scopes": [],
+      "signals": [
+        {
+          "kind": "net",
+          "name": "a",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "q",
+          "signed": false,
+          "type": "ut",
+          "width": 6
+        },
+        {
+          "kind": "var",
+          "name": "u",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "w",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "y",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        },
+        {
+          "kind": "var",
+          "name": "z",
+          "signed": false,
+          "type": "logic[7:0]",
+          "width": 8
+        }
+      ]
+    }
+  ],
+  "schema": 1,
+  "tops": [
+    "top"
+  ]
+}

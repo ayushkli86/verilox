@@ -1988,9 +1988,25 @@ impl Elab<'_> {
         })
     }
 
+    /// A let that a block declares, or a function or task it imports.
+    fn local_subroutine(&mut self, env: &Env, name: &str) -> Option<Sym> {
+        env.locals.iter().rev().find_map(|f| {
+            let mut packages = f.wildcard.iter();
+            let found = f.names.get(name).cloned();
+            let found = found.or_else(|| packages.find_map(|p| self.package_sym(p, name)));
+            found.filter(|s| matches!(s, Sym::Func { .. } | Sym::Task { .. }))
+        })
+    }
+
     /// Looks up a function, task or let in the scopes around it. In its own
     /// body the name of a function is also the variable with its result.
     pub(crate) fn declared_subroutine(&mut self, env: &Env, name: &SyntaxNode) -> Option<Sym> {
+        let mut path = ast::segments(name);
+        if let (Some(n), None) = (path.next(), path.next()) {
+            if let Some(s) = self.local_subroutine(env, n) {
+                return Some(s);
+            }
+        }
         let outside = Env {
             frames: env.frames.clone(),
             ..Env::default()
@@ -2941,9 +2957,17 @@ impl Elab<'_> {
                 self.local_typedef(env, s);
                 Flow::Next
             }
+            ImportDecl | LetDecl => {
+                self.local_names(env, s);
+                Flow::Next
+            }
             SeqBlock | LabeledStmt => {
-                let declares =
-                    |c: SyntaxNode| matches!(c.kind(), DataDecl | ParamDecl | TypedefDecl);
+                let declares = |c: SyntaxNode| {
+                    matches!(
+                        c.kind(),
+                        DataDecl | ParamDecl | TypedefDecl | ImportDecl | LetDecl
+                    )
+                };
                 let scope = s.children().any(declares);
                 if scope {
                     env.locals.push(Frame::default());
@@ -3378,9 +3402,14 @@ impl Elab<'_> {
             self.const_names(env, x, false);
         }
         let mut bound = |x: &SyntaxNode| self.constant(|me| me.size(env, x)).as_i64();
-        let l = bound(first)?;
-        let range = match sub.get(1) {
-            Some(r) => (l, bound(r)?),
+        let l = bound(first);
+        let r = sub.get(1).map(bound);
+        if l.is_none() || r == Some(None) {
+            self.unsized_dims.extend(self.lib.span(d));
+        }
+        let l = l?;
+        let range = match r {
+            Some(r) => (l, r?),
             None if d.kind() == SyntaxKind::UnpackedDim => (0, l.saturating_sub(1)),
             None => (l.saturating_sub(1), 0),
         };

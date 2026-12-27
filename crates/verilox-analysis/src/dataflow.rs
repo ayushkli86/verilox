@@ -575,6 +575,9 @@ struct Found {
 
 fn run_processes(design: &Design, id: InstanceId, found: &mut Found) {
     let mut clocked = Vec::new();
+    for f in &design[id].functions {
+        found.lint.case_items(&f.body);
+    }
     for (index, p) in design[id].processes.iter().enumerate() {
         let out: Outcome = exec::run(design, id, p);
         let edge = is_edge_triggered(p);
@@ -1261,12 +1264,29 @@ fn set_initially(design: &Design, df: &Dataflow, signal: SignalId) -> Option<(Sp
         })
 }
 
+fn of_one_process(x: &DrivenRange, y: &DrivenRange) -> bool {
+    x.process.is_some() && x.process == y.process
+}
+
+/// The first bits that driver number `i` has in common with another one.
+fn shared_bits(ranges: &[DrivenRange], i: usize) -> (u32, u32) {
+    let own = ranges.iter().filter(|r| r.driver == i);
+    let shared = own.flat_map(|r| {
+        let others = ranges
+            .iter()
+            .filter(|o| o.driver != i && !of_one_process(r, o));
+        others.map(|o| (r.bits.0.max(o.bits.0), r.bits.1.min(o.bits.1)))
+    });
+    let shared = shared.filter(|(low, end)| low < end).min();
+    shared.unwrap_or((0, u32::MAX))
+}
+
 /// The later driver of two overlapping ranges from different processes,
 /// latest over all such pairs found. Sweeps the ranges by low bit keeping
 /// the furthest-reaching earlier range and the furthest-reaching one from
 /// another process, so a wide bus driven bit by bit stays linear.
 fn overlap(ranges: &mut [DrivenRange]) -> Option<usize> {
-    let same = |x: &DrivenRange, y: &DrivenRange| x.process.is_some() && x.process == y.process;
+    let same = of_one_process;
     ranges.sort_by_key(|r| r.bits.0);
     let mut first: Option<&DrivenRange> = None;
     let mut second: Option<&DrivenRange> = None;
@@ -1339,10 +1359,18 @@ fn check(
             };
             ranges = ranges.drain(..).flat_map(held).collect();
         }
-        let several = overlap(&mut ranges).map(|i| (df.drivers[i].span, String::new()));
-        let several = several.or_else(|| shared_memory(design, df, writes, &ranges));
-        if let Some((span, more)) = several.or_else(|| set_initially(design, df, sig)) {
-            let message = format!("'{}' has more than one driver{more}", name(sig));
+        let several = overlap(&mut ranges).map(|i| {
+            let (low, end) = shared_bits(&ranges, i);
+            let bits = signal_name(design, sig, low, end - low);
+            (df.drivers[i].span, bits, String::new())
+        });
+        let several = several.or_else(|| {
+            shared_memory(design, df, writes, &ranges).map(|(span, more)| (span, name(sig), more))
+        });
+        let whole = |(span, more)| (span, name(sig), more);
+        let several = several.or_else(|| set_initially(design, df, sig).map(whole));
+        if let Some((span, bits, more)) = several {
+            let message = format!("'{bits}' has more than one driver{more}");
             diags.push(Diagnostic::new(Code::MultiDriver, span, message));
         }
     }

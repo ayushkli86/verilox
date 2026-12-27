@@ -323,6 +323,8 @@ pub(crate) struct Elab<'a> {
     /// instances in them do not end either.
     endless: HashSet<String>,
     /// Whether any `let` is declared, so expressions may stand for one.
+    /// Dimensions without a known size, whose type is a guess.
+    pub(crate) unsized_dims: HashSet<Span>,
     pub(crate) has_lets: bool,
     /// How many lets and default arguments the current item expanded.
     pub(crate) expansions: usize,
@@ -422,6 +424,22 @@ pub(crate) fn run(lib: &Library, options: &Options, share: bool) -> Design {
     with_stack(lib, |lib| Elab::new(lib, options, share).run())
 }
 
+/// The modules with one of the dimensions `dims`. Widths in them are not the
+/// ones that were meant.
+fn guessed_widths(lib: &Library, dims: &HashSet<Span>) -> Vec<Span> {
+    let modules = lib.units.iter().flat_map(|u| u.root.children());
+    let whole = |m: SyntaxNode| {
+        // The span of a node is that of its first token.
+        let spans: Vec<Span> = m.descendants().filter_map(|n| lib.span(&n)).collect();
+        let first = *spans.first()?;
+        spans.iter().find(|s| dims.contains(s))?;
+        let own = spans.iter().filter(|s| s.file == first.file);
+        let end = own.map(|s| s.end).max()?;
+        Some(Span { end, ..first })
+    };
+    modules.filter_map(whole).collect()
+}
+
 impl<'a> Elab<'a> {
     pub(crate) fn intern(&mut self, name: &str) -> Arc<str> {
         if let Some(n) = self.names.get(name) {
@@ -459,6 +477,7 @@ impl<'a> Elab<'a> {
             stack: Vec::new(),
             blackboxed: HashSet::new(),
             endless: HashSet::new(),
+            unsized_dims: HashSet::new(),
             has_lets: false,
             expansions: 0,
             headers: Vec::new(),
@@ -558,11 +577,24 @@ impl<'a> Elab<'a> {
         }
         let wrong = self.diags.iter().any(|d| d.severity() == Severity::Error);
         let unknown = self.unknown;
+        let guessed = match wrong && !self.unsized_dims.is_empty() {
+            true => guessed_widths(self.lib, &self.unsized_dims),
+            false => Vec::new(),
+        };
+        let inside = |m: &Span, s: Span| m.file == s.file && m.start <= s.start && s.end <= m.end;
+        let of_a_guess = |d: &Diagnostic| match d.code {
+            Code::PortWidth => !guessed.is_empty(),
+            Code::WidthTrunc | Code::SelectRange | Code::ConstCompare => {
+                guessed.iter().any(|m| inside(m, d.span))
+            }
+            _ => false,
+        };
         let mut seen = HashSet::new();
         let diagnostics = self
             .diags
             .into_iter()
             .filter(|d| !(wrong && d.code == Code::Unfollowed && unknown.contains(&d.span)))
+            .filter(|d| !of_a_guess(d))
             .filter(|d| seen.insert((d.code, d.span, d.message.clone())))
             .collect();
         Design {
@@ -739,6 +771,10 @@ impl<'a> Elab<'a> {
             if let Some(s) = f.names.get(name) {
                 return Some(s.clone());
             }
+            let mut packages = f.wildcard.iter();
+            if let Some(s) = packages.find_map(|p| self.package_sym(p, name)) {
+                return Some(s);
+            }
         }
         let found = self.lookup_frames(&env.frames, name);
         if let Some(r) = self.reads.last_mut() {
@@ -764,6 +800,9 @@ impl<'a> Elab<'a> {
     }
 
     pub fn package_frame(&mut self, name: &str) -> Option<FrameId> {
+        if name == "$unit" {
+            return Some(self.unit);
+        }
         if let Some(f) = self.packages.get(name) {
             return *f;
         }

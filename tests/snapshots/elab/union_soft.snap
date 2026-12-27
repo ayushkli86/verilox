@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the members of a soft packed union can have different widths
+input_file: tests/fixtures/elab/union_soft.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input a: logic[7:0]
+  port output y: logic[15:0]
+  port output z: logic[7:0]
+  net a: logic[7:0] width 8
+  var y: logic[15:0] width 16
+  var z: logic[7:0] width 8
+  var u: top.both width 16
+-- specializations --
+top: 1

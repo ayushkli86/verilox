@@ -100,6 +100,28 @@ impl Elab<'_> {
         }
     }
 
+    /// An import in a block or a function.
+    pub(crate) fn local_import(&mut self, env: &mut Env, node: &SyntaxNode) {
+        for item in ast::children(node, SyntaxKind::ImportItem) {
+            let (Some(package), name) = item_names(&item) else {
+                continue;
+            };
+            if self.package_of(&item, &package).is_none() {
+                continue;
+            }
+            let Some(name) = name else {
+                if let Some(f) = env.locals.last_mut() {
+                    f.wildcard.push(package);
+                }
+                continue;
+            };
+            match (self.package_sym(&package, &name), env.locals.last_mut()) {
+                (Some(sym), Some(f)) => _ = f.names.insert(name, sym),
+                _ => self.not_in_package(&item, &package, &name),
+            }
+        }
+    }
+
     fn import_name(
         &mut self,
         env: &Env,
@@ -309,6 +331,19 @@ impl Elab<'_> {
         None
     }
 
+    /// Whether a block of statements in the module has this name (LRM 9.3.5).
+    fn names_block(&self, name: &str) -> bool {
+        let named = |n: &SyntaxNode| {
+            matches!(n.kind(), SyntaxKind::SeqBlock | SyntaxKind::ParBlock)
+                && ast::name_of(n).as_deref() == Some(name)
+        };
+        let module = self.current().and_then(|id| {
+            let def = self.lib.find(&self.instances[id].definition)?;
+            Some(&def.node)
+        });
+        module.is_some_and(|m| m.descendants().any(|n| named(&n)))
+    }
+
     /// Reports `name`, a `what` that nothing declares or that two packages
     /// offer.
     pub(crate) fn unresolved(&mut self, env: &Env, name: &str, what: &str, span: Option<Span>) {
@@ -317,6 +352,8 @@ impl Elab<'_> {
                 let message = format!("'{name}' is in both of the packages '{a}' and '{b}'");
                 self.diag(Code::AmbiguousImport, span, message);
             }
+            // What reads it is reported as not followed.
+            None if self.names_block(name) => {}
             None => {
                 let message = format!("undeclared {what} '{name}'");
                 self.diag(Code::Undeclared, span, message);

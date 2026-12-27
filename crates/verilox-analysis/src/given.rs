@@ -329,6 +329,8 @@ impl<'a> Known<'a> {
         }
         let (node, value) = self.reduce_parts(n);
         let out = match value {
+            // It keeps its sign.
+            Some(v) if matches!(**n, Node::Const(_)) => (n.clone(), Some(v)),
             Some(v) if v.is_known() => {
                 let v = v.resize(n.width().unwrap_or(v.width()));
                 (NodeRef::from(Node::Const(v.clone())), Some(v))

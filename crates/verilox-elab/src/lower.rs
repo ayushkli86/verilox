@@ -3080,6 +3080,7 @@ impl Elab<'_> {
                 }
                 ParamDecl => self.local_param(env, c),
                 TypedefDecl => self.local_typedef(env, c),
+                ImportDecl | LetDecl => self.local_names(env, c),
                 Name | EndLabel | Attribute => {}
                 _ => out.push(self.lower_stmt(env, c, span)),
             }

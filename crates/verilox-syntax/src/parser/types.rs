@@ -219,7 +219,9 @@ pub(crate) fn type_name(p: &mut Parser) {
 fn struct_type(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.eat(KwTagged);
+    if !p.eat(KwTagged) {
+        p.eat(KwSoft);
+    }
     if p.eat(KwPacked) {
         signing(p);
     }

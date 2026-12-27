@@ -1086,3 +1086,12 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-20017 | `dataflow/undriven_output` | VLX-DATAFLOW, 23.2.2 | 3 | an output of the top module without a driver is reported, a signal on a port that nothing reads is not; W-UNDRIVEN |
 | EL-20018 | `elab/warning_in_dead_branch` | 12.4, 12.5 | 2 | width and select warnings follow constant guards, also with &, and look into case (1) with run-time labels; W-SELECT-RANGE |
 | DF-22001 | `dataflow/case_exclusive_arms` | VLX-DATAFLOW, 12.5 | 3 | arms of a case that leave a variable alone are no condition of its value, arms with a shared label still are |
+| EL-20019 | `elab/names_in_blocks` | 26.3, 11.12, 23.8 | 2 | imports and lets in functions and blocks, and names of the compilation unit after $unit |
+| EL-20020 | `elab/union_soft` | 7.3.1 | 2 | the members of a soft packed union can have different widths |
+| EL-20021 | `elab/error_not_target` | 10.3.2, 11.4.1, 23.3.3 | 2 | only something that holds a value is assigned or connected to an output; E-NOT-TARGET |
+| EL-20022 | `elab/error_struct_member` | 7.2 | 2 | a member that a structure does not have; E-UNDECLARED |
+| EL-20023 | `elab/error_unsized_width` | 6.10, 7.4.1 | 2 | an undeclared parameter in a width gives no further reports about widths; E-UNDECLARED |
+| PA-20024 | `parse/error_case_two_defaults` | 12.5 | 1 | a case has one default; E-EXPECTED-TOKEN |
+| DF-20025 | `dataflow/block_variable_outside` | VLX-DATAFLOW, 23.6 | 3 | a variable of a named block that is read from outside is reported as not followed; W-UNFOLLOWED |
+| DF-20026 | `dataflow/multi_driver_bits` | VLX-DATAFLOW, 10.3.2 | 3 | the report of a second driver names the bits that both drive; W-MULTI-DRIVER |
+| DF-20027 | `dataflow/case_covered_function` | VLX-DATAFLOW, 12.5, 13.4 | 3 | an item of a case in a function that an earlier one covers; W-CASE-COVERED |

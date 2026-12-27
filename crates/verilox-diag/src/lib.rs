@@ -108,6 +108,7 @@ codes! {
     CallArgs => "E-CALL-ARGS", "Call that leaves out an argument without a default, or gives one that does not exist";
     AutomaticNonblocking => "E-AUTOMATIC-NONBLOCKING", "Nonblocking assignment to an automatic variable";
     ConstAssign => "E-CONST-ASSIGN", "Assignment to a parameter, genvar or enum constant";
+    NotTarget => "E-NOT-TARGET", "Assignment to an expression or a literal";
     VoidReturn => "E-VOID-RETURN", "Return with a value from a void function";
     WidthLimit => "E-WIDTH-LIMIT", "Dimension, packed type or replication wider than 2^24 - 1 bits";
     ElabLimit => "E-ELAB-LIMIT", "Instance array, generate loop, structure, let, constant array, constant function or design over the supported size";

@@ -146,6 +146,7 @@ becomes the source of truth and this table is generated from it.
 | `E-INTERFACE-PORT` | elab | Interface port left open, or connected to something that does not fit it |
 | `E-PARAM-LOCAL` | elab | Override of a localparam |
 | `E-PARAM-UNKNOWN` | elab | Override of a parameter that does not exist |
+| `E-NOT-TARGET` | elab | Assignment to an expression or a literal |
 | `E-PORT-TWICE` | elab | Port connected twice in one instance |
 | `E-PORT-UNKNOWN` | elab | Connection to a port that does not exist |
 | `E-ENUM-DUP` | elab | Duplicate enum value |

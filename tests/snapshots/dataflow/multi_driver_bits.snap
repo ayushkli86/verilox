@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: the report of a second driver names the bits that both drive
+input_file: tests/fixtures/dataflow/multi_driver_bits.sv
+---
+== diagnostics ==
+W-MULTI-DRIVER 9:10 'top.y[31]' has more than one driver
+W-MULTI-DRIVER 11:10 'top.z' has more than one driver
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.y, top.z
+top.y
+  [31:0] comb assign @8:10 <- top.a[31:0]
+  [63:31] comb assign @9:10 <- top.a[63:31]
+top.z
+  comb assign @10:10 <- top.a
+  comb assign @11:10 <- ~top.a
+-- cones --
+fan-out of top.a: top.y, top.z
+fan-in of top.y: top.a
+fan-in of top.z: top.a

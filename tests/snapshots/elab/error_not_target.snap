@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: only something that holds a value is assigned or connected to an output
+input_file: tests/fixtures/elab/error_not_target.sv
+---
+== diagnostics ==
+E-NOT-TARGET 11:10 'a + b' cannot be assigned
+E-NOT-TARGET 12:14 '4'd3' cannot be assigned
+== output ==
+top (module top)
+  port input a: logic[3:0]
+  port input b: logic[3:0]
+  port output y: logic[3:0]
+  net a: logic[3:0] width 4
+  net b: logic[3:0] width 4
+  net y: logic[3:0] width 4
+top.u (module leaf)
+  port output o: logic[3:0]
+  port inout supply: logic
+  var o: logic[3:0] width 4
+  net supply: logic width 1
+-- specializations --
+top: 1
+leaf: 1

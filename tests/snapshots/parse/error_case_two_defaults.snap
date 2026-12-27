@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a case has one default
+input_file: tests/fixtures/parse/error_case_two_defaults.sv
+---
+== diagnostics ==
+E-EXPECTED-TOKEN 12:7 expected a label, as this case has a default, found 'default'
+== output ==
+SourceFile
+  ModuleDecl
+    Name `top`
+    PortList `(input logic [1:0] a, output logic y)`
+      AnsiPort `input logic [1:0] a`
+        DataType `logic [1:0]`
+          PackedDim `[1:0]`
+            LiteralExpr `1`
+            LiteralExpr `0`
+        Name `a`
+      AnsiPort `output logic y`
+        DataType `logic`
+        Name `y`
+    AlwaysConstruct
+      CaseStmt `case (a) 0: y = 0; default: y = 1; default: y = 0; endcase`
+        NameExpr `a`
+        CaseItem `0: y = 0;`
+          LiteralExpr `0`
+          AssignStmt `y = 0;`
+            NameExpr `y`
+            LiteralExpr `0`
+        CaseItem `default: y = 1;`
+          AssignStmt `y = 1;`
+            NameExpr `y`
+            LiteralExpr `1`
+        CaseItem `default: y = 0;`
+          AssignStmt `y = 0;`
+            NameExpr `y`
+            LiteralExpr `0`
