@@ -7,7 +7,16 @@ lists its deprecations, removals, breaking changes and behavior changes.
 
 ## Unreleased
 
+### Added
+
+- `Rewriter.replace` puts a text in place of an expression, a statement, a data
+  type or an item, in Rust and Python.
+- `SourceDb::files`, every file with its id.
+
 ### Changed
+
+- `Rewriter` refuses to rename a name that the text of another edit uses, and
+  such a text after the rename. The text kept the old name.
 
 - `W-WIDTH-TRUNC` counts the written size of a constant that is added,
   subtracted or multiplied: `a * b + 16'd100` needs 16 bits.

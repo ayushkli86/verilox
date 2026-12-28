@@ -105,6 +105,58 @@ rewriter.rename("fifo", "used", "level")
 texts.update(rewriter.finish())
 ```
 
+## Change any piece of code
+
+`replace` puts a text in place of a node of the [syntax tree](../syntax.md): an
+expression, a statement, a data type, or an item of a module such as a
+declaration or an `always` block.
+
+```python
+from pathlib import Path
+
+blinker = verilox.compile(["blinker.sv"])
+[root] = blinker.syntax()
+edits = verilox.Rewriter(blinker)
+for node in root.walk("BinaryExpr"):
+    if node.text == "count + 1'b1":
+        edits.replace(node, "count + STEP")
+    elif node.text == "count == LIMIT":
+        edits.replace(node.child("NameExpr"), "count & 7")
+for node in root.walk("DataDecl"):
+    if node.text == "logic pressed;":
+        edits.replace(node, "logic pressed;\nlocalparam int STEP = 1;")
+[(path, text)] = edits.finish()
+old = Path("blinker.sv").read_text().splitlines()
+print("\n".join(line for line in text.splitlines() if line not in old))
+```
+
+```text
+  localparam int STEP = 1;
+      count <= (state == WAIT) ? count + STEP : '0;
+      WAIT:    next = (count & 7) == LIMIT ? ON : WAIT;
+```
+
+- An expression gets parentheses where it would fall apart without them.
+- Several items can take the place of one, and an empty text removes it.
+- Comments and line breaks inside the node go with it. Replace the smallest
+  node that does the job.
+- Names in the text are not checked. Compile the result to find one that is not
+  declared.
+- Names and ports are no such nodes: `rename`, `add_port` and `remove_port`
+  change them with everything that refers to them.
+
+[name_number.py](https://github.com/ranaumarnadeem/verilox/blob/main/bindings/python/examples/name_number.py)
+gives a number in a module a name, and saves the file when the logic stays the
+same:
+
+```sh
+python name_number.py timer.f timer 1 LAST
+```
+
+```text
+changed timer.sv
+```
+
 ## When an edit is refused
 
 An edit that would break the code raises `ValueError`, and the rewriter goes
@@ -124,9 +176,17 @@ module 'fifo' does not declare 'in'
 '2nd' is not a valid identifier
 ```
 
+`replace` refuses code that a macro writes, code with an `ifdef` or `include` in
+it, and a text that is not one node of the same sort. What only shows in the
+whole file, such as a macro in the text that does not fit, raises the error in
+`finish`.
+
+A text that uses a name and the renaming of that name cannot go into one
+rewriter: finish one first.
+
 No call adds a connection to an instance. After `add_port` the new port of the
-instance is open. To connect it, change the text of that file yourself, then
-check the result in the same way. [Writing
+instance is open. To connect it, replace the `Instantiation` with one that has
+the connection. [Writing
 Verilog](../codegen.md#editing-source-files) lists what each call does.
 
 ## As a script

@@ -17,6 +17,8 @@ fn compare(c: &Compiled, library: &Library, table: &Table, root: SyntaxElement) 
     let elements = root.as_node().expect("a root").descendants_with_tokens();
     for (at, element) in (0..).zip(elements) {
         assert_eq!(table.kind(at), element.kind());
+        let range = element.text_range();
+        assert_eq!(table.range(at), (range.start().into(), range.end().into()));
         let parent = element.parent().map(SyntaxElement::from);
         while open.last().is_some_and(|(_, e)| Some(e) != parent.as_ref()) {
             assert_eq!(open.pop().map(|(o, _)| table.end(o)), Some(at));

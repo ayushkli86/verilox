@@ -739,7 +739,16 @@ class Rewriter:
         """Adds declarations, assignments, instances or other items before the end
         of `module`."""
 
+    def replace(self, node: Node, text: str) -> None:
+        """Puts `text` in place of a node of `Design.syntax()`: an expression, a
+        statement, a data type, or an item of a module, interface, package or
+        generate block. The text is one of the same sort; several items can take the
+        place of one, and an empty text removes it. An expression gets parentheses
+        where the operators around it need them. Comments in the node go with it.
+        Names in the text are not checked: compile the result."""
+
     def finish(self) -> list[tuple[str, str]]:
         """The path and the new text of every changed file. Writes nothing, and
-        leaves the rewriter without edits. When a file is not UTF-8 or two edits
-        change the same text it raises `ValueError` and keeps them."""
+        leaves the rewriter without edits. When a file is not UTF-8, two edits
+        change the same text or a replacement breaks the syntax it raises
+        `ValueError` and keeps them."""

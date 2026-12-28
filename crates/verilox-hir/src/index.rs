@@ -55,6 +55,14 @@ impl Tokens {
         self.starts.binary_search(&offset).ok()
     }
 
+    /// Where a token starts in the tree, `None` for the end of the text.
+    pub(crate) fn start(&self, token: Option<u32>) -> u32 {
+        let start = token.and_then(|t| self.starts.get(t as usize)).copied();
+        let last = self.starts.last().zip(self.spans.last());
+        let end = last.map_or(0, |(start, span)| start + span.len() as u32);
+        start.unwrap_or(end)
+    }
+
     pub(crate) fn span_at(&self, offset: u32) -> Option<Span> {
         self.span(self.index_at(offset)?)
     }

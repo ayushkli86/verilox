@@ -97,6 +97,33 @@ class Rewrite(unittest.TestCase):
         expected = CHILD.replace("endmodule", "  logic t;\nendmodule")
         self.assertEqual(path.read_bytes(), expected.replace("\n", "\r\n").encode())
 
+    def test_replace_nodes(self):
+        text = "`define ONE 1\nmodule m (input [3:0] a, output [3:0] y, z);\n" \
+            "  assign y = a * 2;  // twice\n  assign z = a + `ONE;\nendmodule\n"
+        design = verilox.compile(texts={"m.sv": text})
+        [root] = design.syntax()
+        rewriter = verilox.Rewriter(design)
+        product = next(n for n in root.walk("BinaryExpr") if n.text == "a * 2")
+        rewriter.replace(product.child("NameExpr"), "a + y")
+        with self.assertRaisesRegex(ValueError, "same text"):
+            rewriter.replace(product, "a")
+        with self.assertRaisesRegex(ValueError, "macro 'ONE'"):
+            rewriter.replace(next(n for n in root.walk("LiteralExpr") if n.text == "1"), "2")
+        with self.assertRaisesRegex(ValueError, "does not parse"):
+            rewriter.replace(root.child("ModuleDecl").child("PortList").parent.children[-1], "assign")
+        other = verilox.compile(texts={"m.sv": text})
+        with self.assertRaisesRegex(ValueError, "another design"):
+            rewriter.replace(other.syntax()[0].children[0], "")
+        self.assertEqual(rewriter.finish(), [("m.sv", text.replace("a * 2", "(a + y) * 2"))])
+
+    def test_replacements_that_break_the_file_stay(self):
+        design = verilox.compile(texts={"m.sv": "`define P (\nmodule m;\n  wire a = 1;\nendmodule\n"})
+        rewriter = verilox.Rewriter(design)
+        rewriter.replace(next(design.syntax()[0].walk("LiteralExpr")), "`P 1")
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "m.sv would not parse in line 3"):
+                rewriter.finish()
+
     def test_refused_edits_raise_value_error(self):
         r = verilox.Rewriter(self.design)
         with self.assertRaisesRegex(ValueError, "module 'nope' is not defined"):

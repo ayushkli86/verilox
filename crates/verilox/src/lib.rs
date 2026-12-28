@@ -52,6 +52,8 @@ pub struct Compiled {
     /// Diagnostics of every stage, in stage order.
     pub diagnostics: Vec<Diagnostic>,
     index: hir::internal::Index,
+    /// What the design was read from.
+    sources: Sources,
 }
 
 impl Compiled {
@@ -114,21 +116,68 @@ impl fmt::Display for CompileError {
 
 impl std::error::Error for CompileError {}
 
+/// The preprocessed and parsed files of a design.
+pub(crate) struct Front {
+    pub db: SourceDb,
+    files: Vec<(FileId, bool)>,
+    pps: Vec<syntax::Preprocessed>,
+    trees: Vec<syntax::Parse>,
+}
+
+impl Front {
+    pub fn index(&self) -> hir::internal::Index {
+        hir::internal::Index::new(&inputs(&self.files, &self.pps, &self.trees))
+    }
+
+    pub fn diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
+        let lexical = self.pps.iter().flat_map(|p| &p.diagnostics);
+        lexical.chain(self.trees.iter().flat_map(|t| &t.diagnostics))
+    }
+}
+
+/// Preprocesses and parses `sources`.
+pub(crate) fn read(sources: &Sources) -> Result<Front, CompileError> {
+    let mut texts = Texts::default();
+    loop {
+        if let Some(front) = front_end(sources, &mut texts)? {
+            return Ok(front);
+        }
+    }
+}
+
 /// Preprocesses, parses and elaborates `sources`. Errors in the design are
 /// diagnostics; only unreadable files are an `Err`.
 pub fn compile(sources: &Sources) -> Result<Compiled, CompileError> {
     on_large_stack(|| {
-        let mut texts = Texts::default();
-        loop {
-            if let Some(compiled) = front_end(sources, &mut texts)? {
-                return Ok(compiled);
+        let front = read(sources)?;
+        let index = front.index();
+        let mut diagnostics: Vec<Diagnostic> = front.diagnostics().cloned().collect();
+        // This drops the tokens, which take a quarter of the memory of a
+        // netlist.
+        let Front { db, files, .. } = front;
+        let mut elab_options = elab::Options::default();
+        elab_options.tops.clone_from(&sources.tops);
+        elab_options.blackbox_unknown = sources.blackbox_unknown;
+        elab_options.expand = sources.expand;
+        for &(id, _) in &files {
+            if let Some(path) = db.file(id).path() {
+                elab_options.files.insert(id, path.to_path_buf());
             }
         }
+        let design = elab::elaborate(&index.library(), &elab_options);
+        diagnostics.extend(design.diagnostics.iter().cloned());
+        Ok(Compiled {
+            db,
+            design,
+            diagnostics,
+            index,
+            sources: sources.clone(),
+        })
     })
 }
 
 /// `None` when reading the sources changes `roles`.
-fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Compiled>, CompileError> {
+fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Front>, CompileError> {
     let mut db = SourceDb::new();
     let mut files = Vec::new();
     let load = |db: &mut SourceDb, path: &PathBuf| {
@@ -219,27 +268,11 @@ fn front_end(sources: &Sources, roles: &mut Texts) -> Result<Option<Compiled>, C
         pps.push(pp);
         files.push((file, true));
     }
-    let index = hir::internal::Index::new(&inputs(&files, &pps, &trees));
-    // This drops the tokens, which take a quarter of the memory of a netlist.
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    diagnostics.extend(pps.into_iter().flat_map(|p| p.diagnostics));
-    diagnostics.extend(trees.into_iter().flat_map(|t| t.diagnostics));
-    let mut elab_options = elab::Options::default();
-    elab_options.tops.clone_from(&sources.tops);
-    elab_options.blackbox_unknown = sources.blackbox_unknown;
-    elab_options.expand = sources.expand;
-    for &(id, _) in &files {
-        if let Some(path) = db.file(id).path() {
-            elab_options.files.insert(id, path.to_path_buf());
-        }
-    }
-    let design = elab::elaborate(&index.library(), &elab_options);
-    diagnostics.extend(design.diagnostics.iter().cloned());
-    Ok(Some(Compiled {
+    Ok(Some(Front {
         db,
-        design,
-        diagnostics,
-        index,
+        files,
+        pps,
+        trees,
     }))
 }
 

@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use verilox_elab::Direction;
 use verilox_hir::internal as ast;
@@ -14,6 +15,9 @@ use verilox_span::{FileId, SourceDb, Span};
 use verilox_syntax::{KeywordVersion, Options, ParseOptions, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::Compiled;
+use replace::{ends_with_crlf, uses, Changed, Names, Replacement};
+
+mod replace;
 
 /// A design's sources with their syntax trees open.
 struct Opened<'a> {
@@ -93,6 +97,18 @@ pub enum RewriteError {
     },
     /// Two edits change the same text of this file.
     Overlap(PathBuf),
+    /// The text of an edit has this name, which another edit renames.
+    EditOrder(String),
+    /// An edited file has a syntax error that it did not have before.
+    #[non_exhaustive]
+    BrokenSyntax {
+        /// The file.
+        path: PathBuf,
+        /// The line in the new text.
+        line: u32,
+        /// The error.
+        message: String,
+    },
     /// The file is not UTF-8, so its new text would not keep all its bytes.
     NotUtf8(PathBuf),
     /// An edit the rewriter cannot make, described.
@@ -131,6 +147,19 @@ impl fmt::Display for RewriteError {
             RewriteError::Overlap(p) => {
                 write!(f, "two edits change the same text of {}", p.display())
             }
+            RewriteError::EditOrder(n) => write!(
+                f,
+                "another edit renames '{n}', which this text uses: finish one before the other"
+            ),
+            RewriteError::BrokenSyntax {
+                path,
+                line,
+                message,
+            } => write!(
+                f,
+                "{} would not parse in line {line}: {message}",
+                path.display()
+            ),
             RewriteError::NotUtf8(p) => write!(f, "{} is not UTF-8", p.display()),
             RewriteError::Unsupported(what) => write!(f, "{what} is not supported"),
         }
@@ -150,6 +179,11 @@ pub struct Rewriter {
     removed: Vec<(String, String)>,
     /// Module, old name and new name of each rename.
     renamed: Vec<(String, String, String)>,
+    replaced: Vec<Replacement>,
+    /// The names in each new text, with the module it is in.
+    texts: Vec<(String, Names)>,
+    /// Files that are part of the design more than once.
+    twice: Option<Arc<HashSet<FileId>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,6 +230,13 @@ impl Rewriter {
     ) -> Result<(), RewriteError> {
         if self.adds(module, new) {
             return Err(already_declared(module, new));
+        }
+        if self
+            .texts
+            .iter()
+            .any(|(m, names)| uses(m, names, module, old))
+        {
+            return Err(RewriteError::EditOrder(old.into()));
         }
         let edits = on_large_stack(|| {
             let c = &Opened::new(c);
@@ -341,6 +382,8 @@ impl Rewriter {
     /// Inserts `text`, one or more module items, before the end keyword of
     /// `module`, each line indented like the module's last item.
     pub fn insert(&mut self, c: &Compiled, module: &str, text: &str) -> Result<(), RewriteError> {
+        let names = Rewriter::text_names(c, text);
+        self.check_names(module, &names)?;
         let c = &Opened::new(c);
         let def = find_module(c, module)?;
         let m = &def.node;
@@ -385,6 +428,7 @@ impl Rewriter {
             body.insert(0, '\n');
             (src[..at].trim_end_matches([' ', '\t']).len(), at)
         };
+        self.texts.push((module.into(), names));
         self.edits.push(Edit {
             file: span.file,
             start,
@@ -396,10 +440,11 @@ impl Rewriter {
 
     /// Applies the edits and returns every changed file with its new text,
     /// in the order the files were loaded. Added lines end like the file's
-    /// first line.
+    /// first line. After a [`Rewriter::replace`] the new files are read again,
+    /// and one with a new syntax error is an error.
     pub fn finish(mut self, c: &Compiled) -> Result<Vec<(PathBuf, String)>, RewriteError> {
-        let c = &Opened::new(c);
-        self.edits.extend(self.removals(c)?);
+        let opened = &Opened::new(c);
+        self.edits.extend(self.removals(opened)?);
         let ports = std::mem::take(&mut self.ports);
         let mut modules: Vec<&str> = Vec::new();
         for p in &ports {
@@ -409,42 +454,42 @@ impl Rewriter {
         }
         for m in modules {
             let new: Vec<&NewPort> = ports.iter().filter(|p| p.module == m).collect();
-            self.port_edits(c, m, &new)?;
+            self.port_edits(opened, m, &new)?;
         }
         let mut by_file: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
-        for e in self.edits {
-            by_file.entry(e.file.index()).or_default().push(e);
+        for e in &self.edits {
+            by_file.entry(e.file.index()).or_default().push(e.clone());
         }
         let mut out = Vec::new();
         for mut edits in by_file.into_values() {
             let file = edits[0].file;
-            let path = path_of(c.db, file);
             edits.sort_by_key(|e| (e.start, e.end));
             edits.dedup();
             if edits.windows(2).any(|w| w[1].start < w[0].end) {
-                return Err(RewriteError::Overlap(path));
+                return Err(RewriteError::Overlap(path_of(&c.db, file)));
             }
             if !c.db.file(file).is_utf8() {
-                return Err(RewriteError::NotUtf8(path));
+                return Err(RewriteError::NotUtf8(path_of(&c.db, file)));
             }
             let src = c.db.file(file).text();
-            let crlf = src.find('\n').is_some_and(|i| src[..i].ends_with('\r'));
+            let crlf = ends_with_crlf(src);
             let mut text = String::with_capacity(src.len());
+            let mut starts = HashMap::new();
             let mut pos = 0;
             for e in &edits {
                 text.push_str(&src[pos..e.start]);
-                let added = e.text.replace("\r\n", "\n");
-                text.push_str(&if crlf {
-                    added.replace('\n', "\r\n")
-                } else {
-                    added
-                });
+                starts.insert((e.start, e.end), text.len());
+                text.push_str(&with_line_ends(&e.text, crlf));
                 pos = e.end;
             }
             text.push_str(&src[pos..]);
-            out.push((path, text));
+            out.push(Changed { file, text, starts });
         }
-        Ok(out)
+        if !self.replaced.is_empty() {
+            on_large_stack(|| self.check_result(c, &out))?;
+        }
+        let named = out.into_iter().map(|n| (path_of(&c.db, n.file), n.text));
+        Ok(named.collect())
     }
 
     fn port_edits(
@@ -625,6 +670,14 @@ impl Rewriter {
             }
         }
         Ok(())
+    }
+}
+
+fn with_line_ends(text: &str, crlf: bool) -> String {
+    let text = text.replace("\r\n", "\n");
+    match crlf {
+        true => text.replace('\n', "\r\n"),
+        false => text,
     }
 }
 

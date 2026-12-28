@@ -45,10 +45,10 @@ what works in another way, then which call replaces which.
 | The conditions under which a signal changes | `Register.enables` and `Transition.when` |
 | `VerilogGraphGenerator`, the graph of one signal | the script [cone_dot.py](https://github.com/ranaumarnadeem/verilox/blob/main/bindings/python/examples/cone_dot.py), see [Find out where a bit gets its value](recipes/trace.md) |
 | Renaming identifiers in the tree | `verilox.Rewriter(design).rename(module, old, new)` |
-| Other changes to the tree | `add_port`, `remove_port` and `insert` of the same `Rewriter` |
+| Other changes to the tree | `replace(node, text)`, `insert`, `add_port` and `remove_port` of the same `Rewriter` |
 | `ASTCodeGenerator().visit(ast)` | `design.emit()`, or `design.emit_elaborated().text` |
 | Walking other nodes, or a visitor for every node | `design.syntax()`, then `walk` of each root, see [Syntax tree](syntax.md) |
-| Building a module from tree nodes | no counterpart: write its text, and compile it with `texts` or add it with `insert` |
+| Building a module from tree nodes | no counterpart: write its text, and compile it with `texts` or add it with `insert` or `replace` |
 | `VerilogLexer` | `tokens()` of the roots of `design.syntax()` |
 
 ## In code

@@ -127,7 +127,7 @@ a state machine with 2 states
 | Extract state machines | `dataflow.state_machines()` | `analysis::state_machines` |
 | Find multiple drivers, latches, loops, races and undriven bits | `dataflow.diagnostics` | `dataflow.diagnostics` |
 | Read a large netlist module by module | `verilox.compile(files, expand=False)` | `Sources::expand` |
-| Rename signals, change ports, insert logic | `verilox.Rewriter` | `rewrite::Rewriter` |
+| Rename signals, change ports, insert and replace code | `verilox.Rewriter` | `rewrite::Rewriter` |
 | Write Verilog, as written or elaborated | `design.emit()`, `design.emit_elaborated()` | `codegen::emit`, `codegen::emit_elaborated` |
 | Export to Yosys | `design.emit_rtlil()` | `codegen::emit_rtlil` |
 | Export JSON | `to_json()` | `elab::to_json`, `analysis::to_json` |

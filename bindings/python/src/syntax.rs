@@ -5,6 +5,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use verilox::hir::internal::Table;
 use verilox::span::SourceDb;
+use verilox::syntax::internal::TextRange;
 use verilox::syntax::SyntaxKind;
 
 use crate::{location, Design, Location};
@@ -55,6 +56,17 @@ impl Hash for Place {
     fn hash<H: Hasher>(&self, state: &mut H) {
         (self.design.as_ptr() as usize, self.file, self.at).hash(state);
     }
+}
+
+/// Where the Rust library finds a node.
+pub fn place(node: &Node) -> (usize, SyntaxKind, TextRange) {
+    let (start, end) = node.0.table().range(node.0.at);
+    let range = TextRange::new(start.into(), end.into());
+    (node.0.file, node.0.kind(), range)
+}
+
+pub fn is_of(node: &Node, design: &Py<Design>) -> bool {
+    node.0.design.is(design)
 }
 
 /// The names of the kinds, which have to be those of nodes.

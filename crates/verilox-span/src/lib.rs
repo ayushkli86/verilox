@@ -353,6 +353,12 @@ impl SourceDb {
         &self.files[id.index()]
     }
 
+    /// Every file with its id.
+    pub fn files(&self) -> impl Iterator<Item = (FileId, &SourceFile)> {
+        let id = |i| FileId(i as u32);
+        self.files.iter().enumerate().map(move |(i, f)| (id(i), f))
+    }
+
     /// Number of files.
     pub fn len(&self) -> usize {
         self.files.len()

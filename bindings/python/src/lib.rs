@@ -1349,9 +1349,24 @@ impl Rewriter {
         self.edit(py, |r, c| r.insert(c, module, text))
     }
 
+    /// Puts `text` in place of a node of `Design.syntax()`: an expression, a
+    /// statement, a data type, or an item of a module, interface, package or
+    /// generate block. The text is one of the same sort; several items can take
+    /// the place of one, and an empty text removes it. An expression gets
+    /// parentheses where the operators around it need them. Comments in the node
+    /// go with it. Names in the text are not checked: compile the result.
+    fn replace(&self, py: Python<'_>, node: &syntax::Node, text: &str) -> PyResult<()> {
+        if !syntax::is_of(node, &self.design) {
+            return Err(PyValueError::new_err("the node is of another design"));
+        }
+        let place = syntax::place(node);
+        self.edit(py, |r, c| r.replace_at(c, place, text))
+    }
+
     /// The path and the new text of every changed file. Writes nothing, and
-    /// leaves the rewriter without edits. When a file is not UTF-8 or two edits
-    /// change the same text it raises `ValueError` and keeps them.
+    /// leaves the rewriter without edits. When a file is not UTF-8, two edits
+    /// change the same text or a replacement breaks the syntax it raises
+    /// `ValueError` and keeps them.
     fn finish(&self, py: Python<'_>) -> PyResult<Vec<(OsString, String)>> {
         let files = self.edit(py, |r, c| {
             let files = r.clone().finish(c)?;

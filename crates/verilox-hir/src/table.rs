@@ -80,6 +80,13 @@ impl Table {
         (at > 0).then(|| self.entries[at as usize].parent)
     }
 
+    /// Where the text of a node or token starts and ends in the tree.
+    pub fn range(&self, at: u32) -> (u32, u32) {
+        let before = |i: u32| self.entries.get(i as usize).map(|e| e.token);
+        let start = |i: u32| self.tokens.start(before(i));
+        (start(at), start(self.end(at)))
+    }
+
     /// The entry after the last one below `at`.
     pub fn end(&self, at: u32) -> u32 {
         self.entries[at as usize].end

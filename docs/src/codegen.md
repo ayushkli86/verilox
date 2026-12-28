@@ -162,6 +162,10 @@ other characters again.
   inherited. Uses inside the module stay for you to edit.
 - `insert(module, text)` adds items before `endmodule`, indented like the
   module's last item.
+- `replace(node, text)` puts a text in place of an expression, a statement, a
+  data type or an item. `node` is from the syntax tree of the same design, in
+  Rust from `library()`. An expression gets parentheses where the operators
+  around it need them, and an empty text removes an item with its attributes.
 
 ```rust
 use verilox::rewrite::Rewriter;
@@ -201,4 +205,5 @@ edits of the same text. A name written as a macro argument is renamed at
 the macro's use. Names inside verification constructs, which verilox does
 not parse, are renamed by spelling; a hierarchical path there is followed
 when it has no index selects. `finish` refuses to change a file that is not
-UTF-8, as text could not keep its other bytes.
+UTF-8, as text could not keep its other bytes. After a `replace` it also reads
+the design again with the new text, and refuses a new syntax error.

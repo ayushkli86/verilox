@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use verilox::elab::Direction;
 use verilox::rewrite::{RewriteError, Rewriter};
+use verilox::syntax::{node_text, SyntaxKind};
 use verilox::{Compiled, Sources};
 
 struct Dir(PathBuf);
@@ -867,4 +868,213 @@ fn rename_changes_the_resolution_function_of_a_nettype() {
         .replace("logic f(", "logic n(")
         .replace("with f", "with n");
     assert_eq!(renamed(src, "m", "f").unwrap(), expected);
+}
+
+/// The file `m.sv` after replacing each node of `kind` with the text `old`.
+fn replaced(src: &str, kind: SyntaxKind, old: &str, new: &str) -> Result<String, RewriteError> {
+    let name = format!("replace-{}", std::thread::current().name().unwrap_or("x"));
+    let (_dir, c) = compile(&name.replace("::", "-"), &[("m.sv", src)])
+        .map_err(|e| RewriteError::Unsupported(e.to_string()))?;
+    let mut r = Rewriter::new();
+    let mut found = 0;
+    for unit in &c.library().units {
+        for node in unit.root.descendants() {
+            if node.kind() == kind && node_text(&node) == old {
+                r.replace(&c, &node, new)?;
+                found += 1;
+            }
+        }
+    }
+    assert!(found > 0, "{old}");
+    only(r, &c)
+}
+
+#[test]
+fn replace_groups_an_expression_only_where_it_has_to() {
+    let line = |expr: &str| format!("module m;  assign y = {expr}; // y\nendmodule\n");
+    for (src, new, want) in [
+        ("a * 2", "b + c", "(b + c) * 2"),
+        ("a * 2", "b * c", "b * c * 2"),
+        ("2 - a", "b - c", "2 - (b - c)"),
+        ("-a", "-b", "-(-b)"),
+        ("f(a, 1)", "b + c", "f(b + c, 1)"),
+        ("{a, b}", "b ? c : d", "{b ? c : d, b}"),
+        ("a ? b : c", "b ? c : d", "(b ? c : d) ? b : c"),
+        ("c ? b : a", "b ? c : d", "c ? b : b ? c : d"),
+        ("a[3]", "b", "b[3]"),
+        ("a", "b /* why */", "b /* why */"),
+    ] {
+        let out = replaced(&line(src), SyntaxKind::NameExpr, "a", new);
+        assert_eq!(out, Ok(line(want)), "{src}");
+    }
+}
+
+#[test]
+fn replace_statements_items_and_types() {
+    let src = "module m(input logic clk, a);
+  logic [3:0] q;  // state
+  (* keep *) wire w;
+  wire v;
+  always_ff @(posedge clk)
+    if (a) q <= 1;  // one
+    else   q <= 2;
+endmodule
+";
+    let one = |kind, old, new| replaced(src, kind, old, new);
+    let put = |old, new| Ok(src.replacen(old, new, 1));
+    use SyntaxKind::*;
+    assert_eq!(
+        one(AssignStmt, "q <= 1;", "begin\n  q <= 3;\nend"),
+        put("q <= 1;", "begin\n      q <= 3;\n    end")
+    );
+    let inner = one(AssignStmt, "q <= 1;", "if (q) q <= 3;");
+    assert!(
+        matches!(inner, Err(RewriteError::InvalidText(_))),
+        "{inner:?}"
+    );
+    assert_eq!(
+        one(AssignStmt, "q <= 2;", "if (q) q <= 3;"),
+        put("q <= 2;", "if (q) q <= 3;")
+    );
+    assert_eq!(one(NetDecl, "wire v;", ""), put("  wire v;\n", ""));
+    assert_eq!(
+        one(NetDecl, "wire w;", ""),
+        put("  (* keep *) wire w;\n", "")
+    );
+    assert_eq!(
+        one(NetDecl, "wire v;", "wire v;\nwire u;  // new"),
+        put("wire v;", "wire v;\n  wire u;  // new")
+    );
+    assert_eq!(
+        one(DataType, "logic [3:0]", "logic [7:0]"),
+        put("[3:0]", "[7:0]")
+    );
+    for (kind, old, new) in [
+        (NetDecl, "wire v;", "endmodule module n;"),
+        (NetDecl, "wire v;", "assign = 1;"),
+        (AssignStmt, "q <= 2;", ""),
+        (AssignStmt, "q <= 2;", "q <= 1; q <= 2;"),
+        (AssignStmt, "q <= 2;", "q <= 1"),
+        (LiteralExpr, "2", "1; q <= 2"),
+        (LiteralExpr, "2", "1, 2"),
+        (LiteralExpr, "2", ""),
+        (DataType, "logic [3:0]", "logic a; logic"),
+        (NameExpr, "q", "q + 1"),
+    ] {
+        let out = one(kind, old, new);
+        assert!(
+            matches!(out, Err(RewriteError::InvalidText(_))),
+            "{new}: {out:?}"
+        );
+    }
+    let bare = "module m; wire a, b; if (1) assign a = b; else assign b = a; endmodule\n";
+    for new in ["", "wire c; wire d;", "if (0) assign a = b;"] {
+        let out = replaced(bare, ContinuousAssign, "assign a = b;", new);
+        assert!(
+            matches!(out, Err(RewriteError::InvalidText(_))),
+            "{new}: {out:?}"
+        );
+    }
+    let name = one(Name, "v", "u");
+    assert!(
+        matches!(name, Err(RewriteError::Unsupported(_))),
+        "{name:?}"
+    );
+    let comment = one(LiteralExpr, "1", "3 // three");
+    assert!(comment.is_err(), "{comment:?}");
+}
+
+#[test]
+fn replace_near_macros_and_directives() {
+    let src = "`define W 8
+`define SET(x) x <= 1;
+`define TWO wire b; wire c;
+module m(input logic clk, input logic [`W-1:0] a);
+  logic q;
+  always_ff @(posedge clk) begin q <= a[`W-1]; end
+  always_ff @(posedge clk) `SET(q)
+  `TWO
+  always_comb begin
+`ifdef X
+    q = 1;
+`endif
+    q = 0;
+  end
+endmodule
+";
+    use SyntaxKind::*;
+    let block = "begin q <= a[ 8-1]; end";
+    assert_eq!(
+        replaced(src, SeqBlock, block, "q <= a[`W-2];"),
+        Ok(src.replace("begin q <= a[`W-1]; end", "q <= a[`W-2];"))
+    );
+    let in_macro = |name: &str| Err(RewriteError::InMacro(name.to_string()));
+    assert_eq!(
+        replaced(src, AssignStmt, "q <= 1;", "q <= 0;"),
+        in_macro("SET")
+    );
+    assert_eq!(
+        replaced(src, NetDecl, "wire b;", "wire d;"),
+        in_macro("TWO")
+    );
+    assert_eq!(replaced(src, BinaryExpr, "8-1", "7"), in_macro("W"));
+    let across = replaced(src, SeqBlock, "begin q = 0; end", "q = 0;");
+    assert!(
+        matches!(across, Err(RewriteError::Unsupported(_))),
+        "{across:?}"
+    );
+    let broken = replaced(src, SeqBlock, block, "q <= a[`W-;");
+    assert!(
+        matches!(broken, Err(RewriteError::BrokenSyntax { line: 6, .. })),
+        "{broken:?}"
+    );
+    let two = replaced(src, SeqBlock, block, "`SET(q) `SET(q)");
+    assert!(two.is_err(), "{two:?}");
+}
+
+#[test]
+fn replace_with_other_edits() {
+    let part = "wire a = 1;\n";
+    let src = "module m(output y);\r\n  wire s = 1 + 2;\r\n  assign y = s;\r\nendmodule\r\n";
+    let twice = "module n;\n`include \"part.svh\"\nendmodule\nmodule o;\n`include \"part.svh\"\nendmodule\n";
+    let files = [("m.sv", src), ("n.sv", twice), ("part.svh", part)];
+    let (_dir, c) = compile("replace-edits", &files).unwrap();
+    let library = c.library();
+    let node = |kind, text: &str| {
+        let mut all = library.units.iter().flat_map(|u| u.root.descendants());
+        all.find(|n| n.kind() == kind && node_text(n) == text)
+            .unwrap()
+    };
+    let sum = node(SyntaxKind::BinaryExpr, "1 + 2");
+    let mut r = Rewriter::new();
+    r.replace(&c, &sum, "s0\n+ s0").unwrap();
+    let one = node(SyntaxKind::LiteralExpr, "1");
+    assert!(matches!(
+        r.replace(&c, &one, "3"),
+        Err(RewriteError::Overlap(_))
+    ));
+    r.insert(&c, "m", "wire s0 = 1;").unwrap();
+    r.rename(&c, "m", "s", "t").unwrap();
+    let order = |name: &str| Err(RewriteError::EditOrder(name.into()));
+    assert_eq!(r.insert(&c, "m", "assign z = s;"), order("s"));
+    assert_eq!(r.insert(&c, "n", "wire s;"), Ok(()));
+    r.remove_port(&c, "m", "y").unwrap();
+    let out = finish(r, &c).unwrap();
+    assert_eq!(
+        out[0].1,
+        "module m();\r\n  wire t = s0\r\n  + s0;\r\n  assign y = t;\r\n  wire s0 = 1;\r\nendmodule\r\n"
+    );
+    let mut r = Rewriter::new();
+    r.insert(&c, "m", "wire u = s;").unwrap();
+    assert_eq!(r.rename(&c, "m", "s", "t"), order("s"));
+    let shared = node(SyntaxKind::NetDecl, "wire a = 1;");
+    assert!(matches!(
+        r.replace(&c, &shared, ""),
+        Err(RewriteError::Unsupported(_))
+    ));
+    let (_other_dir, other) = compile("replace-other", &files).unwrap();
+    assert!(matches!(
+        r.replace(&other, &sum, "3"),
+        Err(RewriteError::Unsupported(_))
+    ));
 }
