@@ -35,7 +35,7 @@ use crate::elab_emit::{is_set, specializations, Spec};
 use iface::{own_interfaces, Ifaces};
 use memory::Memory;
 pub(crate) use outside::same_modules;
-use shared::{driven_outside, drives, Bits};
+use shared::{driven_outside, drives, starts_driven, Bits};
 use tristate::{contents, subtree, Releases};
 
 /// Deepest a recursive function or task is expanded (LRM 13.4.2).
@@ -475,7 +475,8 @@ fn named_outside(design: &Design, id: InstanceId) -> BTreeSet<SignalId> {
             found.insert(signal);
         }
     };
-    for p in &inst.processes {
+    let processes = inst.processes.iter();
+    for p in processes.filter(|p| !starts_driven(design, id, p)) {
         p.events.iter().for_each(|ev| ev.expr.visit(&mut note));
         stmt_exprs(&p.body, &mut note);
     }
@@ -2931,6 +2932,10 @@ impl<'a> Module<'a> {
                 return;
             }
             ProcessKind::Final => return,
+            ProcessKind::Initial if starts_driven(self.design, self.id, p) => {
+                self.unsupported(p.span, "an initial value for a register of another module");
+                return;
+            }
             ProcessKind::Initial => Sync::Init,
             _ => {
                 let edges: Vec<_> = p

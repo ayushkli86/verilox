@@ -1,0 +1,320 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil of block variables in generate blocks of other modules
+input_file: tests/fixtures/codegen/rtlil_block_variable_generate_below.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \y0
+  wire width 4 output 4 \y1
+  wire width 4 output 5 \y2
+  wire width 4 output 6 \y3
+  wire width 4 output 7 \y4
+  wire width 4 output 8 \y5
+  wire width 4 \q0
+  wire width 4 \q1
+  wire width 4 \u.g[1].h.b.t
+  wire width 4 \w.p.l.g[2].h.b.c.n
+  wire width 4 \u.g[0].r.cnt
+  wire width 4 \w.p.d.m
+  wire width 4 $xor$1_Y
+  wire width 4 \w.p.l.g[0].r.cnt
+  wire width 4 \w.p.l.g[1].r.cnt
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \q0
+    connect \B \q1
+    connect \Y $xor$1_Y
+  end
+  cell \leaf__N_2_K_1 \u
+    connect \clk \clk
+    connect \a \a
+    connect \q \q0
+    connect \g[1].h.b.t \u.g[1].h.b.t
+    connect \g[0].r.cnt \u.g[0].r.cnt
+    connect \top.w.p.d.m \w.p.d.m
+  end
+  cell \mid \w
+    connect \clk \clk
+    connect \a \a
+    connect \q \q1
+    connect \p.l.g[2].h.b.c.n \w.p.l.g[2].h.b.c.n
+    connect \p.d.m \w.p.d.m
+    connect \p.l.g[0].r.cnt \w.p.l.g[0].r.cnt
+    connect \p.l.g[1].r.cnt \w.p.l.g[1].r.cnt
+  end
+  connect \y0 \u.g[1].h.b.t
+  connect \y1 \w.p.l.g[2].h.b.c.n
+  connect \y2 \u.g[0].r.cnt
+  connect \y3 \w.p.d.m
+  connect \y4 $xor$1_Y
+  connect \y5 [1:0] \w.p.l.g[0].r.cnt [1:0]
+  connect \y5 [3:2] \w.p.l.g[1].r.cnt [3:2]
+end
+module \leaf__N_2_K_1
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 4 \g[0].r.cnt
+  wire width 4 output 5 \g[1].h.b.t
+  wire width 4 \g[1].h.b.c.n
+  wire width 4 \g[1].r.cnt
+  wire width 4 input 6 \top.w.p.d.m
+  wire width 32 $add$1_Y
+  wire width 32 $add$2_Y
+  wire width 4 $0\g[0].r.cnt
+  wire width 32 $xor$4_Y
+  wire width 32 $add$5_Y
+  wire width 4 $0\g[1].h.b.t
+  wire width 4 $0\g[1].h.b.c.n
+  wire width 32 $add$7_Y
+  wire width 32 $add$8_Y
+  wire width 4 $0\g[1].r.cnt
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \g[0].r.cnt }
+    connect \B { 28'0000000000000000000000000000 \a }
+    connect \Y $add$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A $add$1_Y
+    connect \B 32'00000000000000000000000000000000
+    connect \Y $add$2_Y
+  end
+  cell $xor $xor$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \a }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $xor$4_Y
+  end
+  cell $add $add$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 $xor$4_Y [3:0] }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$5_Y
+  end
+  cell $add $add$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \g[1].r.cnt }
+    connect \B { 28'0000000000000000000000000000 \a }
+    connect \Y $add$7_Y
+  end
+  cell $add $add$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A $add$7_Y
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$8_Y
+  end
+  process $proc$3
+    assign $0\g[0].r.cnt $add$2_Y [3:0]
+    sync posedge \clk
+      update \g[0].r.cnt $0\g[0].r.cnt
+  end
+  process $proc$6
+    assign $0\g[1].h.b.t $xor$4_Y [3:0]
+    assign $0\g[1].h.b.c.n $add$5_Y [3:0]
+    sync always
+      update \g[1].h.b.t $0\g[1].h.b.t
+      update \g[1].h.b.c.n $0\g[1].h.b.c.n
+  end
+  process $proc$9
+    assign $0\g[1].r.cnt $add$8_Y [3:0]
+    sync posedge \clk
+      update \g[1].r.cnt $0\g[1].r.cnt
+  end
+  connect \q \top.w.p.d.m
+end
+module \mid
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 4 \p.d.m
+  wire width 4 output 5 \p.l.g[0].r.cnt
+  wire width 4 output 6 \p.l.g[1].r.cnt
+  wire width 4 output 7 \p.l.g[2].h.b.c.n
+  wire width 4 $not$1_Y
+  wire width 4 $0\p.d.m
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf__N_3_K_2 \p.l
+    connect \clk \clk
+    connect \a \a
+    connect \q \q
+    connect \g[0].r.cnt \p.l.g[0].r.cnt
+    connect \g[1].r.cnt \p.l.g[1].r.cnt
+    connect \g[2].h.b.c.n \p.l.g[2].h.b.c.n
+    connect \top.w.p.d.m \p.d.m
+  end
+  process $proc$2
+    assign $0\p.d.m $not$1_Y
+    sync always
+      update \p.d.m $0\p.d.m
+  end
+end
+module \leaf__N_3_K_2
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 4 \g[0].r.cnt
+  wire width 4 output 5 \g[1].r.cnt
+  wire width 4 \g[2].h.b.t
+  wire width 4 output 6 \g[2].h.b.c.n
+  wire width 4 \g[2].r.cnt
+  wire width 4 input 7 \top.w.p.d.m
+  wire width 32 $add$1_Y
+  wire width 32 $add$2_Y
+  wire width 4 $0\g[0].r.cnt
+  wire width 32 $add$4_Y
+  wire width 32 $add$5_Y
+  wire width 4 $0\g[1].r.cnt
+  wire width 32 $xor$7_Y
+  wire width 32 $add$8_Y
+  wire width 4 $0\g[2].h.b.t
+  wire width 4 $0\g[2].h.b.c.n
+  wire width 32 $add$10_Y
+  wire width 32 $add$11_Y
+  wire width 4 $0\g[2].r.cnt
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \g[0].r.cnt }
+    connect \B { 28'0000000000000000000000000000 \a }
+    connect \Y $add$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A $add$1_Y
+    connect \B 32'00000000000000000000000000000000
+    connect \Y $add$2_Y
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \g[1].r.cnt }
+    connect \B { 28'0000000000000000000000000000 \a }
+    connect \Y $add$4_Y
+  end
+  cell $add $add$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A $add$4_Y
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$5_Y
+  end
+  cell $xor $xor$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \a }
+    connect \B 32'00000000000000000000000000000010
+    connect \Y $xor$7_Y
+  end
+  cell $add $add$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 $xor$7_Y [3:0] }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$8_Y
+  end
+  cell $add $add$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \g[2].r.cnt }
+    connect \B { 28'0000000000000000000000000000 \a }
+    connect \Y $add$10_Y
+  end
+  cell $add $add$11
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A $add$10_Y
+    connect \B 32'00000000000000000000000000000010
+    connect \Y $add$11_Y
+  end
+  process $proc$3
+    assign $0\g[0].r.cnt $add$2_Y [3:0]
+    sync posedge \clk
+      update \g[0].r.cnt $0\g[0].r.cnt
+  end
+  process $proc$6
+    assign $0\g[1].r.cnt $add$5_Y [3:0]
+    sync posedge \clk
+      update \g[1].r.cnt $0\g[1].r.cnt
+  end
+  process $proc$9
+    assign $0\g[2].h.b.t $xor$7_Y [3:0]
+    assign $0\g[2].h.b.c.n $add$8_Y [3:0]
+    sync always
+      update \g[2].h.b.t $0\g[2].h.b.t
+      update \g[2].h.b.c.n $0\g[2].h.b.c.n
+  end
+  process $proc$12
+    assign $0\g[2].r.cnt $add$11_Y [3:0]
+    sync posedge \clk
+      update \g[2].r.cnt $0\g[2].r.cnt
+  end
+  connect \q \top.w.p.d.m
+end

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Signals that several modules use: which bits of one a module drives.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use verilox_elab::internal::{connected, Range};
-use verilox_elab::ir::{Expr, ExprKind, Stmt};
-use verilox_elab::{Design, Direction, Instance, InstanceId, SignalId};
+use verilox_elab::ir::{Expr, ExprKind, Process, ProcessKind, Stmt};
+use verilox_elab::{Design, Direction, Instance, InstanceId, InstanceKind, SignalId};
 
 use super::total_width;
+use super::tristate::contents;
 
 /// A flag for each bit of a signal.
 pub(super) type Bits = Vec<bool>;
@@ -31,6 +32,25 @@ pub(super) fn none(design: &Design, sig: SignalId) -> Option<Bits> {
     Some(vec![false; total_width(s) as usize])
 }
 
+/// Whether an `initial` procedure of instance `id` gives a first value to a
+/// signal that another instance drives, such as a register in it.
+pub(super) fn starts_driven(design: &Design, id: InstanceId, p: &Process) -> bool {
+    if p.kind != ProcessKind::Initial {
+        return false;
+    }
+    let mut others = BTreeSet::new();
+    assigned(&p.body, &design[id], &mut |sig: SignalId, _: Part| {
+        if sig.instance() != id && design[sig.instance()].kind != InstanceKind::Interface {
+            others.insert(sig);
+        }
+    });
+    others.into_iter().any(|sig| {
+        let at = contents(design, sig.instance());
+        let signal = design[at].signals.get(sig.index());
+        signal.is_some_and(|s| drives(design, at, &s.name))
+    })
+}
+
 /// The bits an instance, without those below it, drives of the signals of
 /// other instances.
 pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<SignalId, Bits> {
@@ -48,7 +68,9 @@ pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<Signal
         }
     };
     let inst = &design[id];
-    let bodies = inst.processes.iter().map(|p| &p.body);
+    let processes = inst.processes.iter();
+    let bodies = processes.filter(|p| !starts_driven(design, id, p));
+    let bodies = bodies.map(|p| &p.body);
     for body in bodies.chain(inst.functions.iter().map(|f| &f.body)) {
         assigned(body, inst, &mut note);
     }

@@ -532,6 +532,8 @@ impl Elab<'_> {
                         }
                         if self.stack.iter().any(|st| st.id == id) || self.is_open(id) {
                             self.later = true;
+                        } else if self.has_named_block(id, name) {
+                            return Res::Opaque;
                         }
                         // The message names the full path.
                         self.unique_below(0);
@@ -548,8 +550,12 @@ impl Elab<'_> {
             },
             Res::Block(f, via) => match self.frames[f].names.get(name).cloned() {
                 Some(s) => self.seen_through(via, res_of(s)),
-                None if self.is_shared_block(name) => Res::Opaque,
                 None => {
+                    match self.in_generate_block(f, via, name) {
+                        Some(Res::Opaque) if !self.finalizing => {}
+                        Some(found) => return found,
+                        None => {}
+                    }
                     // An instance in it may not be elaborated yet.
                     self.later = true;
                     Res::Missing(format!("'{name}' is not declared in the generate block"))

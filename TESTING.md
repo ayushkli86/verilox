@@ -1115,4 +1115,8 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-28021 | `codegen/emit_block_variable_paths` | VLX-EMIT, 9.3.5, 6.21, 23.6 | 3 | elaborated output names variables of blocks by their path |
 | DF-28022 | `dataflow/port_expression_inout` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port expression of inout ports, or of both directions, is not followed; W-UNFOLLOWED, W-UNDRIVEN |
 | DF-28023 | `dataflow/block_variable_other_module` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block that another module reads, below it or above it |
-| DF-28024 | `dataflow/block_variable_generate_below` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block in a generate block of another module is not followed; W-UNFOLLOWED |
+| CG-28025 | `codegen/rtlil_error_initial_below` | VLX-RTLIL, 9.2.1, 23.6 | 3 | rtlil reports an initial value that one module gives a register of another, and leaves the register alone; E-RTLIL-UNSUPPORTED |
+| DF-28026 | `dataflow/block_variable_procedures` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | variables in blocks of initial and final procedures of another module are not followed; W-UNFOLLOWED |
+| DF-28027 | `dataflow/block_variable_generate_below` | VLX-DATAFLOW, 9.3.5, 27.6, 23.6 | 3 | variables of named blocks in generate blocks of other modules, below and above |
+| CG-28028 | `codegen/rtlil_block_variable_generate_below` | VLX-RTLIL, 9.3.5, 27.6, 23.6 | 3 | rtlil of block variables in generate blocks of other modules |
+| CG-28029 | `codegen/emit_block_variable_generate_below` | VLX-EMIT, 9.3.5, 27.6, 23.6 | 3 | elaborated output names block variables in generate blocks of other modules |

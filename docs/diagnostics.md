@@ -2299,24 +2299,26 @@ W-LOOP-UNROLL 6:5 loop cannot be unrolled, the values it assigns are unknown
 
 Construct whose effect the dataflow does not have, or has only in part, warning.
 
-Example, `tests/fixtures/dataflow/block_variable_generate_below.sv`:
+Example, `tests/fixtures/dataflow/block_variable_procedures.sv`:
 
 ```systemverilog
 module leaf (input logic a);
-  if (1) begin : g
-    always_comb begin : b logic t; t = !a; end
-  end
+  initial begin : i logic t; t = 1; end
+  if (1) begin : g initial begin : j logic [1:0] t; logic k; t = 1; k = 0; end end
 endmodule
-module top (input logic a, output logic y);
-  leaf u (.a(a));
-  assign y = u.g.b.t;
+module top (input logic a, output logic x, y);
+  leaf u (.a);
+  assign x = u.i.t;
+  assign y = u.g.j.t[0] ^ u.g.j.k;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-UNFOLLOWED 8:14 'u.g.b.t' is not followed, its value is unknown
+W-UNFOLLOWED 7:14 'u.i.t' is not followed, its value is unknown
+W-UNFOLLOWED 8:14 'u.g.j.t[0]' is not followed, its value is unknown
+W-UNFOLLOWED 8:27 'u.g.j.k' is not followed, its value is unknown
 ```
 
 ## `W-READMEM`

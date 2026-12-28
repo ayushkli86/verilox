@@ -15,7 +15,7 @@ use crate::cover::{covers_all, declared_full};
 use crate::elab::Elab;
 use crate::ir::{BinaryOp, Expr, ExprKind, Process, ProcessKind, SignalId, Stmt, UnaryOp};
 use crate::lower::starting;
-use crate::scope::Env;
+use crate::scope::{Env, FrameId};
 use crate::ty::Ty;
 use crate::{InstanceId, Signal, SignalKind};
 
@@ -348,10 +348,37 @@ impl Elab<'_> {
         None
     }
 
-    /// Whether a named block that something reads from outside has this name.
-    pub(crate) fn is_shared_block(&self, name: &str) -> bool {
-        let mut all = self.shared_in.values().flat_map(|paths| paths.iter());
-        all.any(|path| path.first().is_some_and(|first| first == name))
+    /// What `name` is in the procedures of the generate block of `frame`,
+    /// reached through the instance `via`.
+    pub(crate) fn in_generate_block(
+        &mut self,
+        frame: FrameId,
+        via: Option<InstanceId>,
+        name: &str,
+    ) -> Option<Res> {
+        let (inst, scope) = self.block_scopes.get(&frame)?.clone();
+        let own = via.filter(|&v| self.instances[v].module == Some(inst));
+        let inst = match (own, via) {
+            (Some(own), _) => own,
+            (None, None) => inst,
+            (None, Some(_)) => match self.seen_through(via, Res::Instance(inst, None)) {
+                Res::Instance(id, _) => id,
+                _ => return None,
+            },
+        };
+        let found = self.in_block(inst, &scope, name);
+        found.or_else(|| self.has_named_block(inst, name).then_some(Res::Opaque))
+    }
+
+    /// Whether a procedure in the module of `id` has a block of this name.
+    pub(crate) fn has_named_block(&self, id: InstanceId, name: &str) -> bool {
+        let module = self.lib.find(&self.instances[id].definition);
+        module.is_some_and(|m| {
+            m.node.descendants().any(|n| {
+                matches!(n.kind(), SyntaxKind::SeqBlock | SyntaxKind::ParBlock)
+                    && ast::name_of(&n).is_some_and(|found| found == name)
+            })
+        })
     }
 
     /// Whether `item` declares one of the variables that `find_shared` found.

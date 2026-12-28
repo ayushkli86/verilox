@@ -50,7 +50,7 @@
 | `IfGenerate` | `if (1) begin logic a; end` | expressions, statements |
 | `CaseGenerate` | `case (N) 1: begin : g_one end default: begin : g_many end endcase` | CaseGenerateItem, expressions |
 | `CaseGenerateItem` | `default: begin : g_many end` | expressions, statements |
-| `GenerateBlock` | `begin : bad logic q; end` | AlwaysConstruct, Attribute, ContinuousAssign, DataDecl, DefparamDecl, FunctionDecl, IfGenerate, Instantiation, LoopGenerate, Name, NetDecl, ParamDecl, TypedefDecl |
+| `GenerateBlock` | `begin : bad logic q; end` | AlwaysConstruct, Attribute, ContinuousAssign, DataDecl, DefparamDecl, FunctionDecl, IfGenerate, InitialConstruct, Instantiation, LoopGenerate, Name, NetDecl, ParamDecl, TypedefDecl |
 | `GenvarInit` | `genvar c = 0` | Name, expressions |
 | `Instantiation` | `bus first (), second ();` | HierInstance, ParamValueAssign, Strength, TypeName |
 | `ParamValueAssign` | `#(p::s_t [3:0], D [1:0])` | ArgList, expressions |

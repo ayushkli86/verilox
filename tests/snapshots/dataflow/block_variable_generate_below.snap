@@ -1,23 +1,104 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-description: a variable of a named block in a generate block of another module is not followed
+description: "variables of named blocks in generate blocks of other modules, below and above"
 input_file: tests/fixtures/dataflow/block_variable_generate_below.sv
 ---
 == diagnostics ==
-N-UNUSED 9:33 'top.u.g.b.t' is driven but never read
-W-UNFOLLOWED 14:14 'u.g.b.t' is not followed, its value is unknown
+N-UNUSED 8:77 'top.u.g[1].h.b.c.n' is driven but never read
 == output ==
 -- signals --
+top.clk
+  comb input
+  read by top.u.clk, top.w.clk
 top.a
   comb input
-  read by top.u.a
-top.y
-  comb assign @14:10 <- unknown()
+  read by top.u.a, top.w.a
+top.y0
+  comb assign @24:10 <- top.u.g[1].h.b.t
+top.y1
+  comb assign @25:10 <- top.w.p.l.g[2].h.b.c.n
+top.y2
+  comb assign @26:10 <- top.u.g[0].r.cnt
+top.y3
+  comb assign @27:10 <- top.w.p.d.m
+top.y4
+  comb assign @28:10 <- (top.q0 ^ top.q1)
+top.y5
+  [1:0] comb assign @29:51 <- top.w.p.l.g[0].r.cnt[1:0]
+  [3:2] comb assign @29:51 <- top.w.p.l.g[1].r.cnt[3:2]
+top.q0
+  comb connection @22:21 <- top.u.q
+  read by top.y4
+top.q1
+  comb connection @23:20 <- top.w.q
+  read by top.y4
+top.u.clk
+  comb connection @22:11 <- top.clk
+  read by event control
 top.u.a
-  comb connection @13:11 <- top.a
-  read by top.u.g.b.t
-top.u.g.b.t
-  comb always_comb @9:5 <- !top.u.a
+  comb connection @22:17 <- top.a
+  read by top.u.g[0].r.cnt, top.u.g[1].h.b.t, top.u.g[1].h.b.c.n, top.u.g[1].r.cnt
+top.u.q
+  comb assign @12:10 <- top.w.p.d.m
+  read by top.q0
+top.u.g[0].r.cnt
+  register always_ff @10:5 <- ((top.u.g[0].r.cnt + top.u.a) + 0)
+  read by top.y2, top.u.g[0].r.cnt
+top.u.g[1].h.b.t
+  comb always_comb @8:7 <- (top.u.a ^ 1)
+  read by top.y0
+top.u.g[1].h.b.c.n
+  comb always_comb @8:7 <- ((top.u.a ^ 1)[3:0] + 1)
+top.u.g[1].r.cnt
+  register always_ff @10:5 <- ((top.u.g[1].r.cnt + top.u.a) + 1)
+  read by top.u.g[1].r.cnt
+top.w.clk
+  comb connection @23:10 <- top.clk
+  read by top.w.p.l.clk
+top.w.a
+  comb connection @23:16 <- top.a
+  read by top.w.p.d.m, top.w.p.l.a
+top.w.q
+  comb connection @16:18 <- top.w.p.l.q
+  read by top.q1
+top.w.p.d.m
+  comb always_comb @17:5 <- ~top.w.a
+  read by top.y3, top.u.q, top.w.p.l.q
+top.w.p.l.clk
+  comb connection @16:18 <- top.w.clk
+  read by event control
+top.w.p.l.a
+  comb connection @16:18 <- top.w.a
+  read by top.w.p.l.g[0].r.cnt, top.w.p.l.g[1].r.cnt, top.w.p.l.g[2].h.b.t, top.w.p.l.g[2].h.b.c.n, top.w.p.l.g[2].r.cnt
+top.w.p.l.q
+  comb assign @12:10 <- top.w.p.d.m
+  read by top.w.q
+top.w.p.l.g[0].r.cnt
+  register always_ff @10:5 <- ((top.w.p.l.g[0].r.cnt + top.w.p.l.a) + 0)
+  read by top.y5, top.w.p.l.g[0].r.cnt
+top.w.p.l.g[1].r.cnt
+  register always_ff @10:5 <- ((top.w.p.l.g[1].r.cnt + top.w.p.l.a) + 1)
+  read by top.y5, top.w.p.l.g[1].r.cnt
+top.w.p.l.g[2].h.b.t
+  comb always_comb @8:7 <- (top.w.p.l.a ^ 2)
+top.w.p.l.g[2].h.b.c.n
+  comb always_comb @8:7 <- ((top.w.p.l.a ^ 2)[3:0] + 1)
+  read by top.y1
+top.w.p.l.g[2].r.cnt
+  register always_ff @10:5 <- ((top.w.p.l.g[2].r.cnt + top.w.p.l.a) + 2)
+  read by top.w.p.l.g[2].r.cnt
+-- registers --
+top.u.g[0].r.cnt: clock posedge top.u.clk, next ((top.u.g[0].r.cnt + top.u.a) + 0)
+top.u.g[1].r.cnt: clock posedge top.u.clk, next ((top.u.g[1].r.cnt + top.u.a) + 1)
+top.w.p.l.g[0].r.cnt: clock posedge top.w.p.l.clk, next ((top.w.p.l.g[0].r.cnt + top.w.p.l.a) + 0)
+top.w.p.l.g[1].r.cnt: clock posedge top.w.p.l.clk, next ((top.w.p.l.g[1].r.cnt + top.w.p.l.a) + 1)
+top.w.p.l.g[2].r.cnt: clock posedge top.w.p.l.clk, next ((top.w.p.l.g[2].r.cnt + top.w.p.l.a) + 2)
 -- cones --
-fan-out of top.a: (none)
-fan-in of top.y: (none)
+fan-out of top.clk: top.u.g[0].r.cnt, top.u.g[1].r.cnt, top.w.p.l.g[0].r.cnt, top.w.p.l.g[1].r.cnt, top.w.p.l.g[2].r.cnt
+fan-out of top.a: top.y0, top.y1, top.y3, top.y4, top.u.g[0].r.cnt, top.u.g[1].r.cnt, top.w.p.l.g[0].r.cnt, top.w.p.l.g[1].r.cnt, top.w.p.l.g[2].r.cnt
+fan-in of top.y0: top.a
+fan-in of top.y1: top.a
+fan-in of top.y2: top.u.g[0].r.cnt
+fan-in of top.y3: top.a
+fan-in of top.y4: top.a
+fan-in of top.y5: top.w.p.l.g[0].r.cnt, top.w.p.l.g[1].r.cnt

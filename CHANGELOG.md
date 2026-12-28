@@ -16,7 +16,7 @@ lists its deprecations, removals, breaking changes and behavior changes.
   `module m({a, b}, .lo(d[3:0]), d[7:4])`. A port without a name is `port$1`,
   by its position.
 - Variables of named blocks read from outside by their path, such as
-  `blk.count` or `u.blk.count`.
+  `blk.count`, `u.blk.count` or `u.g[0].blk.count`.
 - `` `unconnected_drive`` gives open input ports their value, in every output.
   `Definition::unconnected_drive` has it.
 
@@ -39,6 +39,8 @@ lists its deprecations, removals, breaking changes and behavior changes.
 - RTLIL: `a ==? b`, `a !=? b` and `a inside {b}` with a signal on the right in
   a branch of a `?:` had one bit instead of the width of the branch. With a
   constant condition the result was wrong, with others Yosys refused the file.
+- RTLIL: `initial u.r = 3;` for a register `r` of the instance `u` drove the
+  register with the constant. It is reported as an error now.
 - `inside` with signed and unsigned values extended the operands of a signed
   value such as `s ? a : 40'sh5` or `a / d` as signed. All of them are unsigned
   then. This concerned the dataflow and RTLIL, not constants.

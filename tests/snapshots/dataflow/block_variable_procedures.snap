@@ -1,0 +1,25 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: variables in blocks of initial and final procedures of another module are not followed
+input_file: tests/fixtures/dataflow/block_variable_procedures.sv
+---
+== diagnostics ==
+N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
+W-UNFOLLOWED 13:14 'u.i.t' is not followed, its value is unknown
+W-UNFOLLOWED 14:14 'u.g.j.t[0]' is not followed, its value is unknown
+W-UNFOLLOWED 14:27 'u.g.j.k' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.u.a
+top.x
+  comb assign @13:10 <- unknown()
+top.y
+  comb assign @14:10 <- (unknown(0) ^ unknown())
+top.u.a
+  comb connection @12:11 <- top.a
+-- cones --
+fan-out of top.a: (none)
+fan-in of top.x: (none)
+fan-in of top.y: (none)

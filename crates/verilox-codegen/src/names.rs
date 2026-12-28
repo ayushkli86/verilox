@@ -301,17 +301,32 @@ impl<'a> Known<'a> {
         None
     }
 
+    /// Splits a path into a named block of a procedure in a generate block,
+    /// which has the name of both, after the block.
+    fn block_in_scope<'r>(&self, inst: InstanceId, rel: &'r str) -> Option<(&'r str, &'r str)> {
+        items(&self.design[inst]).iter().find_map(|item| {
+            let rest = rel.strip_prefix(item.scope.as_str())?.strip_prefix('.')?;
+            let (label, below) = rest.split_once('.').filter(|(_, b)| !b.contains('['))?;
+            let node = item.node(self.lib)?;
+            let found = labels(&node).any(|l| l == label);
+            found.then(|| (&rel[..rel.len() - below.len() - 1], below))
+        })
+    }
+
     /// Text for the signal, child instance or constant at the path `rel` below
     /// `inst`.
     fn path_text(&self, inst: InstanceId, rel: &str) -> Option<Path> {
         let inst = self.design[inst].module.unwrap_or(inst);
         let own = inst == self.inst;
         let signal = self.design[inst].signal(rel);
-        if let Some((block, below)) = signal.and_then(block_path) {
+        let into_block = |block: &str, below: &str| {
             let block = ident(block);
             let gap = if block.starts_with('\\') { " " } else { "" };
             let below: Vec<String> = below.split('.').map(ident).collect();
-            return Some(Path::Name(format!("{block}{gap}.{}", below.join("."))));
+            Some(Path::Name(format!("{block}{gap}.{}", below.join("."))))
+        };
+        if let Some((block, below)) = signal.and_then(block_path) {
+            return into_block(block, below);
         }
         if own && self.objects.contains(rel) || !own && signal.is_some() {
             return Some(Path::Name(ident(rel)));
@@ -330,7 +345,7 @@ impl<'a> Known<'a> {
                 return Some(Path::Name(ident(rel)));
             }
         }
-        rel.match_indices('.').find_map(|(i, _)| {
+        let below = rel.match_indices('.').find_map(|(i, _)| {
             let child = self.child_of(inst, &rel[..i])?;
             let below = self.path_text(child, &rel[i + 1..])?;
             let mut head = self.child_text(inst, &rel[..i]);
@@ -341,6 +356,10 @@ impl<'a> Known<'a> {
                 Path::Name(below) => Path::Name(format!("{head}.{below}")),
                 value => value,
             })
+        });
+        below.or_else(|| {
+            let (block, below) = self.block_in_scope(inst, rel).filter(|_| !own)?;
+            into_block(block, below)
         })
     }
 }

@@ -363,6 +363,8 @@ pub(crate) struct Elab<'a> {
     /// The variables of blocks that the current module reads by their path.
     pub(crate) shared: Rc<HashSet<Vec<String>>>,
     pub(crate) shared_in: HashMap<SyntaxNode, Rc<HashSet<Vec<String>>>>,
+    /// The instance and name of the generate block that each frame is of.
+    pub(crate) block_scopes: HashMap<FrameId, (InstanceId, String)>,
     /// The last names of every hierarchical name in the sources, collected
     /// when a named block declares a variable.
     pub(crate) paths: Option<Rc<HashSet<Vec<String>>>>,
@@ -509,6 +511,7 @@ impl<'a> Elab<'a> {
             statics: Vec::new(),
             shared: Rc::default(),
             shared_in: HashMap::new(),
+            block_scopes: HashMap::new(),
             paths: None,
             pulls: Vec::new(),
             primitives: HashMap::new(),
@@ -2254,6 +2257,9 @@ impl<'a> Elab<'a> {
 
     fn add_scope(&mut self, env: &Env, node: &SyntaxNode) {
         let Some(id) = self.current() else { return };
+        if let Some(&frame) = env.frames.last() {
+            self.block_scopes.insert(frame, (id, env.scope_name()));
+        }
         let span = self.lib.span(node);
         let span = span.unwrap_or_else(|| self.own_span(id));
         self.instances[id].scopes.push(Scope {
