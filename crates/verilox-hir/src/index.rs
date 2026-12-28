@@ -8,6 +8,7 @@ use verilox_syntax::internal::{deep, green, DeepTree, GreenNode};
 use verilox_syntax::{EventKind, Expansion, Preprocessed, SyntaxKind, SyntaxNode};
 
 use crate::internal::{child, name_of, Input, PARAMETERS};
+use crate::table::Table;
 use crate::{DefKind, Definition, Library, Unit};
 
 /// Where the tokens of a file come from. Tree tokens are the preprocessed
@@ -55,12 +56,20 @@ impl Tokens {
     }
 
     pub(crate) fn span_at(&self, offset: u32) -> Option<Span> {
-        self.spans.get(self.index_at(offset)?).copied()
+        self.span(self.index_at(offset)?)
     }
 
     pub(crate) fn expansion_at(&self, offset: u32) -> Option<&Expansion> {
-        let i = self.index_at(offset)? as u32;
-        let k = self.expanded.binary_search_by_key(&i, |&(t, _)| t).ok()?;
+        self.expansion(self.index_at(offset)? as u32)
+    }
+
+    pub(crate) fn span(&self, token: usize) -> Option<Span> {
+        self.spans.get(token).copied()
+    }
+
+    pub(crate) fn expansion(&self, token: u32) -> Option<&Expansion> {
+        let k = self.expanded.binary_search_by_key(&token, |&(t, _)| t);
+        let k = k.ok()?;
         self.expansions.get(self.expanded[k].1 as usize)
     }
 }
@@ -101,6 +110,15 @@ impl Index {
         Index {
             files: files.collect(),
         }
+    }
+
+    /// The syntax tree of every source and library file.
+    pub fn tables(&self) -> Vec<Table> {
+        let files = self.files.iter();
+        files
+            .filter(|f| !(f.library && holds_parameters(&f.green)))
+            .map(|f| Table::new(f.file, &f.green, Arc::clone(&f.tokens)))
+            .collect()
     }
 
     /// Opens the syntax trees and finds their definitions. A later
@@ -171,6 +189,14 @@ impl Index {
         }
         lib
     }
+}
+
+/// Whether a file holds the values given for parameters, not source text.
+fn holds_parameters(root: &GreenNode) -> bool {
+    let root = SyntaxNode::new_root(root.clone());
+    let mut modules = root.children();
+    modules
+        .any(|n| n.kind() == SyntaxKind::ModuleDecl && name_of(&n).as_deref() == Some(PARAMETERS))
 }
 
 /// Runs `f` on a large stack with the library opened again, because syntax

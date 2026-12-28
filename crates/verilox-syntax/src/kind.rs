@@ -31,6 +31,12 @@ macro_rules! syntax_kinds {
                 Self::ALL.get(raw as usize).copied().unwrap_or(SyntaxKind::Error)
             }
 
+            /// The kinds of syntax nodes.
+            #[doc(hidden)]
+            pub fn nodes() -> impl Iterator<Item = SyntaxKind> {
+                Self::ALL.iter().copied().filter(|k| k.is_node())
+            }
+
             /// Whether this kind is a syntax node rather than a token.
             pub fn is_node(self) -> bool {
                 matches!(self, $(SyntaxKind::$node)|*)

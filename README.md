@@ -131,7 +131,7 @@ a state machine with 2 states
 | Write Verilog, as written or elaborated | `design.emit()`, `design.emit_elaborated()` | `codegen::emit`, `codegen::emit_elaborated` |
 | Export to Yosys | `design.emit_rtlil()` | `codegen::emit_rtlil` |
 | Export JSON | `to_json()` | `elab::to_json`, `analysis::to_json` |
-| Walk the lossless syntax tree | | `compiled.library()` |
+| Walk the lossless syntax tree | `design.syntax()` | `compiled.library()` |
 
 ## Supported language
 

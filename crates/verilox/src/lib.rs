@@ -61,6 +61,13 @@ impl Compiled {
         self.index.library()
     }
 
+    /// The syntax trees of the source and library files, for the Python
+    /// package. Not part of the API.
+    #[doc(hidden)]
+    pub fn syntax_tables(&self) -> Vec<hir::internal::Table> {
+        self.index.tables()
+    }
+
     /// Whether any diagnostic is an error.
     pub fn has_errors(&self) -> bool {
         diag::has_errors(&self.diagnostics)

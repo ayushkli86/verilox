@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 mod clocks;
 mod expr;
+mod syntax;
 mod ty;
 
 use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
@@ -18,6 +19,7 @@ use verilox::analysis::{self, Node, NodeRef, Origin, SignalBits};
 use verilox::diag::Severity;
 use verilox::elab::ir::Edge;
 use verilox::elab::{self, Direction, InstanceId, SignalId};
+use verilox::hir::internal::Table;
 use verilox::rewrite::RewriteError;
 use verilox::span::{SourceDb, Span};
 use verilox::syntax::{Define, KeywordVersion};
@@ -25,6 +27,7 @@ use verilox::Compiled;
 
 use clocks::{ClockDomain, Crossing, ScanChain, TestIssue};
 use expr::Expr;
+use syntax::Token;
 use ty::{Member, Type};
 
 /// A finding and its place in the source. `code` stays the same between
@@ -419,6 +422,7 @@ struct Design {
     /// Signal indices sorted by name, of the instances signals were looked
     /// up in.
     signals: Mutex<HashMap<InstanceId, Vec<usize>>>,
+    syntax: OnceLock<Vec<Table>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -426,6 +430,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Design {
+    fn syntax_tables(&self) -> &[Table] {
+        self.syntax.get_or_init(|| self.c.syntax_tables())
+    }
+
     fn instance_id(&self, path: &str) -> Option<InstanceId> {
         let d = &self.c.design;
         let by_path = self.instances.get_or_init(|| {
@@ -550,6 +558,15 @@ impl Design {
             .get(id.index())
             .map(|s| signal(py, &self.c.db, inst, s))
             .ok_or_else(|| PyKeyError::new_err(path.to_string()))?
+    }
+
+    /// The syntax tree of each source and library file, in the order they were
+    /// read: its root, of the kind `SourceFile`. An included file is part of the
+    /// tree of the file that includes it.
+    fn syntax(slf: &Bound<'_, Self>) -> Vec<syntax::Node> {
+        let design = slf.get();
+        slf.py().detach(|| _ = design.syntax_tables());
+        syntax::roots(slf)
     }
 
     /// The elaborated design as JSON.
@@ -1517,6 +1534,7 @@ fn compile(
         c,
         instances: OnceLock::new(),
         signals: Mutex::default(),
+        syntax: OnceLock::new(),
     })
 }
 
@@ -1550,6 +1568,8 @@ fn verilox_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ScanChain>()?;
     m.add_class::<StateMachine>()?;
     m.add_class::<Transition>()?;
+    m.add_class::<syntax::Node>()?;
+    m.add_class::<Token>()?;
     m.add_class::<Rewriter>()?;
     Ok(())
 }

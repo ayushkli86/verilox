@@ -72,6 +72,7 @@ First release, as a Rust crate and a Python package.
 - RTLIL for interfaces, tristate and wired nets, streaming, recursive
   functions and tasks, and `$readmemh` and `$readmemb` files. A construct
   without an RTLIL form is written as x and reported.
+- The syntax tree of each file with its comments, in Rust and Python.
 - `Rewriter`: renames, port changes and insertions that keep the rest of
   the source file byte for byte.
 - Python bindings with type stubs, for CPython 3.10 and newer. Objects work

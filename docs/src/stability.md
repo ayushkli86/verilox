@@ -58,7 +58,8 @@ a `0.1.z` release with a changelog entry.
 The stub is the API: names it does not declare, and names that start with
 an underscore, are private. Value classes may gain attributes, and kind
 strings such as `Driver.kind` may gain values. Every object can be used
-from any thread.
+from any thread. The kinds of syntax nodes keep their names, but which nodes a
+node holds may change in any release.
 
 PyPI does not treat `0.y` as a major version, so pin compatible releases:
 

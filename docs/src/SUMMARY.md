@@ -20,6 +20,7 @@
 # Reference
 
 - [Names, paths and results](names.md)
+- [Syntax tree](syntax.md)
 - [Rust library](library.md)
 - [Dataflow](dataflow.md)
 - [Writing Verilog](codegen.md)

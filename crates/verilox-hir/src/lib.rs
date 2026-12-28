@@ -3,6 +3,7 @@
 
 mod ast;
 mod index;
+mod table;
 
 /// Helpers over syntax nodes that sibling crates use. Not part of the API.
 #[doc(hidden)]
@@ -12,6 +13,7 @@ pub mod internal {
 
     pub use crate::ast::*;
     pub use crate::index::{with_stack, Index};
+    pub use crate::table::Table;
     use crate::Library;
 
     /// A parsed file handed to [`library`].

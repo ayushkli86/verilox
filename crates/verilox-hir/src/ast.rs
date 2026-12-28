@@ -115,7 +115,7 @@ pub fn ident_text(tok: &SyntaxToken) -> String {
     unescaped((tok.kind(), tok.text())).to_string()
 }
 
-fn unescaped((kind, text): (SyntaxKind, &str)) -> &str {
+pub(crate) fn unescaped((kind, text): (SyntaxKind, &str)) -> &str {
     match kind {
         SyntaxKind::EscapedIdent => text.trim_start_matches('\\'),
         _ => text,

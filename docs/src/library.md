@@ -132,7 +132,7 @@ cargo run -p verilox --example lint -- examples/timer.sv
 
 `syntax` walks the syntax trees, which keep the whole text of a file, also what
 elaboration drops. It prints the comments, except those in directives, in macro
-calls and in text that `` `ifdef`` leaves out: each of these is one token.
+calls and in text that `` `ifdef`` leaves out, whose tokens have other kinds.
 
 ```sh
 cargo run -p verilox --example syntax -- examples/stream/producer.sv

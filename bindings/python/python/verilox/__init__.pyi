@@ -3,7 +3,7 @@
 # declared here, and names that start with an underscore, are private.
 # String-valued kinds may gain new values in any release.
 from os import PathLike
-from typing import Literal, Optional, Sequence, Union, final
+from typing import Iterator, Literal, Optional, Sequence, Union, final
 
 __all__ = [
     "__version__",
@@ -33,6 +33,8 @@ __all__ = [
     "ScanChain",
     "StateMachine",
     "Transition",
+    "Node",
+    "Token",
     "Rewriter",
 ]
 
@@ -346,6 +348,11 @@ class Design:
         """The signal at a path, such as `top.u0.y`. Raises `KeyError` when there
         is none."""
 
+    def syntax(self) -> list[Node]:
+        """The syntax tree of each source and library file, in the order they were
+        read: its root, of the kind `SourceFile`. An included file is part of the
+        tree of the file that includes it."""
+
     def to_json(self) -> str:
         """The elaborated design as JSON."""
 
@@ -627,6 +634,81 @@ class Dataflow:
 
     def to_dot(self) -> str:
         """The graph of all signals in Graphviz DOT."""
+
+@final
+class Node:
+    """A construct in the source, such as a module or an expression, as it is
+    written: parameters keep their names and generate loops are not unrolled. Macros
+    are expanded, and text that `ifdef` leaves out has no nodes. `kind` is the name
+    of the construct. `text` has one space where the source has spaces or comments.
+    Two nodes are equal when they are the same place in the same design."""
+
+    kind: str
+    text: str
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    @property
+    def name(self) -> Optional[str]:
+        """The name that the node declares or connects, such as that of a module, a
+        signal, an instance or a port, without the backslash of an escaped one."""
+
+    @property
+    def location(self) -> Location:
+        """The first token, or for the root the start of the file."""
+
+    @property
+    def end(self) -> Location:
+        """The place after the last token."""
+
+    @property
+    def parent(self) -> Optional[Node]:
+        """The node around this one, or `None` for the root."""
+
+    @property
+    def children(self) -> list[Node]:
+        """The nodes directly in this one, in source order."""
+
+    def child(self, kind: str) -> Optional[Node]:
+        """The first of `children` with a kind. Raises `ValueError` when there is no
+        such kind."""
+
+    def walk(self, *kinds: str) -> Iterator[Node]:
+        """The node and all nodes below it in source order, or only those of the
+        given kinds. Raises `ValueError` when there is no such kind."""
+
+    def tokens(self, *, trivia: bool = False) -> list[Token]:
+        """The tokens of the node in source order. With `trivia` also the text
+        between them: spaces, comments, directives, macro uses and what `ifdef`
+        leaves out."""
+
+@final
+class Token:
+    """A word, number, symbol or comment in the source. `parent` is the node it is
+    directly in. Of a token that a macro use stands for, `location` is where its
+    text is written, `macro` the name of the macro and `macro_location` the place of
+    the use. For a macro used in another one these are those of the outer one."""
+
+    kind: Literal[
+        "keyword",
+        "identifier",
+        "system",
+        "number",
+        "string",
+        "symbol",
+        "comment",
+        "space",
+        "directive",
+        "inactive",
+        "macro",
+        "other",
+    ]
+    text: str
+    location: Location
+    parent: Node
+    macro: Optional[str]
+    macro_location: Optional[Location]
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
 
 @final
 class Rewriter:

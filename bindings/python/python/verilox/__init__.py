@@ -15,6 +15,7 @@ from ._verilox import (
     Location,
     Member,
     Memory,
+    Node,
     Port,
     ReadPort,
     Register,
@@ -24,6 +25,7 @@ from ._verilox import (
     Signal,
     StateMachine,
     TestIssue,
+    Token,
     Transition,
     Type,
     Verilog,
@@ -60,5 +62,7 @@ __all__ = [
     "ScanChain",
     "StateMachine",
     "Transition",
+    "Node",
+    "Token",
     "Rewriter",
 ]

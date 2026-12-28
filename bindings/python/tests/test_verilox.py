@@ -729,6 +729,112 @@ STUB = ast.parse(
 )
 
 
+class Syntax(unittest.TestCase):
+    def compile(self, **texts):
+        texts = {f"{name}.sv": text for name, text in texts.items()}
+        return verilox.compile(texts=texts)
+
+    def test_nodes(self):
+        text = "// top\nmodule m #(int N = 2) (input a, output y);\n  not  g (y, a /* in */);\nendmodule\n"
+        [root] = self.compile(m=text).syntax()
+        self.assertEqual((root.kind, root.parent, str(root.location)), ("SourceFile", None, "m.sv:1:1"))
+        module = root.child("ModuleDecl")
+        self.assertEqual((module.name, str(module.location), str(module.end)), ("m", "m.sv:2:1", "m.sv:4:10"))
+        self.assertIsNone(module.child("FunctionDecl"))
+        ports = [p.name for p in module.child("PortList").children]
+        self.assertEqual(ports, ["a", "y"])
+        gate = next(module.walk("GateInstantiation"))
+        self.assertEqual(gate.text, "not g (y, a );")
+        self.assertEqual([t.text for t in gate.tokens()], ["not", "g", "(", "y", ",", "a", ")", ";"])
+        self.assertEqual(gate.parent, module)
+        self.assertEqual(len({gate, *module.children}), len(module.children))
+        self.assertNotEqual(gate, module)
+
+    def test_walk(self):
+        [root] = self.compile(m="module a; endmodule module b; wire w = 1 + 2; endmodule").syntax()
+        self.assertEqual([m.name for m in root.walk("ModuleDecl")], ["a", "b"])
+        kinds = [n.kind for n in root.walk("LiteralExpr", "BinaryExpr")]
+        self.assertEqual(kinds, ["BinaryExpr", "LiteralExpr", "LiteralExpr"])
+        every = list(root.walk())
+        self.assertEqual(every[0], root)
+        below = [n for m in root.children for n in m.walk()]
+        self.assertEqual(every[1:], below)
+        for use in (lambda: root.walk("AlwaysBlock"), lambda: root.child("module")):
+            with self.assertRaises(ValueError):
+                use()
+
+    def test_tokens_have_the_whole_text(self):
+        for text in [
+            "// c\nmodule m;\n\n`ifdef X\n wire a;\n`endif\n initial $display(\"a\", 8'h f, \\b+ );\nendmodule\n",
+            "module m; wire = ; é endmodule )",
+            "",
+        ]:
+            [root] = self.compile(m=text).syntax()
+            self.assertEqual("".join(t.text for t in root.tokens(trivia=True)), text)
+        [root] = self.compile(m="// c\n`ifdef X\nwire a;\n`endif\nmodule m; initial $stop(1.5, \"s\"); endmodule").syntax()
+        kinds = {t.text.strip(): t.kind for t in root.tokens(trivia=True)}
+        for text, kind in [("// c", "comment"), ("wire", "inactive"), ("`endif", "directive"),
+                           ("module", "keyword"), ("m", "identifier"), ("$stop", "system"),
+                           ("(", "symbol"), ("1.5", "number"), ('"s"', "string"), ("", "space")]:
+            self.assertEqual(kinds[text], kind, text)
+
+    def test_macros(self):
+        text = "`define ONE 1\n`define SUM(x) x + `ONE\nmodule m (input a, output y);\n  assign y = `SUM(a);\nendmodule"
+        [root] = self.compile(m=text).syntax()
+        [value] = root.walk("BinaryExpr")
+        self.assertEqual(value.text, "a + 1")
+        a, plus, one = value.tokens()
+        self.assertEqual([str(t.location) for t in (a, plus, one)], ["m.sv:4:19", "m.sv:2:18", "m.sv:1:13"])
+        for t in (a, plus, one):
+            self.assertEqual((t.macro, str(t.macro_location)), ("SUM", "m.sv:4:14"))
+        target = next(root.walk("AssignItem")).tokens()[0]
+        self.assertEqual((target.macro, target.macro_location), (None, None))
+        uses = [t.text for t in root.tokens(trivia=True) if t.kind == "macro"]
+        self.assertEqual(uses, ["`SUM", "(", "a", ")", "`ONE"])
+
+    def test_files(self):
+        with TemporaryDirectory() as folder:
+            Path(folder, "part.svh").write_text("wire w;\n")
+            Path(folder, "lib.v").write_text("module cell_x; endmodule\n")
+            top = Path(folder, "top.sv")
+            top.write_text('module top;\n`include "part.svh"\ncell_x u ();\nendmodule\n')
+            design = verilox.compile([top], libraries=[Path(folder, "lib.v")], parameters={"top.N": 1})
+            files = [Path(r.location.file).name for r in design.syntax()]
+            self.assertEqual(files, ["top.sv", "lib.v"])
+            [wire] = design.syntax()[0].walk("NetDecl")
+            self.assertEqual((Path(wire.location.file).name, wire.location.line), ("part.svh", 1))
+
+    def test_broken_code_has_a_tree(self):
+        design = self.compile(m="module m; assign y = ; wire w; endmodule")
+        self.assertTrue(design.has_errors)
+        [root] = design.syntax()
+        self.assertEqual([n.kind for n in root.walk("NetDecl")], ["NetDecl"])
+        for node in root.walk():
+            self.assertEqual(node.location.file, "m.sv")
+            self.assertGreaterEqual(node.end.column, node.location.column)
+
+    def test_nodes_outlive_their_design(self):
+        module = next(self.compile(m="module m; endmodule").syntax()[0].walk("ModuleDecl"))
+        gc.collect()
+        self.assertEqual(module.text, "module m; endmodule")
+
+    def test_threads_share_a_tree(self):
+        design = self.compile(m="module m; wire a; wire b; endmodule")
+        with ThreadPoolExecutor(4) as pool:
+            trees = list(pool.map(lambda _: list(design.syntax()[0].walk()), range(16)))
+        self.assertTrue(all(tree == trees[0] for tree in trees))
+
+    def test_deep_code(self):
+        depth = 5000
+        chain = "".join(f"if (a == {i}) y = 0; else " for i in range(depth))
+        text = f"module m (input int a, output reg y); always @* {chain}y = 1; endmodule"
+        [root] = self.compile(m=text).syntax()
+        nodes = list(root.walk("IfStmt"))
+        self.assertEqual(len(nodes), depth)
+        self.assertEqual(nodes[-1].parent, nodes[-2])
+        self.assertEqual(nodes[0].tokens()[-1].text, ";")
+
+
 class Stub(unittest.TestCase):
     def test_docstrings_are_those_of_the_module(self):
         def check(node, name, owner):
