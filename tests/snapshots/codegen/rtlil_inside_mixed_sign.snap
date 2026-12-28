@@ -1,0 +1,194 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "one unsigned value in the set makes inside unsigned for all others, down to their operands"
+input_file: tests/fixtures/codegen/rtlil_inside_mixed_sign.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 5 input 1 signed \a
+  wire width 5 input 2 signed \d
+  wire width 6 input 3 \b
+  wire input 4 \s
+  wire output 5 \w
+  wire output 6 \x
+  wire output 7 \y
+  wire output 8 \z
+  wire width 40 $mux$1_Y
+  wire $eq$2_Y
+  wire $eq$3_Y
+  wire $logic_or$4_Y
+  wire width 6 $div$5_Y
+  wire $eq$6_Y
+  wire $eq$7_Y
+  wire $logic_or$8_Y
+  wire width 6 $sshr$9_Y
+  wire $eq$10_Y
+  wire $eq$11_Y
+  wire $logic_or$12_Y
+  wire width 40 $mux$13_Y
+  wire $eq$14_Y
+  wire $eq$15_Y
+  wire $logic_or$16_Y
+  cell $mux $mux$1
+    parameter \WIDTH 40
+    connect \A 40'0000000000000000000000000000000000000101
+    connect \B { 35'00000000000000000000000000000000000 \a }
+    connect \S \s
+    connect \Y $mux$1_Y
+  end
+  cell $eq $eq$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 40
+    parameter \B_WIDTH 40
+    parameter \Y_WIDTH 1
+    connect \A { 35'00000000000000000000000000000000000 \a }
+    connect \B $mux$1_Y
+    connect \Y $eq$2_Y
+  end
+  cell $eq $eq$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 40
+    parameter \B_WIDTH 40
+    parameter \Y_WIDTH 1
+    connect \A { 35'00000000000000000000000000000000000 \a }
+    connect \B { 34'0000000000000000000000000000000000 \b }
+    connect \Y $eq$3_Y
+  end
+  cell $logic_or $logic_or$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$2_Y
+    connect \B $eq$3_Y
+    connect \Y $logic_or$4_Y
+  end
+  cell $div $div$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 6
+    connect \A { 1'0 \a }
+    connect \B { 1'0 \d }
+    connect \Y $div$5_Y
+  end
+  cell $eq $eq$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 1
+    connect \A { 1'0 \a }
+    connect \B $div$5_Y
+    connect \Y $eq$6_Y
+  end
+  cell $eq $eq$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 1
+    connect \A { 1'0 \a }
+    connect \B \b
+    connect \Y $eq$7_Y
+  end
+  cell $logic_or $logic_or$8
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$6_Y
+    connect \B $eq$7_Y
+    connect \Y $logic_or$8_Y
+  end
+  cell $sshr $sshr$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 6
+    connect \A { 1'0 \a }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $sshr$9_Y
+  end
+  cell $eq $eq$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 1
+    connect \A { 1'0 \a }
+    connect \B $sshr$9_Y
+    connect \Y $eq$10_Y
+  end
+  cell $eq $eq$11
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 5
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 4'1001
+    connect \Y $eq$11_Y
+  end
+  cell $logic_or $logic_or$12
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$10_Y
+    connect \B $eq$11_Y
+    connect \Y $logic_or$12_Y
+  end
+  cell $mux $mux$13
+    parameter \WIDTH 40
+    connect \A 40'0000000000000000000000000000000000000101
+    connect \B { \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a }
+    connect \S \s
+    connect \Y $mux$13_Y
+  end
+  cell $eq $eq$14
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 40
+    parameter \B_WIDTH 40
+    parameter \Y_WIDTH 1
+    connect \A { \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a }
+    connect \B $mux$13_Y
+    connect \Y $eq$14_Y
+  end
+  cell $eq $eq$15
+    parameter \A_SIGNED 1
+    parameter \B_SIGNED 1
+    parameter \A_WIDTH 40
+    parameter \B_WIDTH 40
+    parameter \Y_WIDTH 1
+    connect \A { \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a [4] \a }
+    connect \B { \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d [4] \d }
+    connect \Y $eq$15_Y
+  end
+  cell $logic_or $logic_or$16
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$14_Y
+    connect \B $eq$15_Y
+    connect \Y $logic_or$16_Y
+  end
+  connect \w $logic_or$4_Y
+  connect \x $logic_or$8_Y
+  connect \y $logic_or$12_Y
+  connect \z $logic_or$16_Y
+end

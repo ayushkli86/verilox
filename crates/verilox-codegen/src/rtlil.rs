@@ -2516,15 +2516,15 @@ impl<'a> Module<'a> {
                     let eq = *op == Bo::WildEq;
                     let ty = if eq { "$eq" } else { "$ne" };
                     // Only x and z bits are wildcards, which hardware has not.
-                    if !y.iter().all(|b| matches!(b, B::C(_))) {
-                        return self.binary(ty, &x, &y, (s, s), 1);
-                    }
+                    let varies = !y.iter().all(|b| matches!(b, B::C(_)));
                     let keep: Vec<usize> = (0..y.len())
                         .filter(|&i| matches!(y[i], ZERO | ONE))
                         .collect();
                     let xs: Sig = keep.iter().map(|&i| x[i]).collect();
                     let ys: Sig = keep.iter().map(|&i| y[i]).collect();
-                    if keep.is_empty() {
+                    if varies {
+                        self.binary(ty, &x, &y, (s, s), 1)
+                    } else if keep.is_empty() {
                         vec![if eq { ONE } else { ZERO }]
                     } else {
                         self.binary(ty, &xs, &ys, (false, false), 1)

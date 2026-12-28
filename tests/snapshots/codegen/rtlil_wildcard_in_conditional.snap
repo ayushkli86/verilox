@@ -1,0 +1,132 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil widens a comparison with wildcards or inside with a signal on its right in a branch of a ?:"
+input_file: tests/fixtures/codegen/rtlil_wildcard_in_conditional.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \s
+  wire width 4 input 2 \a
+  wire width 4 input 3 \b
+  wire width 6 output 4 \w
+  wire width 6 output 5 \x
+  wire width 6 output 6 \y
+  wire width 6 output 7 \z
+  wire $eq$1_Y
+  wire width 32 $mux$2_Y
+  wire $ne$3_Y
+  wire width 6 $mux$4_Y
+  wire $eq$5_Y
+  wire $eq$6_Y
+  wire $logic_or$7_Y
+  wire width 6 $mux$8_Y
+  wire $eq$9_Y
+  wire width 6 $add$10_Y
+  wire width 6 $mux$11_Y
+  cell $eq $eq$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \b
+    connect \Y $eq$1_Y
+  end
+  cell $mux $mux$2
+    parameter \WIDTH 32
+    connect \A 32'00000000000000000000000000011111
+    connect \B { 31'0000000000000000000000000000000 $eq$1_Y }
+    connect \S 1'0
+    connect \Y $mux$2_Y
+  end
+  cell $ne $ne$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \b
+    connect \Y $ne$3_Y
+  end
+  cell $mux $mux$4
+    parameter \WIDTH 6
+    connect \A 6'101010
+    connect \B { 5'00000 $ne$3_Y }
+    connect \S \s
+    connect \Y $mux$4_Y
+  end
+  cell $eq $eq$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B \b
+    connect \Y $eq$5_Y
+  end
+  cell $eq $eq$6
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 1
+    connect \A \a
+    connect \B 2'11
+    connect \Y $eq$6_Y
+  end
+  cell $logic_or $logic_or$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A $eq$5_Y
+    connect \B $eq$6_Y
+    connect \Y $logic_or$7_Y
+  end
+  cell $mux $mux$8
+    parameter \WIDTH 6
+    connect \A { 5'00000 $logic_or$7_Y }
+    connect \B { 2'00 \a }
+    connect \S \s
+    connect \Y $mux$8_Y
+  end
+  cell $eq $eq$9
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \B_WIDTH 2
+    parameter \Y_WIDTH 1
+    connect \A { \a [3] \a [1] }
+    connect \B 2'10
+    connect \Y $eq$9_Y
+  end
+  cell $add $add$10
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 6
+    parameter \B_WIDTH 6
+    parameter \Y_WIDTH 6
+    connect \A { 2'00 \a }
+    connect \B { 2'00 \b }
+    connect \Y $add$10_Y
+  end
+  cell $mux $mux$11
+    parameter \WIDTH 6
+    connect \A $add$10_Y
+    connect \B { 5'00000 $eq$9_Y }
+    connect \S \s
+    connect \Y $mux$11_Y
+  end
+  connect \w $mux$2_Y [5:0]
+  connect \x $mux$4_Y
+  connect \y $mux$8_Y
+  connect \z $mux$11_Y
+end

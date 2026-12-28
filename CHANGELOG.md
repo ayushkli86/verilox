@@ -23,6 +23,12 @@ lists its deprecations, removals, breaking changes and behavior changes.
 
 ### Fixed
 
+- RTLIL: `a ==? b`, `a !=? b` and `a inside {b}` with a signal on the right in
+  a branch of a `?:` had one bit instead of the width of the branch. With a
+  constant condition the result was wrong, with others Yosys refused the file.
+- `inside` with signed and unsigned values extended the operands of a signed
+  value such as `s ? a : 40'sh5` or `a / d` as signed. All of them are unsigned
+  then. This concerned the dataflow and RTLIL, not constants.
 - The time for an `else if` chain grows with its length, no longer with the
   square of it.
 

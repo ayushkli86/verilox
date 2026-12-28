@@ -675,6 +675,26 @@ fn is_variable(e: &Expr) -> bool {
     }
 }
 
+/// `e` in an unsigned context, which reaches its operands (LRM 11.8.1).
+fn unsigned(e: Expr) -> Expr {
+    let sub = |x: Box<Expr>| Box::new(unsigned(*x));
+    let kind = match e.kind {
+        ExprKind::Binary(op, a, b) if keeps_right(op) => ExprKind::Binary(op, sub(a), b),
+        ExprKind::Binary(op, a, b) if takes_context(op) => ExprKind::Binary(op, sub(a), sub(b)),
+        ExprKind::Unary(op @ (UnaryOp::Plus | UnaryOp::Neg | UnaryOp::Not), a) => {
+            ExprKind::Unary(op, sub(a))
+        }
+        ExprKind::Cond(c, a, b) => ExprKind::Cond(c, sub(a), sub(b)),
+        ExprKind::Const(v) => ExprKind::Const(v.with_signed(false)),
+        kind => return with_sign(Expr { kind, ..e }, false),
+    };
+    Expr {
+        kind,
+        signed: false,
+        ..e
+    }
+}
+
 /// Whether the context of `e` reaches its operands.
 fn is_open(e: &Expr) -> bool {
     match &e.kind {
@@ -1607,13 +1627,13 @@ impl Elab<'_> {
         let (a_width, a_signed) = (a.width, a.signed);
         let item_value = |v: Expr| {
             let v = settle(v, common.width);
-            let grows = is_open(&v) && v.width < common.width;
-            let v = match grows || a_width.max(v.width) < common.width {
-                true => widen(v, common.width, common.signed),
+            let v = match a_signed && v.signed && !common.signed {
+                true => unsigned(v),
                 false => v,
             };
-            match a_signed && v.signed && !common.signed {
-                true => with_sign(v, false),
+            let grows = is_open(&v) && v.width < common.width;
+            match grows || a_width.max(v.width) < common.width {
+                true => widen(v, common.width, common.signed),
                 false => v,
             }
         };

@@ -114,7 +114,7 @@
 | `UnaryExpr` | `~(a_n & clear == 0)` | expressions |
 | `BinaryExpr` | `$bits(Mode) + $bits(Tag)` | Attribute, expressions |
 | `ConditionalExpr` | `1'bx ? 4'b1100 : 4'b1010` | expressions |
-| `InsideExpr` | `MHZ inside {[99.5:100.5]}` | expressions |
+| `InsideExpr` | `a inside {a >>> 1, 6'd9}` | expressions |
 | `RangeExpr` | `[8'h10 : 8'h1f]` | expressions |
 | `ConcatExpr` | `{rotated[0], rotated[1]}` | expressions |
 | `ReplicationExpr` | `{2{count[0] & flags[2]}}` | expressions |

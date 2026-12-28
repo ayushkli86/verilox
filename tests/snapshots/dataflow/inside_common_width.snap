@@ -18,7 +18,7 @@ top.carry
 top.negative
   comb assign @16:10 <- ((top.s >= -8) && (top.s <= -1))
 top.unsigned_set
-  comb assign @17:10 <- ((top.s ==? $unsigned(-1)) || (top.s ==? {28'd0, top.a}))
+  comb assign @17:10 <- ((top.s ==? 32'd4294967295) || (top.s ==? {28'd0, top.a}))
 top.label
   comb always_comb @18:3 <- ((top.a == 8'd255) ? 2'b1 : ((top.a == 8'd15) ? 2'b10 : 2'b0))
 -- cones --

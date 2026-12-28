@@ -12,7 +12,7 @@ use std::process::Command;
 
 use verilox_analysis::{Dataflow, DriverKind, Node, NodeRef, SignalBits};
 use verilox_const::{Bit, LogicVec};
-use verilox_elab::{Instance, ParamValue, SignalId, Value};
+use verilox_elab::{Instance, InstanceId, ParamValue, SignalId, Value};
 use verilox_testkit::evaluate::{number, signal, Built, Random, Values};
 
 /// What a batch of modules may or may not use.
@@ -693,6 +693,47 @@ fn has_x(df: &Dataflow, values: &Values, n: &NodeRef) -> bool {
         || through.map(|d| &d.value).any(|v| has_x(df, values, v))
 }
 
+/// Whether an output is computed from an x that no source writes, such as a
+/// bit outside a signal, in a comparison that takes it as a value or as a
+/// wildcard, or with `any` at all. Hardware has no such value.
+fn reads_x(built: &Built, top: InstanceId, outputs: &[&str], any: bool) -> bool {
+    let (df, inst) = (&built.df, &built.design[top]);
+    let id = SignalId::new(top, 0);
+    let pairs = [("a", "A"), ("b", "B"), ("c", "C")];
+    let inputs = pairs.map(|(s, p)| (signal(inst, id, s), constant(inst, p)));
+    let values = Values::new(df, &inputs);
+    let mut seen = std::collections::HashSet::new();
+    let drivers = outputs.iter().map(|o| signal(inst, id, o));
+    let mut open: Vec<&NodeRef> = Vec::new();
+    open.extend(drivers.flat_map(|s| df.drivers_of(s)).map(|d| &d.value));
+    // A value with an unknown node in it has no bits to look at.
+    let is_known = |n: &NodeRef| {
+        let known = AssertUnwindSafe(|| values.of(n).is_known());
+        catch_unwind(known).unwrap_or(false)
+    };
+    let is_x = |n: &&NodeRef| !matches!(***n, Node::Const(_)) && !is_known(n);
+    while let Some(n) = open.pop() {
+        if !seen.insert(std::ptr::from_ref::<Node>(n)) {
+            continue;
+        }
+        let compared = match &**n {
+            Node::Op { op, args, .. } => match op.as_ref() {
+                "==?" | "!=?" => &args[1..],
+                "===" | "!==" => &args[..],
+                _ => &[],
+            },
+            _ => &[],
+        };
+        if any && is_x(&n) || compared.iter().any(|r| is_x(&r)) {
+            return true;
+        }
+        open.extend(n.operands());
+        let read = n.signals().into_iter().flat_map(|s| df.drivers_of(s));
+        open.extend(read.map(|d| &d.value));
+    }
+    false
+}
+
 fn output_of(df: &Dataflow, inputs: &[(SignalId, LogicVec)], y: SignalId, width: u32) -> LogicVec {
     match df.drivers_of(y).next() {
         Some(_) => Values::new(df, inputs).signal(y),
@@ -1160,12 +1201,13 @@ fn statements_match_constant_evaluation() {
     assert!(counts.flips > 2000, "{} changes", counts.flips);
 }
 
-/// A module whose output is 1 when the outputs of `case` are its constants.
+/// A module that tells whether the outputs of `case` are its constants: `w`,
+/// whose conditions can be unknown, in bit 1, and the others in bit 0.
 fn wrapper(i: usize, case: &Case, inst: &Instance) -> String {
     let [p, q, r] = &case.inputs;
-    let mut out = format!("module w{i} (output ok);\n");
-    let mut tests = Vec::new();
-    for (output, value, _) in OUTPUTS {
+    let mut out = format!("module w{i} (output [1:0] ok);\n");
+    let mut tests = [Vec::new(), Vec::new()];
+    for (output, value, branches) in OUTPUTS {
         let expected = constant(inst, value);
         let width = expected.width();
         let digits = |digit: fn(Bit) -> char| -> String {
@@ -1174,14 +1216,14 @@ fn wrapper(i: usize, case: &Case, inst: &Instance) -> String {
         let known = digits(|b| if is_01(b) { '1' } else { '0' });
         let ones = digits(|b| if b == Bit::One { '1' } else { '0' });
         let _ = writeln!(out, "wire [{width}-1:0] {output};");
-        tests.push(format!(
+        tests[usize::from(branches)].push(format!(
             "(({output} ^ {width}'b{ones}) & {width}'b{known}) == 0"
         ));
     }
-    let tests = tests.join(" && ");
+    let [others, w] = tests.map(|t| t.join(" && "));
     let _ = writeln!(
         out,
-        "m{i} u (.a({p}), .b({q}), .c({r}), .y, .z, .w, .v); assign ok = {tests}; endmodule"
+        "m{i} u (.a({p}), .b({q}), .c({r}), .y, .z, .w, .v); assign ok[0] = {others}; assign ok[1] = {w}; endmodule"
     );
     out
 }
@@ -1193,22 +1235,23 @@ fn compare_rtlil(_: &mut Random, cases: &[Case]) -> Result<Counts, Failure> {
     let text: String = modules.map(|(i, c)| c.module(&format!("m{i}"))).collect();
     let built = Built::new(text.clone()).map_err(|e| (0, e))?;
     let count = cases.len();
-    let mut all = format!("module all (output [{count}-1:0] ok);\n");
+    let mut all = format!("module all (output [2*{count}-1:0] ok);\n");
     let mut wrappers = String::new();
     for &top in &built.design.tops {
         let inst = &built.design[top];
         let i: usize = inst.definition[1..].parse().unwrap();
         wrappers += &wrapper(i, &cases[i], inst);
-        let _ = writeln!(all, "w{i} w{i} (.ok(ok[{i}]));");
+        let _ = writeln!(all, "w{i} w{i} (.ok(ok[{i}*2+:2]));");
     }
     let text = format!("{text}{wrappers}{all}endmodule\n");
     let rtlil = Built::new(text)
         .and_then(|b| b.rtlil())
         .map_err(|e| (0, e))?;
-    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("random.il");
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("random-{}.il", std::process::id()));
     std::fs::write(&file, rtlil).unwrap();
     let script = format!(
-        "read_rtlil {}; hierarchy -top all; proc; flatten; opt_clean; eval -show ok all",
+        "read_rtlil {}; hierarchy -top all; proc; flatten; opt_clean; setundef -undriven -undef; eval -show ok all",
         file.display()
     );
     let run = Command::new(std::env::var_os("VERILOX_YOSYS").unwrap())
@@ -1226,7 +1269,17 @@ fn compare_rtlil(_: &mut Random, cases: &[Case]) -> Result<Counts, Failure> {
     for (i, bit) in bits.chars().rev().enumerate() {
         match bit {
             '1' => counts.outputs += 1,
-            '0' => return Err((i, "an output is wrong in RTLIL".into())),
+            '0' => {
+                let (i, branches) = (i / 2, i % 2 == 1);
+                let named = |t: &&InstanceId| built.design[**t].definition == format!("m{i}");
+                let top = built.design.tops.iter().find(named).unwrap();
+                let outputs = OUTPUTS.iter().filter(|o| o.2 == branches);
+                let outputs: Vec<&str> = outputs.map(|o| o.0).collect();
+                if !reads_x(&built, *top, &outputs, branches) {
+                    return Err((i, "an output is wrong in RTLIL".into()));
+                }
+                counts.unknown += 1;
+            }
             _ => counts.unknown += 1,
         }
     }

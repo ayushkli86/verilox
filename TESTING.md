@@ -1101,3 +1101,5 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-28006 | `elab/width_truncation_functions` | VLX-LINT, 13.3, 13.4, 13.4.1 | 2 | a value that a called function or task cuts off warns in an assignment, a return and an initial value; W-WIDTH-TRUNC |
 | EL-28007 | `elab/width_truncation_functions_fine` | VLX-LINT, 13.4, 13.4.1, 11.6 | 2 | no warning for a function that nothing calls, a branch that a parameter rules out and constants that fit |
 | EL-28008 | `elab/width_truncation_sized_constant` | VLX-LINT, 5.7.1, 11.6 | 2 | adding or multiplying a constant with its size needs that many bits, one without a size those of its value; W-WIDTH-TRUNC |
+| CG-28009 | `codegen/rtlil_wildcard_in_conditional` | VLX-RTLIL, 11.4.6, 11.4.11, 11.4.13, 11.6 | 3 | rtlil widens a comparison with wildcards or inside with a signal on its right in a branch of a ?: |
+| CG-28010 | `codegen/rtlil_inside_mixed_sign` | VLX-RTLIL, 11.4.13, 11.8.1, 11.6.1 | 3 | one unsigned value in the set makes inside unsigned for all others, down to their operands |
