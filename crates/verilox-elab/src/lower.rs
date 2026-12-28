@@ -1162,7 +1162,8 @@ fn const_place(value: &Value, ty: Ty, span: Span) -> Option<Target> {
 }
 
 impl Elab<'_> {
-    fn span_of(&self, n: &SyntaxNode) -> Option<Span> {
+    /// The span of a node of the file being lowered.
+    pub(crate) fn span_of(&self, n: &SyntaxNode) -> Option<Span> {
         match self.cur_unit {
             Some(u) => self.lib.span_in(u, n),
             None => self.lib.span(n),

@@ -1141,6 +1141,22 @@ endmodule",
 }
 
 #[test]
+fn long_else_if_chain_passes_every_stage() {
+    let n = 10_000;
+    let chain: String = (0..n)
+        .map(|i| format!("if (a == {i}) y = {i}; else "))
+        .collect();
+    let (design, df) = dataflow_of(&format!(
+        "module top (input logic [15:0] a, output logic [15:0] y);
+  always_comb {chain} y = 1;
+endmodule"
+    ));
+    assert!(design.diagnostics.is_empty() && df.diagnostics.is_empty());
+    let rtlil = verilox_codegen::emit_rtlil(&design);
+    assert_eq!(rtlil.text.matches("switch ").count(), n);
+}
+
+#[test]
 fn rtlil_of_a_long_else_if_chain_grows_with_its_length() {
     let text = |n: usize| {
         let chain: String = (0..n)

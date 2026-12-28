@@ -1011,6 +1011,9 @@ struct Func {
     width: u32,
 }
 
+/// Wires, with whether the assignments are nonblocking.
+type Writes = BTreeSet<(u32, bool)>;
+
 struct Module<'a> {
     design: &'a Design,
     id: InstanceId,
@@ -1039,6 +1042,8 @@ struct Module<'a> {
     /// the net, the place, what it is, and 1 when it is not in `wired`.
     joined: Vec<(u32, Span, &'static str, usize)>,
     locals: HashMap<String, u32>,
+    /// What each `else if` of the open chains and those after it write.
+    chains: HashMap<*const Stmt, Rc<Writes>>,
     /// Whether the process runs on a clock edge.
     clocked: bool,
     cells: String,
@@ -1125,6 +1130,7 @@ impl<'a> Module<'a> {
             releases: Releases::default(),
             joined: Vec::new(),
             locals: HashMap::new(),
+            chains: HashMap::new(),
             clocked: false,
             cells: String::new(),
             procs: String::new(),
@@ -3178,6 +3184,7 @@ impl<'a> Module<'a> {
             std::mem::replace(&mut self.blk, seen.into_iter().collect()),
             std::mem::take(&mut self.nba),
             std::mem::take(&mut self.locals),
+            std::mem::take(&mut self.chains),
             std::mem::take(&mut self.assigned),
             self.span,
             self.func.take(),
@@ -3237,6 +3244,7 @@ impl<'a> Module<'a> {
             self.blk,
             self.nba,
             self.locals,
+            self.chains,
             self.assigned,
             self.span,
             self.func,
@@ -3681,7 +3689,49 @@ impl<'a> Module<'a> {
             (vec![vec![ONE]], Body::Stmt(then_branch)),
             (Vec::new(), els),
         ];
+        let links = self.open_chain(then_branch, else_branch.as_deref());
         self.switch(sel, branches, &[], case);
+        for link in links {
+            self.chains.remove(&link);
+        }
+    }
+
+    /// Finds once what each `else if` after `then` and those behind it write.
+    /// The keys are valid while the chain is borrowed.
+    fn open_chain(&mut self, then: &Stmt, els: Option<&Stmt>) -> Vec<*const Stmt> {
+        let mut rest = els.filter(|e| !self.chains.contains_key(&std::ptr::from_ref(*e)));
+        if !matches!(rest, Some(Stmt::If { .. })) {
+            return Vec::new();
+        }
+        // Locals get their wires in the order of the source.
+        self.written_stmt(then, &mut Writes::new());
+        let mut links = Vec::new();
+        while let Some(
+            s @ Stmt::If {
+                then_branch,
+                else_branch,
+                ..
+            },
+        ) = rest
+        {
+            let mut own = Writes::new();
+            self.written_stmt(then_branch, &mut own);
+            links.push((std::ptr::from_ref(s), own));
+            rest = else_branch.as_deref();
+        }
+        let mut all = Writes::new();
+        if let Some(last) = rest {
+            self.written_stmt(last, &mut all);
+        }
+        let mut all = Rc::new(all);
+        for (link, own) in links.iter_mut().rev() {
+            if !own.is_subset(&all) {
+                own.extend(all.iter());
+                all = Rc::new(std::mem::take(own));
+            }
+            self.chains.insert(*link, Rc::clone(&all));
+        }
+        links.into_iter().map(|(link, _)| link).collect()
     }
 
     /// `stride * index + bias` as a signed value, negated with `negate`.
@@ -3755,7 +3805,7 @@ impl<'a> Module<'a> {
         self.switch(d.select, branches, &[], case);
     }
 
-    fn written(&mut self, body: &Body, out: &mut BTreeSet<(u32, bool)>) {
+    fn written(&mut self, body: &Body, out: &mut Writes) {
         match body {
             Body::Write(p, _, blocking) => {
                 if p.width > 0 {
@@ -3786,7 +3836,10 @@ impl<'a> Module<'a> {
         }
     }
 
-    fn written_stmt(&mut self, s: &Stmt, out: &mut BTreeSet<(u32, bool)>) {
+    fn written_stmt(&mut self, s: &Stmt, out: &mut Writes) {
+        if let Some(known) = self.chains.get(&std::ptr::from_ref(s)) {
+            return out.extend(known.iter());
+        }
         match s {
             Stmt::Assign { lhs, blocking, .. } => {
                 let wires = lhs.iter().filter_map(|e| self.target_wire(e));

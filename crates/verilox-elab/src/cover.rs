@@ -203,11 +203,14 @@ pub(crate) fn one_holds(selector: &Expr, conds: &[&Expr]) -> bool {
 /// one of its branches, the last of which has no `else` (LRM 12.4.2). A
 /// register still keeps its value when none is taken.
 pub fn declared_full(qualifier: Qualifier, else_branch: Option<&Stmt>) -> bool {
+    if !matches!(qualifier, Qualifier::Unique | Qualifier::Priority) {
+        return false;
+    }
     let mut rest = else_branch;
     while let Some(Stmt::If { else_branch, .. }) = rest {
         rest = else_branch.as_deref();
     }
-    matches!(qualifier, Qualifier::Unique | Qualifier::Priority) && rest.is_none()
+    rest.is_none()
 }
 
 #[cfg(test)]

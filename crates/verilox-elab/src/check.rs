@@ -108,6 +108,15 @@ fn targets<'s>(s: &'s Stmt, out: &mut Vec<(&'s Expr, verilox_span::Span)>) {
     }
 }
 
+/// Whether `e` is a constant with its size, such as `16'd100`.
+fn is_sized_literal(e: &SyntaxNode) -> bool {
+    if e.kind() == SyntaxKind::ParenExpr {
+        return ast::first_expr(e).is_some_and(|x| is_sized_literal(&x));
+    }
+    let size = ast::first_text(e).filter(|_| e.kind() == SyntaxKind::LiteralExpr);
+    size.is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit())) && ast::text(e).contains('\'')
+}
+
 /// Whether `e` names something rather than computes a value.
 fn is_name(e: &SyntaxNode) -> bool {
     use SyntaxKind::*;
@@ -569,6 +578,7 @@ impl Elab<'_> {
     }
 
     pub(crate) fn check_item(&mut self, env: &Env, node: &SyntaxNode) {
+        self.cur_unit = self.lib.unit_of(node);
         self.repetitions(env, node);
         match node.kind() {
             SyntaxKind::ModportDecl => self.check_modport(env, node),
@@ -895,11 +905,16 @@ impl Elab<'_> {
         {
             return Need::Const;
         }
+        // Who writes a size on a constant to add or multiply wants that many
+        // bits of the result.
+        let grows = matches!(ast::operator(e), Some(Plus | Minus | Star));
         let mut most = Some(0);
         for (x, need) in operands.iter().zip(needs) {
-            most = most
-                .zip(self.bits(env, x, need))
-                .map(|(a, b): (u32, u32)| a.max(b));
+            let bits = match grows && e.kind() == BinaryExpr && is_sized_literal(x) {
+                true => Some(self.shape(env, x).width),
+                false => self.bits(env, x, need),
+            };
+            most = most.zip(bits).map(|(a, b): (u32, u32)| a.max(b));
         }
         Need::Bits(most)
     }
@@ -2045,13 +2060,13 @@ impl Elab<'_> {
                 if lok {
                     self.proc_net(env, l);
                     if let (Some(Eq | Le), Some(t)) = (op, self.expr_ty(env, l)) {
-                        let span = self.lib.span(s);
+                        let span = self.span_of(s);
                         self.shape_check(env, &t, r, span);
                     }
                 }
                 if lok && rok {
                     if let Some(lty) = self.expr_ty(env, l) {
-                        let span = self.lib.span(s);
+                        let span = self.span_of(s);
                         let compound = !matches!(op, Some(Eq | Le));
                         self.enum_assign(env, &lty, r, compound, span);
                         if !compound {
@@ -2190,7 +2205,7 @@ impl Elab<'_> {
                 if let Some(x) = ast::first_expr(s) {
                     let known = self.rvalue(env, &x);
                     if let (true, Some(ty)) = (known, self.fn_result.clone()) {
-                        let span = self.lib.span(s);
+                        let span = self.span_of(s);
                         self.width_check(env, &ty, &x, span);
                     }
                 }
@@ -2230,7 +2245,7 @@ impl Elab<'_> {
                     self.proc_net(env, l);
                     if let (true, Some(lty)) = (rok, self.expr_ty(env, l)) {
                         let op = ast::token_kinds(x).find(|k| is_assign_op(*k));
-                        let span = self.lib.span(x);
+                        let span = self.span_of(x);
                         self.enum_assign(env, &lty, r, !matches!(op, Some(SyntaxKind::Eq)), span);
                     }
                 }
