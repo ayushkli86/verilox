@@ -5,7 +5,7 @@ Notable changes to verilox, in the format of
 semantic versioning as the guide's Stability chapter describes. Each release
 lists its deprecations, removals, breaking changes and behavior changes.
 
-## 0.0.2 - unreleased
+## 0.0.2 - 2026-12-28
 
 Preview, as a Rust crate and a Python package. Any 0.0 release may change the
 API.
