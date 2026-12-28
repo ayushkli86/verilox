@@ -18,8 +18,8 @@ use std::sync::Arc;
 use verilox_const::{Bit, LogicVec};
 use verilox_diag::{Code, Diagnostic};
 use verilox_elab::internal::{
-    cell_arrays, connected, covers_all, declared_full, definition_span, interfaces_behind,
-    path_below, quoted, wired, Range,
+    cell_arrays, connected, covers_all, declared_full, definition_span, interfaces_behind, joined,
+    path_below, quoted, wired, Joined, Range,
 };
 use verilox_elab::ir::{
     BinaryOp, CaseKind, Connection, Edge, Event, Expr, ExprKind, Function, Process, ProcessKind,
@@ -1335,6 +1335,9 @@ impl<'a> Module<'a> {
         for &child in &inst.children {
             self.instance(child);
         }
+        for j in joined(inst) {
+            self.join(j);
+        }
         for p in inst.processes.iter().filter(initial) {
             self.process(p);
         }
@@ -1351,6 +1354,35 @@ impl<'a> Module<'a> {
         self.memory_contents();
         self.write_wired();
         self.write_held_muxes();
+    }
+
+    /// Connects a port with its nets, from the side that has a driver.
+    fn join(&mut self, j: &Joined) {
+        let Some(port) = self.signal_wire(j.port, j.span) else {
+            return;
+        };
+        let mut lhs = Vec::new();
+        j.nets.iter().for_each(|e| flatten_lvalue(e, &mut lhs));
+        let mut at = 0;
+        for e in lhs.iter().rev() {
+            let Target::Bits(p) = self.target(e) else {
+                return self.unsupported(j.span, "this port expression");
+            };
+            let net: Sig = (p.lsb..p.lsb + p.width).map(|i| B::W(p.wire, i)).collect();
+            let outer: Sig = (at..at + p.width).map(|i| B::W(port, i)).collect();
+            at += p.width;
+            let inside = match &e.kind {
+                ExprKind::Signal { signal, .. } => {
+                    let name = self.inst.signals.get(signal.index()).map(|s| &s.name);
+                    name.is_some_and(|n| drives(self.design, self.id, n))
+                }
+                _ => true,
+            };
+            self.connects.push(match inside {
+                true => (outer, net),
+                false => (net, outer),
+            });
+        }
     }
 
     /// `name`, or one made of it when a wire, cell or memory has it already.

@@ -2,11 +2,11 @@
 //! Ports that work in both directions: LRM 23.3.3.7 makes the port and the
 //! net on it one net.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use verilox_elab::internal::connected;
-use verilox_elab::ir::Expr;
+use verilox_elab::internal::{connected, joined};
 use verilox_elab::{Design, Direction, InstanceId, InstanceKind, SignalId};
 use verilox_span::Span;
 
@@ -26,11 +26,15 @@ struct Part {
 
 struct Joint<'a> {
     instance: InstanceId,
-    name: &'a Arc<str>,
-    expr: &'a Expr,
+    name: Cow<'a, Arc<str>>,
+    /// What the port gets from the net outside.
+    given: NodeRef,
     span: Span,
     port: SignalId,
+    /// The bits of the port that are connected.
+    base: u32,
     width: u32,
+    total: u32,
     parts: Vec<Part>,
     /// The bits that the module and those below it drive.
     inside: Ranges,
@@ -38,7 +42,7 @@ struct Joint<'a> {
 
 impl Joint<'_> {
     fn driver(&self, signal: SignalId, (low, end): (u32, u32), value: NodeRef) -> Driver {
-        let (instance, port) = (self.instance, self.name.clone());
+        let (instance, port) = (self.instance, Arc::clone(&self.name));
         Driver {
             signal,
             lsb: low,
@@ -87,14 +91,48 @@ fn joints<'a>(design: &'a Design, order: &[InstanceId]) -> Vec<Joint<'a>> {
             }
             found.push(Joint {
                 instance: id,
-                name: &c.port,
-                expr,
+                name: Cow::Borrowed(&c.port),
+                given: port_value(design, inst.parent, expr, width),
                 span: c.span,
                 port,
+                base: 0,
                 width,
+                total: width,
                 parts,
                 inside: Ranges::default(),
             });
+        }
+        // Inside, the port is the net outside and its nets are the ports.
+        for j in joined(inst) {
+            let Some(name) = inst.signals.get(j.port.index()).map(|s| &s.name) else {
+                continue;
+            };
+            let name: Arc<str> = Arc::from(&**name);
+            let outer = total_width(design, j.port);
+            let mut nets = Vec::new();
+            j.nets.iter().for_each(|e| targets(e, &mut nets));
+            let mut at = 0u32;
+            for (port, base, width) in nets.into_iter().rev() {
+                let whole = signal_value(j.port, outer, outer, false);
+                found.push(Joint {
+                    instance: id,
+                    name: Cow::Owned(Arc::clone(&name)),
+                    given: cut(whole, at, width, outer),
+                    span: j.span,
+                    port,
+                    base,
+                    width,
+                    total: total_width(design, port),
+                    parts: vec![Part {
+                        at: 0,
+                        signal: j.port,
+                        lsb: at,
+                        width,
+                    }],
+                    inside: Ranges::default(),
+                });
+                at = at.saturating_add(width);
+            }
         }
     }
     found
@@ -143,8 +181,11 @@ pub(crate) fn connect(design: &Design, df: &mut Dataflow, order: &[InstanceId]) 
     // From the leaves up, what drives each port is known before its net.
     let mut out = Vec::new();
     for j in joints.iter_mut().rev() {
-        j.inside = union(ends.get(&j.port).cloned().unwrap_or_default());
-        let value = signal_value(j.port, j.width, j.width, false);
+        let all = union(ends.get(&j.port).cloned().unwrap_or_default());
+        for (low, end) in all.within(j.base, j.base.saturating_add(j.width)) {
+            j.inside.add(low - j.base, end - j.base);
+        }
+        let value = signal_value(j.port, j.total, j.total, false);
         for p in j.parts.iter().rev() {
             let driven: Vec<_> = j
                 .inside
@@ -152,7 +193,7 @@ pub(crate) fn connect(design: &Design, df: &mut Dataflow, order: &[InstanceId]) 
                 .collect();
             for (low, end) in driven.into_iter().rev() {
                 let to = |bit: u32| p.lsb.saturating_add(bit - p.at);
-                let value = cut(value.clone(), low, end - low, j.width);
+                let value = cut(value.clone(), j.base + low, end - low, j.total);
                 let bits = (to(low), to(end));
                 out.push(j.driver(p.signal, bits, value));
                 ends.entry(p.signal).or_default().push(bits);
@@ -184,9 +225,9 @@ pub(crate) fn connect(design: &Design, df: &mut Dataflow, order: &[InstanceId]) 
         if given.is_empty() {
             continue;
         }
-        let value = port_value(design, design[j.instance].parent, j.expr, j.width);
         for (low, end) in given {
-            let value = cut(value.clone(), low, end - low, j.width);
+            let value = cut(j.given.clone(), low, end - low, j.width);
+            let (low, end) = (j.base + low, j.base + end);
             df.drivers.push(j.driver(j.port, (low, end), value));
             ends.entry(j.port).or_default().push((low, end));
         }

@@ -23,7 +23,7 @@ use crate::range::Range;
 use crate::scope::{Env, Frame, FrameId, ItemUse, Sym};
 use crate::ty::{dim_size, place, Base, Ty, Value, MAX_ELEMENTS};
 use crate::unroll::{effects, forget, guarded, join, roots, set_flag, Jumps};
-use crate::{Direction, InstanceId};
+use crate::{Direction, InstanceId, Joined};
 
 /// Most elements of an array that an `inside` compares one by one.
 const MAX_SET_ELEMENTS: u32 = 1 << 12;
@@ -2812,6 +2812,15 @@ impl Elab<'_> {
                     signed: ty.signed && ty.unpacked.is_empty(),
                     span: dflt,
                 };
+                if dir == Direction::InOut {
+                    let nets = self.lower_lhs(env, &x, dflt);
+                    self.instances[cur].joined.push(Joined {
+                        port: SignalId::new(cur, at),
+                        nets,
+                        span: dflt,
+                    });
+                    return Vec::new();
+                }
                 let (lhs, rhs) = match dir {
                     Direction::In => (self.lower_lhs(env, &x, dflt), own),
                     _ => (vec![own], self.lower_expr(env, &x, dflt)),
@@ -3108,7 +3117,7 @@ impl Elab<'_> {
                             continue;
                         };
                         let keeps = self.keeps_value(env, c, &n);
-                        let own = self.is_static_of_process(c);
+                        let own = self.is_static_of_process(c) || self.is_shared(c, &n);
                         if own {
                             let init = ast::last_expr(&d).filter(|_| keeps);
                             let init = init.map(|x| self.lower_to(env, &x, &ty, span));

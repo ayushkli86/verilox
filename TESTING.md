@@ -1113,10 +1113,17 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-28019 | `dataflow/block_variable_paths` | VLX-DATAFLOW, 9.3.5, 6.21, 23.6 | 3 | variables of named blocks that are read by their path from outside, also in generate loops |
 | CG-28020 | `codegen/rtlil_block_variable_paths` | VLX-RTLIL, 9.3.5, 6.21, 23.6 | 3 | rtlil of variables of named blocks that are read from outside |
 | CG-28021 | `codegen/emit_block_variable_paths` | VLX-EMIT, 9.3.5, 6.21, 23.6 | 3 | elaborated output names variables of blocks by their path |
-| DF-28022 | `dataflow/port_expression_inout` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port expression of inout ports, or of both directions, is not followed; W-UNFOLLOWED, W-UNDRIVEN |
 | DF-28023 | `dataflow/block_variable_other_module` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block that another module reads, below it or above it |
 | CG-28025 | `codegen/rtlil_error_initial_below` | VLX-RTLIL, 9.2.1, 23.6 | 3 | rtlil reports an initial value that one module gives a register of another, and leaves the register alone; E-RTLIL-UNSUPPORTED |
-| DF-28026 | `dataflow/block_variable_procedures` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | variables in blocks of initial and final procedures of another module are not followed; W-UNFOLLOWED |
 | DF-28027 | `dataflow/block_variable_generate_below` | VLX-DATAFLOW, 9.3.5, 27.6, 23.6 | 3 | variables of named blocks in generate blocks of other modules, below and above |
 | CG-28028 | `codegen/rtlil_block_variable_generate_below` | VLX-RTLIL, 9.3.5, 27.6, 23.6 | 3 | rtlil of block variables in generate blocks of other modules |
 | CG-28029 | `codegen/emit_block_variable_generate_below` | VLX-EMIT, 9.3.5, 27.6, 23.6 | 3 | elaborated output names block variables in generate blocks of other modules |
+| DF-28030 | `dataflow/port_expression_inout` | VLX-DATAFLOW, 23.2.2.1, 23.3.3.7 | 3 | port expressions over inout ports, or over ports of different directions, are one net with them |
+| DF-28031 | `dataflow/block_variable_procedures` | VLX-DATAFLOW, 9.2.1, 9.3.5, 23.6 | 3 | variables of blocks in initial procedures are signals when they are read by path |
+| CG-28032 | `codegen/rtlil_port_expression_inout` | VLX-RTLIL, 23.2.2.1, 23.3.3.7 | 3 | rtlil of port expressions over inout ports and over ports of different directions |
+| CG-28033 | `codegen/rtlil_block_variable_procedures` | VLX-RTLIL, 9.2.1, 9.3.5, 23.6 | 3 | rtlil of variables of blocks in initial procedures |
+| CG-28034 | `codegen/emit_port_expression_inout` | VLX-EMIT, 23.2.2.1, 23.3.3.7 | 3 | elaborated output joins the nets of port expressions over inout ports with the port |
+| CG-28035 | `codegen/emit_block_variable_procedures` | VLX-EMIT, 9.2.1, 9.3.5, 23.6 | 3 | elaborated output of variables of blocks in initial procedures |
+| DF-28036 | `dataflow/port_expression_unfollowed` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port expression of different directions with a variable is not followed; W-UNFOLLOWED, W-UNDRIVEN |
+| DF-28037 | `dataflow/block_variable_fork` | VLX-DATAFLOW, 9.3.2, 9.3.5, 23.6 | 3 | a variable of a fork block of another module is not followed; W-UNFOLLOWED |
+| CG-28038 | `codegen/emit_error_port_directions` | VLX-EMIT, 23.2.2.1, 23.3.3.2 | 3 | elaborated output reports a port of several directions that is connected to a variable; E-EMIT-UNSUPPORTED |

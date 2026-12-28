@@ -90,8 +90,9 @@ signals had before the process ran.
   `iff` in a list of
   events, and an event control or `wait` after the start of an `always`
   block. `tran` gates and `alias` are followed one way.
-- A port expression over `inout` ports, and a variable in a block of an
-  `initial` procedure that is read from outside, are not followed, with
+- A port of an old-style header that stands for `inout` ports, or for ports of
+  different directions, is one net with them, as an `inout` connection is. A
+  variable among ports of different directions is not followed, with
   `W-UNFOLLOWED`.
 
 Registers are reported with their clock, asynchronous reset (a condition that

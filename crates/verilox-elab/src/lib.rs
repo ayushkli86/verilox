@@ -395,6 +395,16 @@ impl BoundPort {
     }
 }
 
+/// LRM 23.2.2.1: a port and the nets of its port expression, which are one net.
+#[doc(hidden)]
+#[derive(Clone, Debug)]
+pub struct Joined {
+    pub port: SignalId,
+    /// The nets, the one with the highest bits first.
+    pub nets: Vec<ir::Expr>,
+    pub span: Span,
+}
+
 /// An instance in the elaborated hierarchy.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -430,6 +440,8 @@ pub struct Instance {
     pub(crate) open_inputs: Option<bool>,
     /// The interface ports and elements of arrays of them that are bound.
     pub(crate) interface_ports: List<BoundPort>,
+    /// Ports in both directions and the nets that they stand for.
+    pub(crate) joined: Vec<Joined>,
     /// Nets whose drivers combine: `wor`/`trior` (true) and `wand`/`triand`.
     pub(crate) wired: List<(String, bool)>,
     /// Continuous assignments and procedural blocks, references resolved.
@@ -479,6 +491,7 @@ impl Instance {
             port_defaults: List::default(),
             open_inputs: None,
             interface_ports: List::default(),
+            joined: Vec::new(),
             wired: List::default(),
             processes: Vec::new(),
             functions: Vec::new(),
@@ -655,7 +668,12 @@ pub mod internal {
     pub use crate::nesting::{is_deep, Tree};
     pub use crate::range::Range;
     pub use crate::ty::{logic_text, quoted};
-    pub use crate::{BoundPort, Item};
+    pub use crate::{BoundPort, Item, Joined};
+
+    /// The ports in both directions whose port expressions name other nets.
+    pub fn joined(inst: &Instance) -> &[Joined] {
+        &inst.joined
+    }
 
     /// [`elaborate`](crate::elaborate) without copying equal instances.
     pub fn elaborate_each(lib: &Library, options: &Options) -> Design {

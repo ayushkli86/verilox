@@ -104,6 +104,11 @@ impl Copied {
                 *i = self.id(*i);
             }
         }
+        for j in &mut out.joined {
+            j.port.inst = self.id(j.port.inst);
+            let nets = j.nets.iter_mut();
+            nets.for_each(|e| e.visit_signals_mut(&mut |s| s.inst = self.id(s.inst)));
+        }
         out.parent = out.parent.map(|p| self.id(p));
         let mut bound = crate::list::List::default();
         for b in out.interface_ports.iter() {

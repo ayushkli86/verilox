@@ -1,0 +1,119 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil of port expressions over inout ports and over ports of different directions
+input_file: tests/fixtures/codegen/rtlil_port_expression_inout.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \s
+  wire width 4 input 2 \a
+  wire width 2 inout 3 \r
+  wire width 7 output 4 \y
+  wire width 3 output 5 \z
+  wire width 3 \p
+  wire width 3 $mux$1_Y
+  wire $not$2_Y
+  cell $not $not$2
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \Y $not$2_Y
+  end
+  cell $tribuf $tribuf$3
+    parameter \WIDTH 3
+    connect \A \a [2:0]
+    connect \EN $not$2_Y
+    connect \Y \p
+  end
+  cell \pads \u
+    connect \p \p
+    connect \q { \a [1] \z [0] }
+    connect \r \r
+    connect \oe \s
+    connect \dat \a
+    connect \seen \y
+  end
+  connect $mux$1_Y \p
+  connect \z [2:1] \p [2:1]
+end
+module \pads
+  wire \a
+  wire width 4 \b
+  wire \c
+  wire \d
+  wire width 2 \w
+  wire input 4 \oe
+  wire width 4 input 5 \dat
+  wire width 7 output 6 \seen
+  wire width 3 inout 1 \p
+  wire width 2 inout 2 \q
+  wire width 2 inout 3 \r
+  wire $mux$1_Y
+  wire $mux$3_Y
+  wire $xor$5_Y
+  wire $mux$6_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 1
+    connect \A \dat [0]
+    connect \EN \oe
+    connect \Y \a
+  end
+  cell $tribuf $tribuf$4
+    parameter \WIDTH 1
+    connect \A \dat [1]
+    connect \EN \oe
+    connect \Y \b [1]
+  end
+  cell $xor $xor$5
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \c
+    connect \B \dat [3]
+    connect \Y $xor$5_Y
+  end
+  cell $tribuf $tribuf$7
+    parameter \WIDTH 1
+    connect \A \dat [1]
+    connect \EN \oe
+    connect \Y \w [0]
+  end
+  cell \pad \u0
+    connect \p \b [2]
+    connect \oe \oe
+    connect \d \dat [2]
+    connect \i \seen [0]
+  end
+  connect $mux$1_Y \a
+  connect $mux$3_Y \b [1]
+  connect \d $xor$5_Y
+  connect $mux$6_Y \w [0]
+  connect \seen [6:1] { \a \b [1] \b [2] \c \w }
+  connect \p [1:0] \b [2:1]
+  connect \p [2] \a
+  connect \q [0] \d
+  connect \c \q [1]
+  connect \r \w
+end
+module \pad
+  wire inout 1 \p
+  wire input 2 \oe
+  wire input 3 \d
+  wire output 4 \i
+  wire $mux$1_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 1
+    connect \A \d
+    connect \EN \oe
+    connect \Y \p
+  end
+  connect $mux$1_Y \p
+  connect \i \p
+end

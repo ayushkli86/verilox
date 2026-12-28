@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use verilox_elab::internal::{connected, Range};
+use verilox_elab::internal::{connected, joined, Range};
 use verilox_elab::ir::{Expr, ExprKind, Process, ProcessKind, Stmt};
 use verilox_elab::{Design, Direction, Instance, InstanceId, InstanceKind, SignalId};
 
@@ -86,9 +86,24 @@ pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<Signal
     found
 }
 
+fn names(inst: &Instance, sig: SignalId, name: &str) -> bool {
+    let signal = inst.signals.get(sig.index());
+    signal.is_some_and(|s| s.name == name)
+}
+
 /// Whether an instance or one below it drives its port `name`.
 pub(super) fn drives(design: &Design, id: InstanceId, name: &str) -> bool {
     let inst = &design[id];
+    let mut nets = Vec::new();
+    for j in joined(inst).iter().filter(|j| names(inst, j.port, name)) {
+        for e in &j.nets {
+            driven(e, (0, e.width), &mut |s: SignalId, _: Part| nets.push(s));
+        }
+    }
+    let net = |s: &SignalId| inst.signals.get(s.index()).map(|s| &s.name);
+    if nets.iter().filter_map(net).any(|n| drives(design, id, n)) {
+        return true;
+    }
     let mut found = false;
     let mut note = |sig: SignalId, _: Part| {
         let own = inst.signals.get(sig.index());

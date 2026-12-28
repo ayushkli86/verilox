@@ -15,8 +15,8 @@
 | `ParamAssign` | `BACK = $bitstoreal(BITS)` | DataType, Name, UnpackedDim, expressions |
 | `PortList` | `(bus_if b, bus_if p [2])` | AnsiPort |
 | `AnsiPort` | `input logic [15:0] wdata` | Attribute, DataType, InterfacePortType, Name, UnpackedDim, expressions |
-| `NonAnsiPortList` | `(.p({a, b}), .q({c, d}))` | NonAnsiPort |
-| `NonAnsiPort` | `.hi(bus[7:4])` | Name, expressions |
+| `NonAnsiPortList` | `(a, b, en, y0, y1, y2, y3, y4)` | NonAnsiPort |
+| `NonAnsiPort` | `.p({a, b[2:1]})` | Name, expressions |
 | `InterfacePortType` | `req_if.drive` | Name |
 | `ImportDecl` | `import base_pkg::*;` | ImportItem |
 | `ImportItem` | `base_pkg::byte_t` | Name |
@@ -79,7 +79,7 @@
 | `UdpInitial` | `initial q = 1'b0;` |  |
 | `VerifSkip` | `with (data) { data > 0; }` |  |
 | `SeqBlock` | `begin : other x = a; end` | Attribute, DataDecl, EndLabel, ImportDecl, LetDecl, Name, ParamDecl, VerifSkip, statements |
-| `ParBlock` | `fork : f_blk join : f_blk` | EndLabel, Name |
+| `ParBlock` | `fork : f_blk join : f_blk` | DataDecl, EndLabel, Name, statements |
 | `IfStmt` | `if (!en) disable search;` | expressions, statements |
 | `CaseStmt` | `case (sel) 7: y[6] = a; endcase` | CaseItem, expressions |
 | `CaseItem` | `2'd0, 2'd1: return 2'd0;` | TaggedPattern, expressions, statements |

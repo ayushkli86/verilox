@@ -1,25 +1,42 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-description: variables in blocks of initial and final procedures of another module are not followed
+description: variables of blocks in initial procedures are signals when they are read by path
 input_file: tests/fixtures/dataflow/block_variable_procedures.sv
 ---
 == diagnostics ==
-N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
-W-UNFOLLOWED 13:14 'u.i.t' is not followed, its value is unknown
-W-UNFOLLOWED 14:14 'u.g.j.t[0]' is not followed, its value is unknown
-W-UNFOLLOWED 14:27 'u.g.j.k' is not followed, its value is unknown
+N-NONSYNTH 6:3 initial block is kept, analysis uses only the values it sets
+N-UNUSED 11:35 'top.u.h[0].j.t' is driven but never read
+N-NONSYNTH 13:3 final block is kept but ignored by analysis
 == output ==
 -- signals --
 top.a
   comb input
-  read by top.u.a
-top.x
-  comb assign @13:10 <- unknown()
+  read by top.z, top.w, top.u.a
 top.y
-  comb assign @14:10 <- (unknown(0) ^ unknown())
+  comb connection @17:15 <- top.u.q
+top.z
+  comb assign @18:10 <- (top.u.i.n.k + top.a)
+top.w
+  comb assign @19:10 <- (top.u.h[1].j.t - top.a)
 top.u.a
-  comb connection @12:11 <- top.a
+  comb connection @17:11 <- top.a
+  read by top.u.q
+top.u.q
+  comb assign @14:10 <- (top.u.i.t ^ top.u.a)
+  read by top.y
+top.u.i.t
+  initial initial @6:3 <- 4'b101
+  read by top.u.q
+top.u.i.n.k
+  initial initial @6:3 <- 4'b110
+  read by top.z
+top.u.h[0].j.t
+  initial initial @11:5 <- 4'b11
+top.u.h[1].j.t
+  initial initial @11:5 <- 4'b100
+  read by top.w
 -- cones --
-fan-out of top.a: (none)
-fan-in of top.x: (none)
-fan-in of top.y: (none)
+fan-out of top.a: top.y, top.z, top.w
+fan-in of top.y: top.a, top.u.i.t
+fan-in of top.z: top.a, top.u.i.n.k
+fan-in of top.w: top.a, top.u.h[1].j.t

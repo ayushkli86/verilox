@@ -806,7 +806,25 @@ fn body(
             SyntaxKind::NonAnsiPort => {
                 let (name, inner) = ast::listed_port(&node);
                 let port = inst.port(&name).map(|p| p.direction);
-                if let (Some(x), Some(dir)) = (inner, port) {
+                if let (Some(x), Some(Direction::InOut)) = (&inner, port) {
+                    let signal = inst.signal(&name);
+                    let width = signal.map_or(1, |s| s.ty.width());
+                    let name = ident(&name);
+                    let kind = ident_kind(&name);
+                    sub.push("tran", SyntaxKind::KwTran, SyntaxKind::GateInstantiation);
+                    if width > 1 {
+                        let own = ident(&format!("{}$net", name.trim_start_matches('\\').trim()));
+                        sub.push(own.clone(), ident_kind(&own), SyntaxKind::GateInstance);
+                        let range = format!("[{}:0]", width - 1);
+                        sub.push(range, SyntaxKind::LBracket, SyntaxKind::PackedDim);
+                    }
+                    sub.push("(", SyntaxKind::LParen, SyntaxKind::GateInstance);
+                    sub.push(name, kind, SyntaxKind::NameExpr);
+                    sub.push(",", SyntaxKind::Comma, SyntaxKind::GateInstance);
+                    sub.expr(x, 0);
+                    sub.push(")", SyntaxKind::RParen, SyntaxKind::GateInstance);
+                    sub.push(";", SyntaxKind::Semi, SyntaxKind::GateInstantiation);
+                } else if let (Some(x), Some(dir)) = (inner, port) {
                     let own = |p: &mut Printer| {
                         p.push(
                             ident(&name),

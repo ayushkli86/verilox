@@ -1,0 +1,73 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil of variables of blocks in initial procedures
+input_file: tests/fixtures/codegen/rtlil_block_variable_procedures.sv
+---
+== diagnostics ==
+N-NONSYNTH 6:3 initial block is kept, analysis uses only the values it sets
+N-NONSYNTH 13:3 final block is kept but ignored by analysis
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire width 4 output 2 \y
+  wire width 4 output 3 \z
+  wire width 4 output 4 \w
+  wire width 4 \u.i.n.k
+  wire width 4 $add$1_Y
+  wire width 4 \u.h[1].j.t
+  wire width 4 $sub$2_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \u.i.n.k
+    connect \B \a
+    connect \Y $add$1_Y
+  end
+  cell $sub $sub$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \u.h[1].j.t
+    connect \B \a
+    connect \Y $sub$2_Y
+  end
+  cell \leaf \u
+    connect \a \a
+    connect \q \y
+    connect \i.n.k \u.i.n.k
+    connect \h[1].j.t \u.h[1].j.t
+  end
+  connect \z $add$1_Y
+  connect \w $sub$2_Y
+end
+module \leaf
+  wire width 4 input 1 \a
+  wire width 4 output 2 \q
+  wire width 4 \i.t
+  wire width 4 output 4 \i.n.k
+  wire width 4 \h[0].j.t
+  wire width 4 output 3 \h[1].j.t
+  wire width 4 $xor$1_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \i.t
+    connect \B \a
+    connect \Y $xor$1_Y
+  end
+  connect \q $xor$1_Y
+  connect \i.t 4'0101
+  connect \i.n.k 4'0110
+  connect \h[0].j.t 4'0011
+  connect \h[1].j.t 4'0100
+end

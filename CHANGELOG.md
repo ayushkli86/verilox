@@ -14,8 +14,9 @@ lists its deprecations, removals, breaking changes and behavior changes.
 - `SourceDb::files`, every file with its id.
 - Ports of an old-style header that stand for expressions, such as
   `module m({a, b}, .lo(d[3:0]), d[7:4])`. A port without a name is `port$1`,
-  by its position.
-- Variables of named blocks read from outside by their path, such as
+  by its position. One over `inout` ports is an `inout` port, which elaborated
+  Verilog joins with them by `tran`.
+- Variables of named blocks in procedures read from outside by their path, such as
   `blk.count`, `u.blk.count` or `u.g[0].blk.count`.
 - `` `unconnected_drive`` gives open input ports their value, in every output.
   `Definition::unconnected_drive` has it.

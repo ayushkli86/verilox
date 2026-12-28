@@ -1,0 +1,18 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output reports a port of several directions that is connected to a variable
+input_file: tests/fixtures/codegen/emit_error_port_directions.sv
+---
+== diagnostics ==
+E-EMIT-UNSUPPORTED 13:11 port 'p' of 'leaf' has several directions and is connected to more than nets
+== output ==
+module top (input logic a, output logic y);
+  leaf u (.p({a, y}));
+endmodule
+
+module leaf (inout logic [1:0] p);
+  wire logic a;
+  wire logic b;
+  assign b = ~a;
+  tran p$net [1:0](p, {a, b});
+endmodule

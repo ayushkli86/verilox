@@ -5,10 +5,11 @@
 use std::collections::{HashMap, HashSet};
 
 use verilox_diag::{Code, Diagnostic};
-use verilox_elab::internal::{is_packed, items};
+use verilox_elab::internal::{is_packed, items, joined};
 use verilox_elab::ir::{Expr, ExprKind, Stmt};
 use verilox_elab::{
-    Base, Design, Direction, Instance, InstanceId, InstanceKind, ParamValue, SignalId, Ty,
+    Base, Design, Direction, Instance, InstanceId, InstanceKind, ParamValue, SignalId, SignalKind,
+    Ty,
 };
 use verilox_hir::internal as ast;
 use verilox_hir::Library;
@@ -63,6 +64,19 @@ fn is_enum_object(design: &Design, e: &Expr, types: &Types) -> bool {
         .is_some_and(|s| enum_at(&s.ty, lsb, e.width, false, &types.around(&s.name)))
 }
 
+/// LRM 23.3.3.2: whether `e` can be connected to an `inout` port.
+fn is_net(design: &Design, e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Signal { signal, .. } | ExprKind::Dynamic { signal, .. } => {
+            let found = design[signal.instance()].signals.get(signal.index());
+            found.is_some_and(|s| s.kind == SignalKind::Net)
+        }
+        ExprKind::Slice { base, .. } | ExprKind::Select { base, .. } => is_net(design, base),
+        ExprKind::Concat(parts) => parts.iter().all(|e| is_net(design, e)),
+        _ => false,
+    }
+}
+
 /// Ports of the instances in `inst` written with a type that their
 /// connection does not accept.
 pub(crate) fn connections(
@@ -79,6 +93,18 @@ pub(crate) fn connections(
         let none = HashSet::new();
         let own = Types::new(&child.definition, &names, &none);
         for conn in &design[c].connections {
+            let is_joined = joined(child).iter().any(|j| {
+                let signal = child.signals.get(j.port.index());
+                signal.is_some_and(|s| *s.name == *conn.port)
+            });
+            let given = conn.expr.as_ref().filter(|_| is_joined);
+            if given.is_some_and(|e| !is_net(design, e)) {
+                let message = format!(
+                    "port '{}' of '{}' has several directions and is connected to more than nets",
+                    conn.port, child.definition
+                );
+                report(out, conn.span, message);
+            }
             let port = child.port(&conn.port);
             let Some((port, ty)) = port.and_then(|p| Some((p, p.ty.as_ref()?))) else {
                 continue;

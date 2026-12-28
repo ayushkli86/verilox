@@ -1,29 +1,95 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-description: "a port expression of inout ports, or of both directions, is not followed"
+description: "port expressions over inout ports, or over ports of different directions, are one net with them"
 input_file: tests/fixtures/dataflow/port_expression_inout.sv
 ---
 == diagnostics ==
-W-UNFOLLOWED 8:13 port expression of 'p' is not followed, its signals are not connected
-W-UNFOLLOWED 8:25 port expression of 'q' is not followed, its signals are not connected
-W-UNDRIVEN 10:9 'top.u.c' is read but never driven
-N-UNUSED 11:10 'top.u.d' is driven but never read
+(none)
 == output ==
 -- signals --
+top.s
+  comb input
+  read by top.p, top.u.oe
+top.a
+  comb input
+  read by top.p, top.u.dat, top.u.q
+top.r
+  comb input
+  [0] comb connection @27:36 <- top.u.r[0]
+  read by top.u.r
+top.y
+  comb connection @27:60 <- top.u.seen
+top.z
+  [2:1] comb assign @29:10 <- top.p[2:1]
+  [0] comb connection @27:18 <- top.u.q[0]
 top.p
-  comb input
-  read by top.u.p
-top.q
-  comb input
-  read by top.u.q
+  comb assign @28:10 <- (top.s ? 3'bzzz : top.a[2:0])
+  comb connection @27:11 <- top.u.p
+  read by top.z, top.u.p
+top.u.a
+  comb assign @18:10 <- (top.u.oe ? top.u.dat[0] : 1'bz)
+  comb connection @9:14 <- top.u.p[2]
+  read by top.u.seen, top.u.p
+top.u.b
+  [1] comb assign @19:10 <- (top.u.oe ? top.u.dat[1] : 1'bz)
+  [2] comb connection @20:11 <- top.u.u0.p
+  [2:1] comb connection @9:14 <- top.u.p[1:0]
+  read by top.u.seen, top.u.p, top.u.u0.p
 top.u.c
-  read by top.u.d
+  comb connection @9:31 <- top.u.q[1]
+  read by top.u.d, top.u.seen
 top.u.d
-  comb assign @12:10 <- top.u.c
+  comb assign @21:10 <- (top.u.c ^ top.u.dat[3])
+  read by top.u.q
+top.u.w
+  [0] comb assign @22:10 <- (top.u.oe ? top.u.dat[1] : 1'bz)
+  comb connection @9:43 <- top.u.r
+  read by top.u.seen, top.u.r
+top.u.oe
+  comb connection @27:43 <- top.s
+  read by top.u.a, top.u.b, top.u.w, top.u.u0.oe
+top.u.dat
+  comb connection @27:51 <- top.a
+  read by top.u.a, top.u.b, top.u.d, top.u.w, top.u.u0.d
+top.u.seen
+  [6:1] comb assign @23:10 <- {top.u.a, top.u.b[1], top.u.b[2], top.u.c, top.u.w}
+  [0] comb connection @20:42 <- top.u.u0.i
+  read by top.y
 top.u.p
-  comb connection @15:11 <- top.p
+  [1:0] comb connection @9:14 <- top.u.b[2:1]
+  [2] comb connection @9:14 <- top.u.a
+  comb connection @27:11 <- top.p
+  read by top.p, top.u.a, top.u.b
 top.u.q
-  comb connection @15:18 <- top.q
+  [0] comb connection @9:31 <- top.u.d
+  [1] comb connection @27:18 <- top.a[1]
+  read by top.z, top.u.c
+top.u.r
+  [0] comb connection @9:43 <- top.u.w[0]
+  comb connection @27:36 <- top.r
+  read by top.r, top.u.w
+top.u.u0.p
+  comb assign @6:10 <- (top.u.u0.oe ? top.u.u0.d : 1'bz)
+  comb connection @20:11 <- top.u.b[2]
+  read by top.u.b, top.u.u0.i
+top.u.u0.oe
+  comb connection @20:21 <- top.u.oe
+  read by top.u.u0.p
+top.u.u0.d
+  comb connection @20:30 <- top.u.dat[2]
+  read by top.u.u0.p
+top.u.u0.i
+  comb assign @7:10 <- top.u.u0.p
+  read by top.u.seen
+-- tristate --
+top.p <- (top.s ? 3'bzzz : top.a[2:0])
+top.u.a <- (top.u.oe ? top.u.dat[0] : 1'bz)
+top.u.b[1] <- (top.u.oe ? top.u.dat[1] : 1'bz)
+top.u.w[0] <- (top.u.oe ? top.u.dat[1] : 1'bz)
+top.u.u0.p <- (top.u.u0.oe ? top.u.u0.d : 1'bz)
 -- cones --
-fan-in of top.p: (none)
-fan-in of top.q: (none)
+fan-out of top.s: top.r, top.y, top.z
+fan-out of top.a: top.r, top.y, top.z
+fan-in of top.r: top.s, top.a, top.r
+fan-in of top.y: top.s, top.a, top.r
+fan-in of top.z: top.s, top.a

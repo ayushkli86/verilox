@@ -256,8 +256,15 @@ fn last_names(e: &SyntaxNode) -> Vec<String> {
     names
 }
 
-/// The variables of named blocks in the `always` procedures of a module, with
-/// the names of the blocks (LRM 9.3.5).
+fn is_procedure(item: &SyntaxNode) -> bool {
+    matches!(
+        item.kind(),
+        SyntaxKind::AlwaysConstruct | SyntaxKind::InitialConstruct | SyntaxKind::FinalConstruct
+    )
+}
+
+/// The variables of named blocks in the procedures of a module, with the names
+/// of the blocks (LRM 9.3.5).
 fn block_variables(module: &SyntaxNode) -> HashSet<Vec<String>> {
     let mut declared = HashSet::new();
     // Most modules have no such block, which the green tree tells at once.
@@ -274,8 +281,7 @@ fn block_variables(module: &SyntaxNode) -> HashSet<Vec<String>> {
     if !named {
         return declared;
     }
-    let always = module.descendants();
-    for item in always.filter(|n| n.kind() == SyntaxKind::AlwaysConstruct) {
+    for item in module.descendants().filter(is_procedure) {
         let blocks = item.descendants();
         for block in blocks.filter(|n| n.kind() == SyntaxKind::SeqBlock) {
             if ast::name_of(&block).is_none() {
@@ -383,7 +389,7 @@ impl Elab<'_> {
 
     /// Whether `item` declares one of the variables that `find_shared` found.
     pub(crate) fn declares_shared(&self, item: &SyntaxNode) -> bool {
-        item.kind() == SyntaxKind::AlwaysConstruct
+        is_procedure(item)
             && item.descendants().any(|b| {
                 let name = ast::name_of(&b).filter(|_| b.kind() == SyntaxKind::SeqBlock);
                 name.is_some_and(|n| self.shared.iter().any(|path| path.contains(&n)))
@@ -443,6 +449,21 @@ impl Elab<'_> {
         }
     }
 
+    /// `name` after the names of the blocks around it.
+    fn path_here(&self, name: &str) -> Vec<String> {
+        let blocks = self.jumps.blocks();
+        blocks.chain([name.to_string()]).collect()
+    }
+
+    /// Whether `decl` declares the variable `name` of a procedure that runs
+    /// once and is read from outside.
+    pub(crate) fn is_shared(&self, decl: &SyntaxNode, name: &str) -> bool {
+        self.once
+            && !self.shared.is_empty()
+            && !self.declares_unset(decl)
+            && self.shared.contains(&self.path_here(name))
+    }
+
     /// Notes the static variable `name` of a procedure, declared at `span` in
     /// the innermost block, and gives it a name of its own in the IR.
     pub(crate) fn declare_static(
@@ -464,8 +485,7 @@ impl Elab<'_> {
             }
         }
         env.renumber(name, number);
-        let blocks = self.jumps.blocks();
-        let path = blocks.chain([name.to_string()]).collect::<Vec<_>>();
+        let path = self.path_here(name);
         let shared = self.shared.contains(&path);
         self.statics.push(Static {
             local: env.local_name(name),

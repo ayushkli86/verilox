@@ -1531,10 +1531,15 @@ impl Elab<'_> {
                 }
             }
         }
+        let joined = |s: SignalId| {
+            let mut nets = inst.joined.iter().flat_map(|j| &j.nets);
+            nets.any(|e| written(e, &width).is_some_and(|w| w.0 == s))
+        };
         let outside = |s: SignalId| {
             let name = inst.signals.get(s.index()).map(|x| &x.name);
             name.and_then(|n| inst.port(n))
                 .is_some_and(|p| matches!(p.direction, Direction::In | Direction::InOut))
+                || joined(s)
         };
         let weak: Vec<usize> = (0..inst.processes.len())
             .filter(|&k| pulls.contains(&inst.processes[k].span))

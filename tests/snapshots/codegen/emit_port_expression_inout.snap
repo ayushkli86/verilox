@@ -1,0 +1,36 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output joins the nets of port expressions over inout ports with the port
+input_file: tests/fixtures/codegen/emit_port_expression_inout.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic s, input logic [3:0] a, inout logic [1:0] r, output logic [6:0] y, output wire logic [2:0] z);
+  wire logic [2:0] p;
+  pads u (.p(p), .q({a[1], z[0]}), .r(r), .oe(s), .dat(a), .seen(y));
+  assign p = s ? 3'bz : a[2:0];
+  assign z[2:1] = p[2:1];
+endmodule
+
+module pads (inout logic [2:0] p, inout logic [1:0] q, inout logic [1:0] r, input logic oe, input logic [3:0] dat, output wire logic [6:0] seen);
+  wire logic a;
+  wire logic [3:0] b;
+  wire logic c;
+  wire logic d;
+  wire logic [1:0] w;
+  assign a = oe ? dat[0] : 1'bz;
+  assign b[1] = oe ? dat[1] : 1'bz;
+  pad u0 (.p(b[2]), .oe(oe), .d(dat[2]), .i(seen[0]));
+  assign d = c ^ dat[3];
+  assign w[0] = oe ? dat[1] : 1'bz;
+  assign seen[6:1] = {a, b[1], b[2], c, w};
+  tran p$net [2:0](p, {a, b[2:1]});
+  tran q$net [1:0](q, {c, d});
+  tran r$net [1:0](r, w);
+endmodule
+
+module pad (inout logic p, input logic oe, input logic d, output logic i);
+  assign p = oe ? d : 1'bz;
+  assign i = p;
+endmodule

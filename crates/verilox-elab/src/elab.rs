@@ -2220,25 +2220,34 @@ impl<'a> Elab<'a> {
     ) -> bool {
         let span = self.lib.span(node);
         let mut found = Vec::new();
+        let mut names = Vec::new();
         let mut open = vec![inner.clone()];
         while let Some(e) = open.pop() {
             match e.kind() {
                 SyntaxKind::ConcatExpr => open.extend(ast::exprs(&e)),
                 SyntaxKind::SelectExpr => open.extend(ast::first_expr(&e)),
                 _ => {
-                    let declared = ast::path_segments(&e).pop().and_then(|n| dirs.get(&n));
-                    found.push(declared.copied().unwrap_or(Direction::InOut));
+                    let name = ast::path_segments(&e).pop().unwrap_or_default();
+                    found.push(dirs.get(&name).copied().unwrap_or(Direction::InOut));
+                    names.push(name);
                 }
             }
         }
-        let all = |dir: Direction| !found.is_empty() && found.iter().all(|d| *d == dir);
-        let dir = [Direction::In, Direction::Out]
-            .into_iter()
-            .find(|&d| all(d));
-        let taken = self
-            .current()
-            .is_some_and(|id| self.instances[id].signal(name).is_some());
-        let Some(dir) = dir.filter(|_| !taken) else {
+        let known = |d: &Direction| matches!(d, Direction::In | Direction::Out | Direction::InOut);
+        let dir = match found.first() {
+            Some(&d) if found.iter().all(|x| *x == d) => Some(d),
+            Some(_) => Some(Direction::InOut),
+            None => None,
+        };
+        let dir = dir.filter(|_| found.iter().all(known));
+        let of = self.current().map(|id| &self.instances[id]);
+        let taken = of.is_some_and(|i| i.signal(name).is_some());
+        let is_net = |n: &String| {
+            let signal = of.and_then(|i| i.signal(n));
+            signal.is_some_and(|s| s.kind == SignalKind::Net && s.ty.unpacked.is_empty())
+        };
+        let possible = dir != Some(Direction::InOut) || names.iter().all(is_net);
+        let Some(dir) = dir.filter(|_| !taken && possible) else {
             let message = format!(
                 "port expression of '{name}' is not followed, its signals are not connected"
             );

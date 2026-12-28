@@ -1,0 +1,37 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output of variables of blocks in initial procedures
+input_file: tests/fixtures/codegen/emit_block_variable_procedures.sv
+---
+== diagnostics ==
+N-NONSYNTH 6:3 initial block is kept, analysis uses only the values it sets
+N-NONSYNTH 13:3 final block is kept but ignored by analysis
+== output ==
+module top (input logic [3:0] a, output logic [3:0] y, output logic [3:0] z, output logic [3:0] w);
+  leaf u (.a, .q(y));
+  assign z = u.i.n.k + a;
+  assign w = u.\h[1].j .t - a;
+endmodule
+
+module leaf (input logic [3:0] a, output logic [3:0] q);
+  initial begin : i
+    logic [3:0] t = 5;
+    begin : n
+      logic [3:0] k;
+      k = 6;
+    end
+  end
+  initial begin : \h[0].j
+    logic [3:0] t;
+    t = 3 + 0;
+  end
+  initial begin : \h[1].j
+    logic [3:0] t;
+    t = 3 + 1;
+  end
+  final begin : f
+    logic [3:0] z;
+    z = 2;
+  end
+  assign q = i.t ^ a;
+endmodule

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use verilox_const::Bit;
+use verilox_elab::internal::joined;
 use verilox_elab::ir::{Expr, ExprKind, Stmt};
 use verilox_elab::{Design, Direction, InstanceId, SignalId};
 
@@ -123,6 +124,14 @@ fn passed(design: &Design, id: InstanceId) -> HashMap<SignalId, Passed> {
         let index = i.signals.iter().position(|s| *s.name == *name)?;
         Some((direction, SignalId::new(id, index)))
     };
+    for j in joined(inst) {
+        for e in &j.nets {
+            targets(e, &mut |net| {
+                found.entry(net).or_default().from.push(j.port);
+                found.entry(j.port).or_default().from.push(net);
+            });
+        }
+    }
     for &c in &inst.children {
         for conn in &design[c].connections {
             let from = port(c, &conn.port);

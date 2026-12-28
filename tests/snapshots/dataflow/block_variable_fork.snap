@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a variable of a fork block of another module is not followed
+input_file: tests/fixtures/dataflow/block_variable_fork.sv
+---
+== diagnostics ==
+N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
+N-NONSYNTH 8:11 fork-join block is kept but ignored by analysis
+W-UNFOLLOWED 12:14 'u.f.t' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.u.a
+top.x
+  comb assign @12:10 <- unknown()
+top.u.a
+  comb connection @11:11 <- top.a
+-- cones --
+fan-out of top.a: (none)
+fan-in of top.x: (none)

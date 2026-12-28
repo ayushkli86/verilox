@@ -1,0 +1,22 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a port expression of different directions with a variable is not followed
+input_file: tests/fixtures/dataflow/port_expression_unfollowed.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 8:14 port expression of 'q' is not followed, its signals are not connected
+W-UNDRIVEN 9:9 'top.u.c' is read but never driven
+N-UNUSED 10:16 'top.u.d' is driven but never read
+== output ==
+-- signals --
+top.q
+  comb input
+  read by top.u.q
+top.u.c
+  read by top.u.d
+top.u.d
+  comb always_comb @11:3 <- top.u.c
+top.u.q
+  comb connection @14:11 <- top.q
+-- cones --
+fan-in of top.q: (none)
