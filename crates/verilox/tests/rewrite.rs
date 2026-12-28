@@ -985,6 +985,60 @@ endmodule
 }
 
 #[test]
+fn replace_declarations_in_blocks() {
+    use SyntaxKind::*;
+    let src = "module m(input logic clk, a, output logic [3:0] q);
+  function automatic logic [3:0] f(input logic [3:0] x);
+    logic [3:0] t;  // sum
+    t = x + 1;
+    return t;
+  endfunction
+  task k;
+    input b;
+    localparam int N = 2;
+    q = b + N;
+  endtask
+  always_ff @(posedge clk) begin : blk
+    (* keep *) logic [1:0] n;
+    typedef logic [3:0] w_t;
+    n = a;
+    q <= f(n);
+  end
+endmodule
+";
+    let one = |kind, old, new| replaced(src, kind, old, new);
+    let put = |old, new| Ok(src.replacen(old, new, 1));
+    for (kind, old, new) in [
+        (DataDecl, "logic [3:0] t;", "logic [4:0] t = 0;"),
+        (DataDecl, "logic [1:0] n;", "logic [2:0] n;"),
+        (ParamDecl, "localparam int N = 2;", "localparam N = 3;"),
+        (PortDecl, "input b;", "input [1:0] b;"),
+        (TypedefDecl, "typedef logic [3:0] w_t;", "int i;"),
+    ] {
+        assert_eq!(one(kind, old, new), put(old, new), "{old}");
+    }
+    assert_eq!(
+        one(DataDecl, "logic [3:0] t;", "logic [3:0] t;\nlogic u;"),
+        put("logic [3:0] t;", "logic [3:0] t;\n    logic u;")
+    );
+    assert_eq!(
+        one(TypedefDecl, "typedef logic [3:0] w_t;", ""),
+        put("    typedef logic [3:0] w_t;\n", "")
+    );
+    assert_eq!(
+        one(DataDecl, "logic [1:0] n;", ""),
+        put("    (* keep *) logic [1:0] n;\n", "")
+    );
+    for text in ["t = 1;", "logic t; t = 1;", "assign t = 1;", "logic t"] {
+        let out = one(DataDecl, "logic [3:0] t;", text);
+        assert!(
+            matches!(out, Err(RewriteError::InvalidText(_))),
+            "{text}: {out:?}"
+        );
+    }
+}
+
+#[test]
 fn replace_near_macros_and_directives() {
     let src = "`define W 8
 `define SET(x) x <= 1;

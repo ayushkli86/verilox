@@ -116,6 +116,17 @@ class Rewrite(unittest.TestCase):
             rewriter.replace(other.syntax()[0].children[0], "")
         self.assertEqual(rewriter.finish(), [("m.sv", text.replace("a * 2", "(a + y) * 2"))])
 
+    def test_replace_declaration_in_block(self):
+        text = "module m (input a, output logic y);\n  always_comb begin\n" \
+            "    logic t;\n    logic u;\n    t = a;\n    y = t;\n  end\nendmodule\n"
+        design = verilox.compile(texts={"m.sv": text})
+        rewriter = verilox.Rewriter(design)
+        first, second = design.syntax()[0].walk("DataDecl")
+        rewriter.replace(first, "logic [1:0] t;")
+        rewriter.replace(second, "")
+        expected = text.replace("logic t;", "logic [1:0] t;").replace("    logic u;\n", "")
+        self.assertEqual(rewriter.finish(), [("m.sv", expected)])
+
     def test_replacements_that_break_the_file_stay(self):
         design = verilox.compile(texts={"m.sv": "`define P (\nmodule m;\n  wire a = 1;\nendmodule\n"})
         rewriter = verilox.Rewriter(design)

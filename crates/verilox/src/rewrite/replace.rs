@@ -22,6 +22,8 @@ enum Group {
     Expr,
     Stmt,
     Items,
+    /// Declarations in a block, function or task.
+    Decls,
     Type,
 }
 
@@ -68,6 +70,19 @@ fn is_item(kind: SyntaxKind) -> bool {
     )
 }
 
+fn holds_decls(kind: SyntaxKind) -> bool {
+    use SyntaxKind::*;
+    matches!(kind, SeqBlock | ParBlock | FunctionDecl | TaskDecl)
+}
+
+fn is_decl(kind: SyntaxKind) -> bool {
+    use SyntaxKind::*;
+    matches!(
+        kind,
+        DataDecl | ParamDecl | TypedefDecl | ImportDecl | PortDecl
+    )
+}
+
 fn is_stmt(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::SeqBlock | SyntaxKind::ParBlock) || kind.name().ends_with("Stmt")
 }
@@ -80,6 +95,7 @@ fn group_of(node: &SyntaxNode) -> Result<Group, RewriteError> {
         _ if is_stmt(kind) => Ok(Group::Stmt),
         SyntaxKind::DataType => Ok(Group::Type),
         _ if parent.is_some_and(holds_items) && is_item(kind) => Ok(Group::Items),
+        _ if parent.is_some_and(holds_decls) && is_decl(kind) => Ok(Group::Decls),
         _ => Err(unsupported(&format!("replacing a {}", kind.name()))),
     }
 }
@@ -124,13 +140,27 @@ fn is_whole(table: &Table, span: Span, group: Group) -> bool {
     let starts = |&n: &u32| table.significant(n).next() == Some(first);
     let ends = |&n: &u32| table.significant(n).next_back() == Some(last);
     let item = |&n: &u32| {
-        table.parent(n).is_some_and(|p| holds_items(table.kind(p))) && is_item(table.kind(n))
+        let holder = table.parent(n).map(|p| table.kind(p));
+        match group {
+            Group::Decls => holder.is_some_and(holds_decls) && is_decl(table.kind(n)),
+            _ => holder.is_some_and(holds_items) && is_item(table.kind(n)),
+        }
+    };
+    let between = |a: u32, b: u32| {
+        let within = |n: &u32| (a..=b).contains(n) && table.kind(*n).is_node();
+        let mut all = table.parent(a).into_iter().flat_map(|p| table.children(p));
+        group != Group::Decls || all.all(|n| !within(&n) || is_decl(table.kind(n)))
     };
     let mut nodes = above(first).take_while(starts);
     match group {
-        Group::Items => {
+        Group::Items | Group::Decls => {
             let to: Vec<u32> = above(last).take_while(ends).filter(item).collect();
-            nodes.any(|a| item(&a) && to.iter().any(|&b| table.parent(a) == table.parent(b)))
+            nodes.any(|a| {
+                item(&a)
+                    && to
+                        .iter()
+                        .any(|&b| table.parent(a) == table.parent(b) && between(a, b))
+            })
         }
         Group::Expr => nodes.any(|n| ast::is_expr(table.kind(n)) && ends(&n)),
         Group::Stmt => nodes.any(|n| is_stmt(table.kind(n)) && ends(&n)),
@@ -217,6 +247,11 @@ fn fitted(
         Group::Stmt if before_else => fits("initial if (x) ", text, "\n else ;"),
         Group::Stmt => fits("initial ", text, "\n"),
         Group::Type => fits("typedef ", text, " t;") || fits("wire ", text, " t;"),
+        Group::Decls => match node.parent().map(|p| p.kind()) {
+            Some(SyntaxKind::FunctionDecl) => fits("function f; ", text, "\n endfunction"),
+            Some(SyntaxKind::TaskDecl) => fits("task t; ", text, "\n endtask"),
+            _ => fits("initial begin ", text, "\n end"),
+        },
         Group::Items => {
             let stands = |a: &str, b: &str| stands(a, text, b, group, keywords);
             match node.parent().map(|p| p.kind()) {
@@ -323,10 +358,11 @@ fn find(c: &Opened, (unit, kind, range): Place) -> Option<SyntaxNode> {
 }
 
 impl Rewriter {
-    /// Replaces an expression, a statement, a data type, or an item of a
-    /// module, interface, package or generate block. `node` is from
-    /// [`Compiled::library`]. The text is one of the same sort; several items
-    /// can take the place of one, and an empty text removes it. An expression
+    /// Replaces an expression, a statement, a data type, an item of a module,
+    /// interface, package or generate block, or a declaration in a block,
+    /// function or task. `node` is from [`Compiled::library`]. The text is one
+    /// of the same sort; several items or declarations can take the place of
+    /// one, and an empty text removes it. An expression
     /// gets parentheses where the operators around it need them. Names in the
     /// text are not checked: compile the result to find those that are not
     /// declared.
@@ -497,7 +533,7 @@ fn replacement(
     let mut first = first_significant(node).ok_or_else(empty)?;
     let last = last_significant(node).ok_or_else(empty)?;
     if text.is_empty() {
-        if group != Group::Items || is_bare(node) {
+        if !matches!(group, Group::Items | Group::Decls) || is_bare(node) {
             return Err(RewriteError::InvalidText(String::new()));
         }
         // Its attributes would go to the next item.

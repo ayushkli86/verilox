@@ -10,7 +10,8 @@ lists its deprecations, removals, breaking changes and behavior changes.
 ### Added
 
 - `Rewriter.replace` puts a text in place of an expression, a statement, a data
-  type or an item, in Rust and Python.
+  type, an item, or a declaration in a block, function or task, in Rust and
+  Python.
 - `SourceDb::files`, every file with its id.
 - Ports of an old-style header that stand for expressions, such as
   `module m({a, b}, .lo(d[3:0]), d[7:4])`. A port without a name is `port$1`,

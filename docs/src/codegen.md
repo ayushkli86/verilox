@@ -167,9 +167,10 @@ other characters again.
 - `insert(module, text)` adds items before `endmodule`, indented like the
   module's last item.
 - `replace(node, text)` puts a text in place of an expression, a statement, a
-  data type or an item. `node` is from the syntax tree of the same design, in
-  Rust from `library()`. An expression gets parentheses where the operators
-  around it need them, and an empty text removes an item with its attributes.
+  data type, an item, or a declaration in a block, function or task. `node` is
+  from the syntax tree of the same design, in Rust from `library()`. An
+  expression gets parentheses where the operators around it need them, and an
+  empty text removes an item or a declaration with its attributes.
 
 ```rust
 use verilox::rewrite::Rewriter;
