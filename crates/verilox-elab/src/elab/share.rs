@@ -363,6 +363,10 @@ impl Elab<'_> {
                 copied.sym(sym, &frames);
             }
             self.frames[to] = frame;
+            if let Some((id, scope)) = self.block_scopes.get(&from) {
+                let block = (copied.id(*id), scope.clone());
+                self.block_scopes.insert(to, block);
+            }
         }
         copy
     }

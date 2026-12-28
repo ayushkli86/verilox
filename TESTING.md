@@ -19,7 +19,7 @@ behavior that the LRM does not define (recovery, skipping, analysis output).
 | L5 | Invariants | properties that always hold, whatever the output | rules (see 3) | `tests/invariants.rs` | every push |
 | L6 | Property tests | arithmetic and lexer laws, and answers on random designs | reference models, constant evaluation, known state graphs, rules between answers | `proptest` in crates, `tests/values.rs`, `tests/known.rs`, `tests/cones.rs` | every push (small), nightly with new seeds |
 | L7 | Differential | elaboration matches an independent tool | slang JSON references | `tests/reference/`, `scripts/slang_reference.py` | every push |
-| L8 | Equivalence | emitted Verilog means the same as the input | Yosys `equiv_*` passes | `scripts/equiv.sh` | nightly |
+| L8 | Equivalence | emitted Verilog means the same as the input | Yosys `equiv_*` passes, simulation by Icarus Verilog | `scripts/equiv.sh`, `tests/hierarchy.rs` | nightly |
 | L9 | Corpus | real designs parse and elaborate with zero errors | zero diagnostics | `tests/corpus.rs` | nightly |
 | L10 | Fuzzing | no panics, hangs or exponential blowups | crash-free | `fuzz/` | nightly |
 | L11 | Benchmarks | performance vs Pyverilog and vs ourselves | recorded baselines | `bench/` | per release |
@@ -51,6 +51,17 @@ seed and the smallest module found that still fails.
 ```sh
 VERILOX_SEED=7000 VERILOX_CASES=5000 VERILOX_YOSYS=yosys \
   cargo test --release -p verilox-testkit --test values -- --include-ignored
+```
+
+`tests/hierarchy.rs` writes random designs of several modules: parameters,
+generate blocks, instance arrays, pads, memories, headers in each style and
+names that lead into other modules. Icarus Verilog simulates the source, the
+elaborated Verilog and the RTLIL, and the known bits of the source must be the
+same in all three.
+
+```sh
+VERILOX_SEED=7000 VERILOX_CASES=400 VERILOX_IVERILOG=iverilog VERILOX_YOSYS=yosys \
+  cargo test --release -p verilox-testkit --test hierarchy -- --include-ignored
 ```
 
 `VERILOX_SEED` also chooses the state graphs of `tests/known.rs`, and the
@@ -1127,3 +1138,4 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-28036 | `dataflow/port_expression_unfollowed` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port expression of different directions with a variable is not followed; W-UNFOLLOWED, W-UNDRIVEN |
 | DF-28037 | `dataflow/block_variable_fork` | VLX-DATAFLOW, 9.3.2, 9.3.5, 23.6 | 3 | a variable of a fork block of another module is not followed; W-UNFOLLOWED |
 | CG-28038 | `codegen/emit_error_port_directions` | VLX-EMIT, 23.2.2.1, 23.3.3.2 | 3 | elaborated output reports a port of several directions that is connected to a variable; E-EMIT-UNSUPPORTED |
+| DF-28039 | `dataflow/block_variable_copies` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | variables of blocks in each of several equal instances |

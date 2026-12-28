@@ -287,6 +287,8 @@ jobs:
           export VERILOX_SEED=$(($(date +%s) / 86400 * 1000))
           VERILOX_CASES=10000 VERILOX_YOSYS=yosys \
             cargo test --release -p verilox-testkit --test values -- --include-ignored
+          VERILOX_CASES=1000 VERILOX_IVERILOG=iverilog VERILOX_YOSYS=yosys \
+            cargo test --release -p verilox-testkit --test hierarchy -- --include-ignored
           cargo test --release -p verilox-testkit --test known --test cones
       - name: SERV
         run: |
