@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Signals that several modules use: which bits of one a module drives.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use verilox_elab::internal::{connected, joined, Range};
 use verilox_elab::ir::{Expr, ExprKind, Process, ProcessKind, Stmt};
 use verilox_elab::{Design, Direction, Instance, InstanceId, InstanceKind, SignalId};
 
+use super::outside::above;
 use super::total_width;
 use super::tristate::contents;
 
@@ -32,23 +33,52 @@ pub(super) fn none(design: &Design, sig: SignalId) -> Option<Bits> {
     Some(vec![false; total_width(s) as usize])
 }
 
-/// Whether an `initial` procedure of instance `id` gives a first value to a
-/// signal that another instance drives, such as a register in it.
-pub(super) fn starts_driven(design: &Design, id: InstanceId, p: &Process) -> bool {
-    if p.kind != ProcessKind::Initial {
-        return false;
-    }
+/// The signals that an `initial` procedure of instance `id` gives a first
+/// value and another instance drives, such as a register in it.
+pub(super) fn started(design: &Design, id: InstanceId, p: &Process) -> BTreeSet<SignalId> {
     let mut others = BTreeSet::new();
+    if p.kind != ProcessKind::Initial {
+        return others;
+    }
     assigned(&p.body, &design[id], &mut |sig: SignalId, _: Part| {
         if sig.instance() != id && design[sig.instance()].kind != InstanceKind::Interface {
             others.insert(sig);
         }
     });
-    others.into_iter().any(|sig| {
+    others.retain(|sig| {
         let at = contents(design, sig.instance());
         let signal = design[at].signals.get(sig.index());
         signal.is_some_and(|s| drives(design, at, &s.name))
-    })
+    });
+    others
+}
+
+/// Whether the modules of `signals` can take their first values from `id`:
+/// they are below it, and each instance has contents of its own.
+pub(super) fn can_start(design: &Design, id: InstanceId, signals: &BTreeSet<SignalId>) -> bool {
+    let whole = |s: &SignalId| {
+        let signal = design[s.instance()].signals.get(s.index());
+        signal.is_some_and(|s| s.ty.unpacked.is_empty())
+    };
+    let below = |s: &SignalId| above(design, s.instance()).any(|i| i == id);
+    design.expanded && signals.iter().all(|s| whole(s) && below(s))
+}
+
+/// The instances whose `initial` procedures start signals of others, for each
+/// of those.
+pub(super) fn starters(design: &Design) -> HashMap<InstanceId, BTreeSet<InstanceId>> {
+    let mut found: HashMap<InstanceId, BTreeSet<InstanceId>> = HashMap::new();
+    for (id, inst) in design.instances() {
+        for p in &inst.processes {
+            let signals = started(design, id, p);
+            if can_start(design, id, &signals) {
+                for s in signals {
+                    found.entry(s.instance()).or_default().insert(id);
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The bits an instance, without those below it, drives of the signals of
@@ -68,11 +98,16 @@ pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<Signal
         }
     };
     let inst = &design[id];
-    let processes = inst.processes.iter();
-    let bodies = processes.filter(|p| !starts_driven(design, id, p));
-    let bodies = bodies.map(|p| &p.body);
-    for body in bodies.chain(inst.functions.iter().map(|f| &f.body)) {
-        assigned(body, inst, &mut note);
+    for p in &inst.processes {
+        let started = started(design, id, p);
+        assigned(&p.body, inst, &mut |sig, part| {
+            if !started.contains(&sig) {
+                note(sig, part);
+            }
+        });
+    }
+    for f in &inst.functions {
+        assigned(&f.body, inst, &mut note);
     }
     for &c in &inst.children {
         let child = &design[c];

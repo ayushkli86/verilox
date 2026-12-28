@@ -7,6 +7,7 @@ use verilox_elab::internal::same_contents;
 use verilox_elab::ir::{Expr, ExprKind};
 use verilox_elab::{Design, InstanceId, InstanceKind, SignalId};
 
+use super::shared::{can_start, started};
 use super::stmt_exprs;
 
 /// The signals of other instances, without interfaces, that the processes,
@@ -45,6 +46,10 @@ pub fn above(design: &Design, id: InstanceId) -> impl Iterator<Item = InstanceId
     std::iter::successors(Some(id), |&i| design[i].parent)
 }
 
+/// The equal instances of the one with an `initial` procedure, the number of
+/// that, the way from it to a signal, and the number of the signal.
+type Start<'a> = (Option<InstanceId>, usize, Option<&'a str>, usize);
+
 /// For each instance the one whose RTLIL module stands for it. Those have the
 /// same contents, and the same signal above them or the same place in them
 /// wherever something inside names a signal up or across the hierarchy.
@@ -62,13 +67,32 @@ pub fn same_modules(design: &Design) -> Vec<InstanceId> {
             }
         }
     }
+    // A module whose signals start with values from above is one of its own.
+    let mut starts: HashMap<InstanceId, Vec<Start>> = HashMap::new();
+    let groups: HashMap<InstanceId, InstanceId> = design
+        .instances()
+        .map(|(id, _)| id)
+        .zip(same.iter().copied())
+        .collect();
+    for (id, inst) in design.instances() {
+        for (k, p) in inst.processes.iter().enumerate() {
+            let signals = started(design, id, p);
+            if !can_start(design, id, &signals) {
+                continue;
+            }
+            for s in signals {
+                for i in above(design, s.instance()).take_while(|&i| i != id) {
+                    let way = design[s.instance()].path.strip_prefix(inst.path.as_str());
+                    let start = (groups.get(&id).copied(), k, way, s.index());
+                    starts.entry(i).or_default().push(start);
+                }
+            }
+        }
+    }
     let mut firsts = HashMap::new();
     let mut out = Vec::new();
     for ((id, inst), first) in design.instances().zip(same) {
-        let Some(names) = names.get(&id) else {
-            out.push(first);
-            continue;
-        };
+        let names = names.get(&id).map_or(&[][..], Vec::as_slice);
         let inside = |i: InstanceId| design[i].path.strip_prefix(inst.path.as_str());
         let key = names.iter().map(|&(reader, s)| {
             let at = s.instance();
@@ -79,7 +103,8 @@ pub fn same_modules(design: &Design) -> Vec<InstanceId> {
             (inside(reader), place, s.index())
         });
         let key: Vec<_> = key.collect();
-        out.push(*firsts.entry((first, key)).or_insert(id));
+        let starts = starts.remove(&id).unwrap_or_default();
+        out.push(*firsts.entry((first, key, starts)).or_insert(id));
     }
     out
 }

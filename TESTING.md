@@ -1125,7 +1125,6 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-28020 | `codegen/rtlil_block_variable_paths` | VLX-RTLIL, 9.3.5, 6.21, 23.6 | 3 | rtlil of variables of named blocks that are read from outside |
 | CG-28021 | `codegen/emit_block_variable_paths` | VLX-EMIT, 9.3.5, 6.21, 23.6 | 3 | elaborated output names variables of blocks by their path |
 | DF-28023 | `dataflow/block_variable_other_module` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block that another module reads, below it or above it |
-| CG-28025 | `codegen/rtlil_error_initial_below` | VLX-RTLIL, 9.2.1, 23.6 | 3 | rtlil reports an initial value that one module gives a register of another, and leaves the register alone; E-RTLIL-UNSUPPORTED |
 | DF-28027 | `dataflow/block_variable_generate_below` | VLX-DATAFLOW, 9.3.5, 27.6, 23.6 | 3 | variables of named blocks in generate blocks of other modules, below and above |
 | CG-28028 | `codegen/rtlil_block_variable_generate_below` | VLX-RTLIL, 9.3.5, 27.6, 23.6 | 3 | rtlil of block variables in generate blocks of other modules |
 | CG-28029 | `codegen/emit_block_variable_generate_below` | VLX-EMIT, 9.3.5, 27.6, 23.6 | 3 | elaborated output names block variables in generate blocks of other modules |
@@ -1145,3 +1144,5 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-28043 | `codegen/rtlil_net_alias` | VLX-RTLIL, 10.11 | 3 | alias joins nets, bit by bit |
 | CG-28044 | `codegen/emit_net_tran` | VLX-EMIT, 28.8, 23.3.3.7 | 3 | tran gates join nets: chains, arrays, pads and a module that joins two nets outside |
 | CG-28045 | `codegen/emit_net_alias` | VLX-EMIT, 10.11 | 3 | alias joins nets, bit by bit |
+| CG-28046 | `codegen/rtlil_initial_below` | VLX-RTLIL, 9.2.1, 23.6 | 3 | rtlil gives registers the first values that modules above compute, each instance its own |
+| CG-28047 | `codegen/rtlil_error_initial_above` | VLX-RTLIL, 9.2.1, 23.6 | 3 | rtlil reports a first value for a register of a module above, and one that is not constant; E-RTLIL-UNSUPPORTED |

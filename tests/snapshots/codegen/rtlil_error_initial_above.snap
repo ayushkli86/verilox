@@ -1,0 +1,73 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil reports a first value for a register of a module above, and one that is not constant"
+input_file: tests/fixtures/codegen/rtlil_error_initial_above.sv
+---
+== diagnostics ==
+E-RTLIL-UNSUPPORTED 8:3 an initial value for a register of another module has no rtlil form
+N-NONSYNTH 8:3 initial block is kept, analysis uses only the values it sets
+E-RTLIL-UNSUPPORTED 15:3 an initial value that is not constant has no rtlil form
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire input 2 \a
+  wire output 3 \y
+  wire output 4 \z
+  wire output 5 \w
+  wire \g
+  wire \h
+  wire $not$1_Y
+  wire $0\g
+  wire $not$3_Y
+  wire $0\h
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \g
+    connect \Y $not$1_Y
+  end
+  cell $not $not$3
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \h
+    connect \Y $not$3_Y
+  end
+  cell \leaf \u
+    connect \clk \clk
+    connect \q \y
+  end
+  process $proc$2
+    assign $0\g $not$1_Y
+    sync posedge \clk
+      update \g $0\g
+  end
+  process $proc$4
+    assign $0\h $not$3_Y
+    sync posedge \clk
+      update \h $0\h
+  end
+  connect \z \g
+  connect \w \h
+end
+module \leaf
+  wire input 1 \clk
+  wire output 2 \q
+  wire $not$1_Y
+  wire $0\q
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \q
+    connect \Y $not$1_Y
+  end
+  process $proc$2
+    assign $0\q $not$1_Y
+    sync posedge \clk
+      update \q $0\q
+  end
+end

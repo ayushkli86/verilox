@@ -28,6 +28,9 @@ struct Module {
     /// Variables that change during a clock edge, which only a value that no
     /// register takes may read.
     changing: Vec<Named>,
+    /// Registers that an `initial` procedure above may start: their
+    /// declarations have a value, which comes first (LRM 6.21).
+    starts: Vec<Named>,
     header: String,
     items: Vec<String>,
 }
@@ -196,7 +199,10 @@ impl Writer<'_> {
         let (e, on, enable) = (self.expression(2), self.leaf(), self.enable());
         self.pool.pop();
         let start = match self.r.below(2) {
-            0 => format!("logic {}{n} = {first};", range(w)),
+            0 => {
+                self.module.starts.push((n.clone(), w));
+                format!("logic {}{n} = {first};", range(w))
+            }
             _ => format!("logic {}{n}; initial {n} = {first};", range(w)),
         };
         let body = match self.r.below(3) {
@@ -318,6 +324,26 @@ impl Writer<'_> {
         }
     }
 
+    /// Gives a register in the instance at `path` a first value from here, or
+    /// leaves that to the modules above.
+    fn start_below(&mut self, m: &Module, path: &str) {
+        for (n, w) in &m.starts {
+            let register = (format!("{path}.{n}"), *w);
+            match self.r.below(3) {
+                0 => {
+                    let (a, b) = (self.constant(*w), self.constant(*w));
+                    let text = match self.r.below(2) {
+                        0 => format!("initial {} = {a};", register.0),
+                        _ => format!("initial {} = {a} + {b};", register.0),
+                    };
+                    self.item(text);
+                }
+                1 => self.module.starts.push(register),
+                _ => {}
+            }
+        }
+    }
+
     fn changing(&mut self, m: &Module, path: &str) {
         let below = m.changing.iter().map(|(n, w)| (format!("{path}.{n}"), *w));
         self.module.changing.extend(below);
@@ -357,6 +383,7 @@ impl Writer<'_> {
             }
         }
         self.changing(m, &path);
+        self.start_below(m, &path);
     }
 
     fn generate(&mut self, below: &[Module]) {
@@ -365,6 +392,7 @@ impl Writer<'_> {
         let at = self.r.below(count);
         let scope = format!("{g}[{at}].");
         let child = below.iter().rfind(|m| m.pad.is_none());
+        let mut later = None;
         let (nets, body, names) = match child.filter(|_| self.r.below(2) == 0) {
             Some(m) => {
                 let (nets, list, mut names) = self.connections(m, 1);
@@ -378,6 +406,7 @@ impl Writer<'_> {
                     }
                 }
                 self.changing(m, &format!("{scope}u"));
+                later = Some((m, format!("{scope}u")));
                 let set = self.set_parameter(m);
                 (nets, format!("{} {set}u ({list});", m.name), names)
             }
@@ -389,6 +418,9 @@ impl Writer<'_> {
         self.item(format!(
             "for (genvar i = 0; i < {count}; i++) begin : {g} {nets}{body} end"
         ));
+        if let Some((m, path)) = later {
+            self.start_below(m, &path);
+        }
         for (n, w) in names {
             self.ready(&n, w);
         }

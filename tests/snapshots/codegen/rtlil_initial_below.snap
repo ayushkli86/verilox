@@ -1,0 +1,318 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "rtlil gives registers the first values that modules above compute, each instance its own"
+input_file: tests/fixtures/codegen/rtlil_initial_below.sv
+---
+== diagnostics ==
+N-NONSYNTH 13:3 initial block is kept, analysis uses only the values it sets
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \y0
+  wire width 4 output 4 \y1
+  wire width 4 output 5 \y2
+  wire width 4 output 6 \y3
+  wire width 4 output 7 \y4
+  wire width 4 output 8 \y5
+  wire width 4 output 9 \y6
+  wire width 4 \t
+  wire width 4 \w
+  wire width 4 $add$1_Y
+  wire width 4 $0\w
+  wire width 4 \u.r
+  wire width 4 $xor$3_Y
+  wire width 4 \u.k
+  wire width 4 \v.k
+  wire width 32 $add$4_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \w
+    connect \B \t
+    connect \Y $add$1_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \w
+    connect \B \u.r
+    connect \Y $xor$3_Y
+  end
+  cell \leaf_4 \u
+    connect \clk \clk
+    connect \a \a
+    connect \q \y0
+    connect \r \u.r
+    connect \k \u.k
+  end
+  cell \leaf_3 \v
+    connect \clk \clk
+    connect \a \a
+    connect \q \y1
+    connect \k \v.k
+  end
+  cell \mid \m
+    connect \clk \clk
+    connect \a \a
+    connect \q \y2
+    connect \p \y3
+  end
+  cell $add $add$4
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 28'0000000000000000000000000000 \a }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$4_Y
+  end
+  cell \mid_2 \n
+    connect \clk \clk
+    connect \a $add$4_Y [3:0]
+    connect \q \y4
+    connect \p \y5
+  end
+  process $proc$2
+    assign $0\w $add$1_Y
+    sync posedge \clk
+      update \w $0\w
+  end
+  process $proc$5
+    sync init
+      update \w 4'0110
+  end
+  connect \y6 $xor$3_Y
+  connect \t 4'0101
+  connect \u.k 4'0000
+  connect \v.k 4'0011
+end
+module \mid
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 4 \p
+  wire width 4 \x.k
+  wire width 4 \y.k
+  wire width 4 $not$1_Y
+  cell \leaf \x
+    connect \clk \clk
+    connect \a \a
+    connect \q \q
+    connect \k \x.k
+  end
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf_2 \y
+    connect \clk \clk
+    connect \a $not$1_Y
+    connect \q \p
+    connect \k \y.k
+  end
+  connect \x.k 4'1001
+  connect \y.k 4'0000
+end
+module \leaf
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 \r
+  wire width 4 input 4 \k
+  wire width 4 $add$1_Y
+  wire width 4 $0\r
+  wire width 4 $xor$3_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \a
+    connect \Y $add$1_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \k
+    connect \Y $xor$3_Y
+  end
+  process $proc$2
+    assign $0\r $add$1_Y
+    sync posedge \clk
+      update \r $0\r
+  end
+  process $proc$4
+    sync init
+      update \r 4'0111
+  end
+  connect \q $xor$3_Y
+end
+module \leaf_2
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 \r
+  wire width 4 input 4 \k
+  wire width 4 $add$1_Y
+  wire width 4 $0\r
+  wire width 4 $xor$3_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \a
+    connect \Y $add$1_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \k
+    connect \Y $xor$3_Y
+  end
+  process $proc$2
+    assign $0\r $add$1_Y
+    sync posedge \clk
+      update \r $0\r
+  end
+  process $proc$4
+    sync init
+      update \r 4'1100
+  end
+  connect \q $xor$3_Y
+end
+module \mid_2
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 4 \p
+  wire width 4 \x.k
+  wire width 4 \y.k
+  wire width 4 $not$1_Y
+  cell \leaf \x
+    connect \clk \clk
+    connect \a \a
+    connect \q \q
+    connect \k \x.k
+  end
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \a
+    connect \Y $not$1_Y
+  end
+  cell \leaf_3 \y
+    connect \clk \clk
+    connect \a $not$1_Y
+    connect \q \p
+    connect \k \y.k
+  end
+  connect \x.k 4'1001
+  connect \y.k 4'0000
+end
+module \leaf_3
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 \r
+  wire width 4 input 4 \k
+  wire width 4 $add$1_Y
+  wire width 4 $0\r
+  wire width 4 $xor$3_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \a
+    connect \Y $add$1_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \k
+    connect \Y $xor$3_Y
+  end
+  process $proc$2
+    assign $0\r $add$1_Y
+    sync posedge \clk
+      update \r $0\r
+  end
+  process $proc$4
+    sync init
+      update \r 4'0001
+  end
+  connect \q $xor$3_Y
+end
+module \leaf_4
+  wire input 1 \clk
+  wire width 4 input 2 \a
+  wire width 4 output 3 \q
+  wire width 4 output 5 \r
+  wire width 4 input 4 \k
+  wire width 4 $add$1_Y
+  wire width 4 $0\r
+  wire width 4 $xor$3_Y
+  cell $add $add$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \a
+    connect \Y $add$1_Y
+  end
+  cell $xor $xor$3
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 4
+    parameter \B_WIDTH 4
+    parameter \Y_WIDTH 4
+    connect \A \r
+    connect \B \k
+    connect \Y $xor$3_Y
+  end
+  process $proc$2
+    assign $0\r $add$1_Y
+    sync posedge \clk
+      update \r $0\r
+  end
+  process $proc$4
+    sync init
+      update \r 4'0101
+  end
+  connect \q $xor$3_Y
+end

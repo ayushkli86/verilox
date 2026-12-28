@@ -10,6 +10,7 @@ mod outside;
 mod shared;
 mod tristate;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -35,7 +36,7 @@ use crate::elab_emit::{is_set, specializations, Spec};
 use iface::{own_interfaces, Ifaces};
 use memory::Memory;
 pub(crate) use outside::same_modules;
-use shared::{driven_outside, drives, drives_itself, starts_driven, Bits};
+use shared::{can_start, driven_outside, drives, drives_itself, started, starters, Bits};
 use tristate::{contents, subtree, Releases};
 
 /// Deepest a recursive function or task is expanded (LRM 13.4.2).
@@ -83,6 +84,7 @@ fn emit(design: &Design, sources: Option<&SourceDb>) -> Rtlil {
             ..Hier::collect(design, &reps, &names)
         };
     }
+    hier.starters = starters(design);
     let ifaces = Ifaces::collect(design, &names, &reps);
     let mut text = String::from("autoidx 1\n");
     let mut diagnostics = Vec::new();
@@ -132,6 +134,10 @@ struct Hier {
     given: HashMap<InstanceId, BTreeSet<SignalId>>,
     /// Modules in whose instances one name means different signals.
     mixed: HashSet<String>,
+    /// For an instance those above it that start signals of it.
+    starters: HashMap<InstanceId, BTreeSet<InstanceId>>,
+    /// The first values that an instance gives signals of others.
+    starts: RefCell<HashMap<InstanceId, Rc<Vec<Start>>>>,
 }
 
 /// What an input port of an instance below a reader takes its value from.
@@ -211,6 +217,9 @@ struct HierRead {
 fn input_of(port: &str) -> String {
     format!("{port}.in")
 }
+
+/// A bit of a signal and its first value.
+type Start = (SignalId, u32, B);
 
 impl Hier {
     fn collect(design: &Design, reps: &[InstanceId], names: &HashMap<InstanceId, String>) -> Hier {
@@ -475,8 +484,16 @@ fn named_outside(design: &Design, id: InstanceId) -> BTreeSet<SignalId> {
             found.insert(signal);
         }
     };
-    let processes = inst.processes.iter();
-    for p in processes.filter(|p| !starts_driven(design, id, p)) {
+    for p in &inst.processes {
+        let started = started(design, id, p);
+        if !can_start(design, id, &started) && !started.is_empty() {
+            continue;
+        }
+        let mut note = |e: &Expr| match e.kind {
+            ExprKind::Signal { signal, .. } if started.contains(&signal) => {}
+            ExprKind::Dynamic { signal, .. } if started.contains(&signal) => {}
+            _ => note(e),
+        };
         p.events.iter().for_each(|ev| ev.expr.visit(&mut note));
         stmt_exprs(&p.body, &mut note);
     }
@@ -668,6 +685,8 @@ struct Wire {
     width: u32,
     signed: bool,
     port: Option<(&'static str, usize)>,
+    /// Whether the module is written without it.
+    hidden: bool,
 }
 
 #[derive(Default)]
@@ -1073,6 +1092,8 @@ struct Module<'a> {
     connected: HashSet<(u32, u32)>,
     /// Assignments of nothing but z.
     released: Vec<Sig>,
+    /// First values of signals of other instances.
+    starts: Vec<Start>,
     /// Initial values by wire and bit.
     initial: BTreeMap<(u32, u32), B>,
     /// Signals that something other than an initial value uses.
@@ -1147,6 +1168,7 @@ impl<'a> Module<'a> {
             inlining: Vec::new(),
             expanded: (0, 0),
             abandoned: false,
+            starts: Vec::new(),
             folding: 0,
             calls: HashMap::new(),
             driven: HashSet::new(),
@@ -1181,6 +1203,7 @@ impl<'a> Module<'a> {
             width: width.max(1),
             signed,
             port: None,
+            hidden: false,
         });
         id
     }
@@ -1350,6 +1373,7 @@ impl<'a> Module<'a> {
         self.inst = inst;
         self.extra_connections();
         self.write_released();
+        self.take_starts();
         self.initial_values();
         self.memory_contents();
         self.write_wired();
@@ -1693,7 +1717,8 @@ impl<'a> Module<'a> {
 
     /// Whether anything but initial values uses a signal.
     fn is_read(&mut self, wire: u32) -> bool {
-        if self.wires[wire as usize].port.is_some() {
+        let w = &self.wires[wire as usize];
+        if w.port.is_some() || w.hidden {
             return true;
         }
         let inst = self.inst;
@@ -1731,7 +1756,7 @@ impl<'a> Module<'a> {
 
     fn write(&self, name: &str, out: &mut String) {
         let _ = writeln!(out, "module {}", ident(name));
-        for w in &self.wires {
+        for w in self.wires.iter().filter(|w| !w.hidden) {
             out.push_str(&w.attributes);
             out.push_str("  wire");
             if w.width != 1 {
@@ -2959,6 +2984,61 @@ impl<'a> Module<'a> {
     }
 
     fn process(&mut self, p: &Process) {
+        let started = started(self.design, self.id, p);
+        if started.is_empty() {
+            return self.run(p);
+        }
+        if !can_start(self.design, self.id, &started) {
+            self.unsupported(p.span, "an initial value for a register of another module");
+            return;
+        }
+        // The modules of the signals take the values, see `Module::take_starts`.
+        let mut wires = Vec::new();
+        for sig in started {
+            let signal = self.design[sig.instance()].signals.get(sig.index());
+            let width = signal.map_or(1, total_width);
+            let w = self.add_wire(format!("$start${}", self.wires.len()), width, false);
+            self.wires[w as usize].hidden = true;
+            wires.push((sig, w, self.hier_wires.insert(sig, w)));
+        }
+        self.run(p);
+        for (sig, w, before) in wires {
+            match before {
+                Some(b) => self.hier_wires.insert(sig, b),
+                None => self.hier_wires.remove(&sig),
+            };
+            let bits: Vec<_> = self.initial.range((w, 0)..=(w, u32::MAX)).collect();
+            let bits: Vec<_> = bits.into_iter().map(|(k, v)| (*k, *v)).collect();
+            for (key, value) in bits {
+                self.initial.remove(&key);
+                self.starts.push((sig, key.1, value));
+            }
+        }
+    }
+
+    /// Takes the first values that instances above give signals of this one.
+    fn take_starts(&mut self) {
+        let hier = self.hier;
+        for &id in hier.starters.get(&self.id).into_iter().flatten() {
+            let known = hier.starts.borrow().get(&id).cloned();
+            let starts = known.unwrap_or_else(|| {
+                let mut m = Module::new(self.design, id, self.names, hier, self.ifaces, None);
+                m.build();
+                let starts = Rc::new(m.starts);
+                hier.starts.borrow_mut().insert(id, Rc::clone(&starts));
+                starts
+            });
+            let own = self.id;
+            for &(sig, bit, value) in starts.iter().filter(|s| s.0.instance() == own) {
+                match self.signal_wire.get(sig.index()).copied().flatten() {
+                    Some(w) => _ = self.initial.insert((w, bit), value),
+                    None => self.unsupported(self.inst.span, "an initial value from above"),
+                }
+            }
+        }
+    }
+
+    fn run(&mut self, p: &Process) {
         self.span = p.span;
         self.at = p.span;
         self.leave_process();
@@ -2968,10 +3048,6 @@ impl<'a> Module<'a> {
                 return;
             }
             ProcessKind::Final => return,
-            ProcessKind::Initial if starts_driven(self.design, self.id, p) => {
-                self.unsupported(p.span, "an initial value for a register of another module");
-                return;
-            }
             ProcessKind::Initial => Sync::Init,
             _ => {
                 let edges: Vec<_> = p
@@ -2994,6 +3070,9 @@ impl<'a> Module<'a> {
             }
         };
         self.clocked = matches!(sync, Sync::Edges(_));
+        // Yosys takes initial values only as constants.
+        let constant = usize::from(matches!(sync, Sync::Init));
+        self.folding += constant;
         let mut root = Case::default();
         let reset = match &sync {
             Sync::Edges(rules) if rules.len() > 1 => one_reset(&p.body, &p.events),
@@ -3010,6 +3089,7 @@ impl<'a> Module<'a> {
             }
             None => self.stmt(&p.body, &mut root),
         }
+        self.folding -= constant;
         let idle = self.memory_writes.iter().flat_map(|w| {
             [
                 (w.address.clone(), vec![X; w.address.len()]),
@@ -3045,7 +3125,6 @@ impl<'a> Module<'a> {
                 .map(|&k| value.get(k as usize).copied().unwrap_or(X))
                 .collect();
             if let Sync::Init = sync {
-                // Yosys takes initial values only as constants.
                 if src.iter().all(|b| matches!(b, B::C(_))) {
                     self.initial.extend(bits.iter().map(|&k| (t, k)).zip(src));
                 } else if self.is_read(t) {

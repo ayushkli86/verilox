@@ -44,7 +44,10 @@ lists its deprecations, removals, breaking changes and behavior changes.
   a branch of a `?:` had one bit instead of the width of the branch. With a
   constant condition the result was wrong, with others Yosys refused the file.
 - RTLIL: `initial u.r = 3;` for a register `r` of the instance `u` drove the
-  register with the constant. It is reported as an error now.
+  register with the constant. The register starts with it now, in a module of
+  its own where instances start differently.
+- RTLIL refused first values that a procedure computes from constants, such as
+  `initial begin t = 5; k = t + 1; end`.
 - `inside` with signed and unsigned values extended the operands of a signed
   value such as `s ? a : 40'sh5` or `a / d` as signed. All of them are unsigned
   then. This concerned the dataflow and RTLIL, not constants.

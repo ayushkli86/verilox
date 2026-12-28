@@ -90,7 +90,10 @@ which Yosys shows in its messages.
 Initial values, from `initial` blocks or declarations such as
 `reg q = 1'b0`, become init rules; a variable that nothing else drives keeps
 its value as a constant, and the constants assigned to a memory, as a whole
-or in a loop over its words, become a `$meminit` cell.
+or in a loop over its words, become a `$meminit` cell. A procedure can compute
+the values from constants. A value for a register of an instance below, as in
+`initial u.r = 3;`, goes into the module of that instance, and instances that
+start differently get modules of their own.
 
 Function calls are inlined, each as a process driving the result; tasks
 and functions with output arguments become part of the process that calls
