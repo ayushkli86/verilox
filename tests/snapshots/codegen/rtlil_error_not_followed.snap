@@ -1,6 +1,6 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-description: "rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tran, alias and a toggling primitive"
+description: "rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tranif1 and a toggling primitive"
 input_file: tests/fixtures/codegen/rtlil_error_not_followed.sv
 ---
 == diagnostics ==
@@ -13,10 +13,8 @@ W-UNFOLLOWED 27:25 procedural 'force' is not followed, the value of its target i
 E-RTLIL-UNSUPPORTED 27:43 this expression has no rtlil form
 E-RTLIL-UNSUPPORTED 28:10 this expression has no rtlil form
 W-UNFOLLOWED 28:10 pull on a net with other drivers is not followed, what the net is without them is unknown
-E-RTLIL-UNSUPPORTED 29:8 this expression has no rtlil form
-W-UNFOLLOWED 29:8 'tran' connects both ways, only the way to its first terminal is followed
-W-UNFOLLOWED 30:3 'alias' connects both ways, only the way to the net on the left is followed
-E-RTLIL-UNSUPPORTED 30:9 this expression has no rtlil form
+E-RTLIL-UNSUPPORTED 29:11 this expression has no rtlil form
+W-UNFOLLOWED 29:11 'tranif1' connects both ways, only the way to its first terminal is followed
 E-RTLIL-UNSUPPORTED 31:14 this expression has no rtlil form
 W-UNFOLLOWED 31:14 the table of primitive 'udp_toggle' is not followed, its output has an unknown value
 == output ==
@@ -82,8 +80,8 @@ module \top
   end
   connect \pad 1'x
   connect \near 1'x
-  connect \alias_y 1'x
   connect \t 1'x
+  connect \alias_y \near
   connect \u_child.q \q
 end
 module \child

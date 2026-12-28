@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "alias joins nets, bit by bit"
+input_file: tests/fixtures/codegen/emit_net_alias.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, input logic s, output wire logic [3:0] y, output logic z);
+  wire logic [3:0] n;
+  wire logic [3:0] m;
+  wire logic b1;
+  wire logic b2;
+  wire logic c1;
+  wire logic c2;
+  alias y = n = m;
+  assign m[1:0] = a[1:0];
+  assign n[3:2] = ~a[3:2];
+  alias {b1, c1} = {b2, c2};
+  assign b1 = s ? a[0] : 1'bz;
+  assign b2 = s ? 1'bz : a[1];
+  assign c2 = a[2];
+  assign z = b2 ^ c1;
+endmodule

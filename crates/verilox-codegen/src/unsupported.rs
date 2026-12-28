@@ -93,11 +93,10 @@ pub(crate) fn connections(
         let none = HashSet::new();
         let own = Types::new(&child.definition, &names, &none);
         for conn in &design[c].connections {
-            let is_joined = joined(child).iter().any(|j| {
-                let signal = child.signals.get(j.port.index());
-                signal.is_some_and(|s| *s.name == *conn.port)
-            });
-            let given = conn.expr.as_ref().filter(|_| is_joined);
+            let port = child.port(&conn.port);
+            let both = port.is_some_and(|p| p.direction == Direction::InOut);
+            let given = conn.expr.as_ref();
+            let given = given.filter(|_| both && !joined(child).is_empty());
             if given.is_some_and(|e| !is_net(design, e)) {
                 let message = format!(
                     "port '{}' of '{}' has several directions and is connected to more than nets",

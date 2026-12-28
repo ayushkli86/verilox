@@ -105,8 +105,7 @@ impl Copied {
             }
         }
         for j in &mut out.joined {
-            j.port.inst = self.id(j.port.inst);
-            let nets = j.nets.iter_mut();
+            let nets = j.sides.iter_mut().flatten();
             nets.for_each(|e| e.visit_signals_mut(&mut |s| s.inst = self.id(s.inst)));
         }
         out.parent = out.parent.map(|p| self.id(p));

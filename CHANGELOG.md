@@ -18,6 +18,9 @@ lists its deprecations, removals, breaking changes and behavior changes.
   Verilog joins with them by `tran`.
 - Variables of named blocks in procedures read from outside by their path, such as
   `blk.count`, `u.blk.count` or `u.g[0].blk.count`.
+- `tran`, `rtran` and `alias` connect nets both ways, in the dataflow and in
+  RTLIL. The dataflow followed one way, RTLIL refused them. `Origin::Joined` is
+  the origin of such a driver, `joined <instance>` in JSON.
 - `` `unconnected_drive`` gives open input ports their value, in every output.
   `Definition::unconnected_drive` has it.
 

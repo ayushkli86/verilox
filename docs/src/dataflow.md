@@ -77,7 +77,8 @@ signals had before the process ran.
   than `strong` its value, to a net that has no other driver.
 - An `inout` port and the net connected to it are one net. The net has a
   driver from the port when the module or one below it drives the port, and
-  the port has one from the net when something else drives the net.
+  the port has one from the net when something else drives the net. `tran`
+  gates and `alias` make nets one net in the same way.
 - The drivers of a `wor`, `wand`, `trior` or `triand` net are listed as they
   are; the net has their or, or their and.
 - A value that nests more than 65536 levels deep becomes unknown over the bits
@@ -89,7 +90,7 @@ signals had before the process ran.
   weak driver on a net with other drivers, `force` and procedural `assign`,
   `iff` in a list of
   events, and an event control or `wait` after the start of an `always`
-  block. `tran` gates and `alias` are followed one way.
+  block. `tranif` gates are followed one way.
 - A port of an old-style header that stands for `inout` ports, or for ports of
   different directions, is one net with them, as an `inout` connection is. A
   variable among ports of different directions is not followed, with

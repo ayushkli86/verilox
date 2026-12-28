@@ -35,7 +35,7 @@ use crate::elab_emit::{is_set, specializations, Spec};
 use iface::{own_interfaces, Ifaces};
 use memory::Memory;
 pub(crate) use outside::same_modules;
-use shared::{driven_outside, drives, starts_driven, Bits};
+use shared::{driven_outside, drives, drives_itself, starts_driven, Bits};
 use tristate::{contents, subtree, Releases};
 
 /// Deepest a recursive function or task is expanded (LRM 13.4.2).
@@ -1356,31 +1356,35 @@ impl<'a> Module<'a> {
         self.write_held_muxes();
     }
 
-    /// Connects a port with its nets, from the side that has a driver.
+    /// Connects nets that are one net.
     fn join(&mut self, j: &Joined) {
-        let Some(port) = self.signal_wire(j.port, j.span) else {
-            return;
-        };
-        let mut lhs = Vec::new();
-        j.nets.iter().for_each(|e| flatten_lvalue(e, &mut lhs));
-        let mut at = 0;
-        for e in lhs.iter().rev() {
-            let Target::Bits(p) = self.target(e) else {
-                return self.unsupported(j.span, "this port expression");
-            };
-            let net: Sig = (p.lsb..p.lsb + p.width).map(|i| B::W(p.wire, i)).collect();
-            let outer: Sig = (at..at + p.width).map(|i| B::W(port, i)).collect();
-            at += p.width;
-            let inside = match &e.kind {
-                ExprKind::Signal { signal, .. } => {
-                    let name = self.inst.signals.get(signal.index()).map(|s| &s.name);
-                    name.is_some_and(|n| drives(self.design, self.id, n))
-                }
-                _ => true,
-            };
-            self.connects.push(match inside {
-                true => (outer, net),
-                false => (net, outer),
+        let mut sides = [Vec::new(), Vec::new()];
+        for (side, bits) in j.sides.iter().zip(&mut sides) {
+            let mut nets = Vec::new();
+            side.iter().for_each(|e| flatten_lvalue(e, &mut nets));
+            for e in nets.iter().rev() {
+                let Target::Bits(p) = self.target(e) else {
+                    return self.unsupported(j.span, "this connection of nets");
+                };
+                let ExprKind::Signal { signal, .. } = e.kind else {
+                    continue;
+                };
+                let name = self.inst.signals.get(signal.index()).map(|s| &s.name);
+                let direct = name.is_some_and(|n| drives_itself(self.design, self.id, n));
+                bits.extend((p.lsb..p.lsb + p.width).map(|i| (B::W(p.wire, i), direct)));
+            }
+        }
+        let [a, b] = sides;
+        for run in a
+            .into_iter()
+            .zip(b)
+            .collect::<Vec<_>>()
+            .chunk_by(|x, y| x.1 .1 == y.1 .1)
+        {
+            let (a, b): (Sig, Sig) = run.iter().map(|(a, b)| (a.0, b.0)).unzip();
+            self.connects.push(match run.first() {
+                Some((_, (_, true))) => (a, b),
+                _ => (b, a),
             });
         }
     }

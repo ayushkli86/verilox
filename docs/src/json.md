@@ -67,7 +67,7 @@ element and `unpacked` lists the unpacked dimension sizes, outermost first:
       "kind": "register",                           // comb | register | latch | memory | initial
       "origin": "always_ff",                        // assign, always*, initial, final,
                                                     // port <inst>.<port>, cell <inst>.<port>,
-                                                    // memory write, input
+                                                    // joined <inst>, memory write, input
       "location": "top.sv:6:3",
       "value": "(!top.rst_n ? 4'b0 : (top.en ? top.d : hold))",
       "reads": ["top.d", "top.en", "top.rst_n"]

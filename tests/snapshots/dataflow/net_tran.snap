@@ -1,0 +1,100 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "tran gates join nets: chains, arrays, pads and a module that joins two nets outside"
+input_file: tests/fixtures/dataflow/net_tran.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.n1, top.m3, top.v, top.p1.d, top.p2.d
+top.s
+  comb input
+  read by top.n1, top.p1.oe, top.p2.oe
+top.y0
+  comb connection @15:8 <- top.n2
+top.y1
+  comb assign @21:10 <- top.m1
+top.y2
+  comb connection @23:8 <- top.v
+top.y3
+  comb connection @25:37 <- top.p1.i
+top.y4
+  comb connection @26:38 <- top.p2.i
+top.n1
+  comb assign @17:10 <- (top.a[0] ^ top.s)
+  read by top.n2
+top.n2
+  comb connection @16:8 <- top.n1
+  read by top.y0
+top.m1
+  comb connection @18:14 <- top.u1.p
+  read by top.y1
+top.m2
+  comb connection @19:14 <- top.u2.q
+  read by top.u1.q
+top.m3
+  comb assign @20:10 <- top.a[1]
+  read by top.u2.p
+top.c1
+  comb connection @25:11 <- top.p1.p
+  comb connection @24:8 <- top.c2
+  read by top.c2, top.p1.p
+top.c2
+  comb connection @26:11 <- top.p2.p
+  comb connection @24:8 <- top.c1
+  read by top.c1, top.p2.p
+top.v
+  comb assign @22:14 <- (top.a[2:0] + 1)
+  read by top.y2
+top.p1.p
+  comb assign @9:10 <- (top.p1.oe ? top.p1.d : 1'bz)
+  comb connection @25:11 <- top.c1
+  read by top.c1, top.p1.i
+top.p1.oe
+  comb connection @25:19 <- top.s
+  read by top.p1.p
+top.p1.d
+  comb connection @25:27 <- top.a[2]
+  read by top.p1.p
+top.p1.i
+  comb assign @10:10 <- top.p1.p
+  read by top.y3
+top.p2.p
+  comb assign @9:10 <- (top.p2.oe ? top.p2.d : 1'bz)
+  comb connection @26:11 <- top.c2
+  read by top.c2, top.p2.i
+top.p2.oe
+  comb connection @26:19 <- ~top.s
+  read by top.p2.p
+top.p2.d
+  comb connection @26:28 <- top.a[3]
+  read by top.p2.p
+top.p2.i
+  comb assign @10:10 <- top.p2.p
+  read by top.y4
+top.u1.p
+  comb connection @6:8 <- top.u1.q
+  read by top.m1
+top.u1.q
+  comb connection @18:22 <- top.m2
+  read by top.u1.p
+top.u2.p
+  comb connection @19:22 <- top.m3
+  read by top.u2.q
+top.u2.q
+  comb connection @6:8 <- top.u2.p
+  read by top.m2
+-- tristate --
+top.p1.p <- (top.p1.oe ? top.p1.d : 1'bz)
+top.p2.p <- (top.p2.oe ? top.p2.d : 1'bz)
+-- cones --
+fan-out of top.a: top.y0, top.y1, top.y2, top.y3, top.y4
+fan-out of top.s: top.y0, top.y3, top.y4
+fan-in of top.y0: top.a, top.s
+fan-in of top.y1: top.a
+fan-in of top.y2: top.a
+fan-in of top.y3: top.a, top.s
+fan-in of top.y4: top.a, top.s

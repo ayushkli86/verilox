@@ -79,7 +79,7 @@ const KINDS: &[(SyntaxKind, &str, Outcome)] = &[
     ),
     (Instantiation, "child c (.o(q), .i(a));", Drives("top.c.o")),
     (GateInstantiation, "and (q, a, b);", Drives("top.a & top.b")),
-    (NetAlias, "wire x, y; alias x = y;", Says("W-UNFOLLOWED")),
+    (NetAlias, "alias q = a;", Drives("top.a")),
     (
         FunctionDecl,
         "function f(input x); return x; endfunction assign q = f(a);",
@@ -221,9 +221,9 @@ const FORMS: &[(&str, Outcome)] = &[
     ("pullup (q);", Drives("1'b1")),
     ("pulldown (q);", Drives("1'b0")),
     ("pullup (q); bufif1 (q, a, b);", Says("W-UNFOLLOWED")),
-    ("tran (q, a);", Says("W-UNFOLLOWED")),
+    ("tran (q, a);", Drives("top.a")),
     ("tranif1 (q, a, b);", Says("W-UNFOLLOWED")),
-    ("rtran (q, a);", Says("W-UNFOLLOWED")),
+    ("rtran (q, a);", Drives("top.a")),
     ("nmos (q, a, b);", Drives("top.b ? top.a : 1'bz")),
     ("rpmos (q, a, b);", Drives("top.b ? 1'bz : top.a")),
     (

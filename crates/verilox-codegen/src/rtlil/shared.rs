@@ -86,28 +86,54 @@ pub(super) fn driven_outside(design: &Design, id: InstanceId) -> BTreeMap<Signal
     found
 }
 
-fn names(inst: &Instance, sig: SignalId, name: &str) -> bool {
-    let signal = inst.signals.get(sig.index());
-    signal.is_some_and(|s| s.name == name)
+/// The names of the signals of an instance in `side` of nets that are joined.
+fn nets<'a>(inst: &'a Instance, side: &[Expr]) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    for e in side {
+        driven(e, (0, e.width), &mut |s: SignalId, _: Part| {
+            let signal = inst.signals.get(s.index());
+            found.extend(signal.map(|s| s.name.as_str()));
+        });
+    }
+    found
 }
 
 /// Whether an instance or one below it drives its port `name`.
 pub(super) fn drives(design: &Design, id: InstanceId, name: &str) -> bool {
+    let id = contents(design, id);
     let inst = &design[id];
-    let mut nets = Vec::new();
-    for j in joined(inst).iter().filter(|j| names(inst, j.port, name)) {
-        for e in &j.nets {
-            driven(e, (0, e.width), &mut |s: SignalId, _: Part| nets.push(s));
+    // The nets that are one net with it.
+    let mut names = vec![name];
+    let mut at = 0;
+    while let Some(&name) = names.get(at) {
+        at += 1;
+        for j in joined(inst) {
+            let nets = j.sides.each_ref().map(|side| nets(inst, side));
+            if let Some(own) = nets.iter().position(|side| side.contains(&name)) {
+                let others = nets.iter().skip(1 - own).take(1).flatten();
+                for other in others {
+                    if !names.contains(other) {
+                        names.push(other);
+                    }
+                }
+            }
         }
     }
-    let net = |s: &SignalId| inst.signals.get(s.index()).map(|s| &s.name);
-    if nets.iter().filter_map(net).any(|n| drives(design, id, n)) {
-        return true;
-    }
+    drives_any(design, id, &names)
+}
+
+/// The same without the nets that are one net with it.
+pub(super) fn drives_itself(design: &Design, id: InstanceId, name: &str) -> bool {
+    drives_any(design, id, &[name])
+}
+
+fn drives_any(design: &Design, id: InstanceId, names: &[&str]) -> bool {
+    let id = contents(design, id);
+    let inst = &design[id];
     let mut found = false;
     let mut note = |sig: SignalId, _: Part| {
         let own = inst.signals.get(sig.index());
-        found |= own.is_some_and(|s| sig.instance() == id && s.name == name);
+        found |= own.is_some_and(|s| sig.instance() == id && names.contains(&s.name.as_str()));
     };
     for p in &inst.processes {
         assigned(&p.body, inst, &mut note);

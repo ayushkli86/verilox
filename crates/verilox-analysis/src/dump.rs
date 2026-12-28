@@ -93,7 +93,9 @@ impl Dump<'_> {
                 self.text(" ");
                 self.text(kind.as_str());
             }
-            Origin::PortIn { .. } | Origin::PortOut { .. } => self.text(" connection"),
+            Origin::PortIn { .. } | Origin::PortOut { .. } | Origin::Joined { .. } => {
+                self.text(" connection");
+            }
             Origin::Cell { instance, port } => {
                 self.text(" cell ");
                 self.text(&self.design[*instance].path);

@@ -23,7 +23,7 @@ use crate::range::Range;
 use crate::scope::{Env, Frame, FrameId, ItemUse, Sym};
 use crate::ty::{dim_size, place, Base, Ty, Value, MAX_ELEMENTS};
 use crate::unroll::{effects, forget, guarded, join, roots, set_flag, Jumps};
-use crate::{Direction, InstanceId, Joined};
+use crate::{Direction, InstanceId, Joined, SignalKind};
 
 /// Most elements of an array that an `inside` compares one by one.
 const MAX_SET_ELEMENTS: u32 = 1 << 12;
@@ -2815,8 +2815,7 @@ impl Elab<'_> {
                 if dir == Direction::InOut {
                     let nets = self.lower_lhs(env, &x, dflt);
                     self.instances[cur].joined.push(Joined {
-                        port: SignalId::new(cur, at),
-                        nets,
+                        sides: [vec![own], nets],
                         span: dflt,
                     });
                     return Vec::new();
@@ -2834,6 +2833,19 @@ impl Elab<'_> {
                 vec![continuous(assign, dflt)]
             }
             NetAlias => {
+                let nets: Vec<SyntaxNode> = ast::exprs(node).collect();
+                let nets = nets.iter().map(|n| self.lower_lhs(env, n, dflt));
+                let nets: Vec<Vec<Expr>> = nets.collect();
+                if nets.iter().all(|n| self.are_nets(cur, n)) {
+                    let pairs = nets.iter().zip(nets.iter().skip(1));
+                    self.instances[cur]
+                        .joined
+                        .extend(pairs.map(|(a, b)| Joined {
+                            sides: [a.clone(), b.clone()],
+                            span: dflt,
+                        }));
+                    return Vec::new();
+                }
                 self.diag(
                     Code::Unfollowed,
                     Some(dflt),
@@ -3015,6 +3027,22 @@ impl Elab<'_> {
         }
     }
 
+    /// Whether all of `nets` are bits at fixed places of nets of instance `id`.
+    fn are_nets(&self, id: InstanceId, nets: &[Expr]) -> bool {
+        fn all(e: &Expr, is: &impl Fn(SignalId) -> bool) -> bool {
+            match &e.kind {
+                ExprKind::Signal { signal, .. } => is(*signal),
+                ExprKind::Concat(parts) => parts.iter().all(|e| all(e, is)),
+                _ => false,
+            }
+        }
+        let is_net = |s: SignalId| {
+            let signal = self.instances[id].signals.get(s.index());
+            s.instance() == id && signal.is_some_and(|s| s.kind == SignalKind::Net)
+        };
+        nets.iter().all(|e| all(e, &is_net))
+    }
+
     fn lower_gates(
         &mut self,
         env: &Env,
@@ -3044,6 +3072,29 @@ impl Elab<'_> {
                 .iter()
                 .map(|a| concat(self.lower_lhs(env, a, span), span))
                 .collect();
+            if let (KwTran | KwRtran, [a], [b]) = (kw, outs.as_slice(), ins) {
+                let sides = [vec![a.clone()], self.lower_lhs(env, b, span)];
+                let count = self.array_indices(env, &gi).map_or(1, |v| v.len()).max(1) as u32;
+                let id = self.current();
+                let id = id.filter(|&id| sides.iter().all(|s| self.are_nets(id, s)));
+                if let Some(id) = id {
+                    let sides = sides.map(|s| concat(s, span));
+                    self.check_terminals(sides.iter(), count);
+                    let gates = (0..count).map(|k| Joined {
+                        sides: sides.each_ref().map(|s| vec![terminal(s, count, k)]),
+                        span,
+                    });
+                    let whole = sides.iter().all(|s| s.width == count);
+                    if whole {
+                        let sides = sides.map(|s| vec![s]);
+                        self.instances[id].joined.push(Joined { sides, span });
+                    } else {
+                        let gates: Vec<_> = gates.collect();
+                        self.instances[id].joined.extend(gates);
+                    }
+                    continue;
+                }
+            }
             let ins: Vec<Expr> = ins.iter().map(|a| self.lower_expr(env, a, span)).collect();
             if matches!(kw, KwPullup | KwPulldown) {
                 let level = Bit::from(kw == KwPullup);

@@ -1,5 +1,5 @@
 // @test: codegen
-// @desc: rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tran, alias and a toggling primitive
+// @desc: rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tranif1 and a toggling primitive
 // @lrm: VLX-RTLIL, 9.4.2.3, 9.4.3, 10.6.2, 10.11, 28.8, 28.10, 29.6
 // @top: top
 // @expect: error
@@ -26,7 +26,7 @@ module top (
   child u_child (.d, .q);
   always @(posedge rst) force u_child.q = 1'b0;
   pullup (pad);
-  tran (near, pad);
+  tranif1 (near, pad, d);
   alias alias_y = near;
   udp_toggle u_toggle (t, clk);
 endmodule

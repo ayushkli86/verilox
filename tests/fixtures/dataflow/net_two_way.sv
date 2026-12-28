@@ -1,5 +1,5 @@
 // @test: dataflow
-// @desc: tran gates and alias connect both ways and are followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED
+// @desc: a tranif gate connects both ways and is followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED
 // @lrm: VLX-DATAFLOW, 28.8, 10.11, 6.6.4
 // @top: top
 // @expect: warning

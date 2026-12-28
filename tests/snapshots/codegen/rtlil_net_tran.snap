@@ -1,0 +1,105 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "tran gates join nets: chains, arrays, pads and a module that joins two nets outside"
+input_file: tests/fixtures/codegen/rtlil_net_tran.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire input 2 \s
+  wire output 3 \y0
+  wire output 4 \y1
+  wire width 3 output 5 \y2
+  wire output 6 \y3
+  wire output 7 \y4
+  wire \n1
+  wire \n2
+  wire \m1
+  wire \m2
+  wire \m3
+  wire \c1
+  wire \c2
+  wire width 3 \v
+  wire $xor$1_Y
+  wire width 32 $add$2_Y
+  wire $not$3_Y
+  cell $xor $xor$1
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \a [0]
+    connect \B \s
+    connect \Y $xor$1_Y
+  end
+  cell $add $add$2
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 32
+    parameter \B_WIDTH 32
+    parameter \Y_WIDTH 32
+    connect \A { 29'00000000000000000000000000000 \a [2:0] }
+    connect \B 32'00000000000000000000000000000001
+    connect \Y $add$2_Y
+  end
+  cell \switch \u1
+    connect \p \m1
+    connect \q \m2
+  end
+  cell \switch \u2
+    connect \p \m3
+    connect \q \m2
+  end
+  cell \pad \p1
+    connect \p \c1
+    connect \oe \s
+    connect \d \a [2]
+    connect \i \y3
+  end
+  cell $not $not$3
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \Y $not$3_Y
+  end
+  cell \pad \p2
+    connect \p \c2
+    connect \oe $not$3_Y
+    connect \d \a [3]
+    connect \i \y4
+  end
+  connect \n1 $xor$1_Y
+  connect \m3 \a [1]
+  connect \y1 \m1
+  connect \v $add$2_Y [2:0]
+  connect \n2 \y0
+  connect \n2 \n1
+  connect \y2 \v
+  connect \c1 \c2
+end
+module \pad
+  wire inout 1 \p
+  wire input 2 \oe
+  wire input 3 \d
+  wire output 4 \i
+  wire $mux$1_Y
+  cell $tribuf $tribuf$2
+    parameter \WIDTH 1
+    connect \A \d
+    connect \EN \oe
+    connect \Y \p
+  end
+  connect $mux$1_Y \p
+  connect \i \p
+end
+module \switch
+  wire inout 1 \p
+  wire inout 2 \q
+  connect \q \p
+end

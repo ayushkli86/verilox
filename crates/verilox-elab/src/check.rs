@@ -1532,7 +1532,7 @@ impl Elab<'_> {
             }
         }
         let joined = |s: SignalId| {
-            let mut nets = inst.joined.iter().flat_map(|j| &j.nets);
+            let mut nets = inst.joined.iter().flat_map(|j| j.sides.iter().flatten());
             nets.any(|e| written(e, &width).is_some_and(|w| w.0 == s))
         };
         let outside = |s: SignalId| {

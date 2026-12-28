@@ -717,7 +717,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-105 | `dataflow/clock_iff` | VLX-DATAFLOW, 9.4.2, 9.4.2.3 | 3 | the condition after iff enables the register, and an event control that starts the block of an always is its clock |
 | DF-106 | `dataflow/event_not_followed` | VLX-DATAFLOW, 9.4.2.3, 9.4.3, 15.5.1 | 3 | iff in a list of events, a second event control or a wait in an always block, and an event trigger give an unknown condition or value; W-UNFOLLOWED |
 | DF-107 | `dataflow/pull_weak` | VLX-DATAFLOW, 28.10, 6.6.5 | 3 | pullup, pulldown, tri0 and tri1 are constants on a net without another driver, per bit; with one, or on an inout port, the pull is unknown and is not a second driver; W-UNFOLLOWED |
-| DF-108 | `dataflow/net_two_way` | VLX-DATAFLOW, 28.8, 10.11, 6.6.4 | 3 | tran gates and alias connect both ways and are followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED |
+| DF-108 | `dataflow/net_two_way` | VLX-DATAFLOW, 28.8, 10.11, 6.6.4 | 3 | a tranif gate connects both ways and is followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED |
 | DF-109 | `dataflow/force_release` | VLX-DATAFLOW, 10.6.1, 10.6.2 | 3 | procedural assign and force give an unknown value, also to a signal of another instance; W-UNFOLLOWED for them, deassign and release |
 | DF-110 | `dataflow/udp_unnamed` | VLX-DATAFLOW, 29.8 | 3 | a primitive instance without a name drives its output like a named one |
 | DF-111 | `dataflow/fsm_struct_member` | VLX-DATAFLOW, 6.19, 7.2 | 3 | state machines in members of structures: an enum member loaded with the whole structure, and a member of a nested structure assigned on its own |
@@ -893,7 +893,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | CG-72 | `codegen/emit_udp` | VLX-EMIT, 29.3, 29.7, 29.8 | 3 | elaborated output has the primitives that the design uses, with their delays and initial values, and not the others |
 | CG-73 | `codegen/emit_pulled_net` | VLX-EMIT, 6.6.5, 10.3.4, 10.11, 15.5.1 | 3 | elaborated output keeps the pull of tri0 and tri1 nets as an assignment that gives way to other drivers, and alias and event as written |
 | CG-74 | `codegen/emit_error_copy_type` | VLX-EMIT, 6.19.3, 6.22.2, 7.2, 25.3 | 3 | elaborated output reports an enum variable that copies an interface signal typed by a parameter, and copies between signals of an unpacked structure without a type name; packed ones are fine |
-| CG-75 | `codegen/rtlil_error_not_followed` | VLX-RTLIL, 9.4.2.3, 9.4.3, 10.6.2, 10.11, 28.8, 28.10, 29.6 | 3 | rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tran, alias and a toggling primitive |
+| CG-75 | `codegen/rtlil_error_not_followed` | VLX-RTLIL, 9.4.2.3, 9.4.3, 10.6.2, 10.11, 28.8, 28.10, 29.6 | 3 | rtlil reports what the design does not follow: iff in a list of events, force, a wait in an always block, a pull on a driven net, tranif1 and a toggling primitive |
 | CG-76 | `codegen/rtlil_clock_iff` | VLX-RTLIL, 9.4.2.3 | 3 | rtlil of a clock with iff loads the register only when the condition holds; an event control inside the block is a clock |
 | CG-77 | `codegen/emit_udp_unnamed` | VLX-EMIT, 29.3, 29.8 | 3 | elaborated output keeps a primitive instance without a name, its strengths and its delays |
 | CG-78 | `codegen/rtlil_port_widths` | VLX-RTLIL, 23.3.3, 11.6.1 | 3 | rtlil extends an output port that is narrower than its net with its sign or zeros, and computes a connected expression at the width of the port |
@@ -1139,3 +1139,9 @@ must exist, what it checks. Diagnostic codes in the description are the
 | DF-28037 | `dataflow/block_variable_fork` | VLX-DATAFLOW, 9.3.2, 9.3.5, 23.6 | 3 | a variable of a fork block of another module is not followed; W-UNFOLLOWED |
 | CG-28038 | `codegen/emit_error_port_directions` | VLX-EMIT, 23.2.2.1, 23.3.3.2 | 3 | elaborated output reports a port of several directions that is connected to a variable; E-EMIT-UNSUPPORTED |
 | DF-28039 | `dataflow/block_variable_copies` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | variables of blocks in each of several equal instances |
+| DF-28040 | `dataflow/net_tran` | VLX-DATAFLOW, 28.8, 23.3.3.7 | 3 | tran gates join nets: chains, arrays, pads and a module that joins two nets outside |
+| DF-28041 | `dataflow/net_alias` | VLX-DATAFLOW, 10.11 | 3 | alias joins nets, bit by bit |
+| CG-28042 | `codegen/rtlil_net_tran` | VLX-RTLIL, 28.8, 23.3.3.7 | 3 | tran gates join nets: chains, arrays, pads and a module that joins two nets outside |
+| CG-28043 | `codegen/rtlil_net_alias` | VLX-RTLIL, 10.11 | 3 | alias joins nets, bit by bit |
+| CG-28044 | `codegen/emit_net_tran` | VLX-EMIT, 28.8, 23.3.3.7 | 3 | tran gates join nets: chains, arrays, pads and a module that joins two nets outside |
+| CG-28045 | `codegen/emit_net_alias` | VLX-EMIT, 10.11 | 3 | alias joins nets, bit by bit |

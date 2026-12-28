@@ -125,11 +125,16 @@ fn passed(design: &Design, id: InstanceId) -> HashMap<SignalId, Passed> {
         Some((direction, SignalId::new(id, index)))
     };
     for j in joined(inst) {
-        for e in &j.nets {
-            targets(e, &mut |net| {
-                found.entry(net).or_default().from.push(j.port);
-                found.entry(j.port).or_default().from.push(net);
-            });
+        let nets = j.sides.each_ref().map(|side| {
+            let mut nets = Vec::new();
+            side.iter().for_each(|e| targets(e, &mut |s| nets.push(s)));
+            nets
+        });
+        for &a in &nets[0] {
+            for &b in &nets[1] {
+                found.entry(a).or_default().from.push(b);
+                found.entry(b).or_default().from.push(a);
+            }
         }
     }
     for &c in &inst.children {

@@ -1,0 +1,49 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "alias joins nets, bit by bit"
+input_file: tests/fixtures/dataflow/net_alias.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.n, top.m, top.b1, top.b2, top.c2
+top.s
+  comb input
+  read by top.b1, top.b2
+top.y
+  comb connection @8:3 <- top.n
+top.z
+  comb assign @15:10 <- (top.b2 ^ top.c1)
+top.n
+  [3:2] comb assign @10:10 <- ~top.a[3:2]
+  [1:0] comb connection @8:3 <- top.m[1:0]
+  read by top.y, top.m
+top.m
+  [1:0] comb assign @9:10 <- top.a[1:0]
+  [3:2] comb connection @8:3 <- top.n[3:2]
+  read by top.n
+top.b1
+  comb assign @12:10 <- (top.s ? top.a[0] : 1'bz)
+  comb connection @11:3 <- top.b2
+  read by top.b2
+top.b2
+  comb assign @13:10 <- (top.s ? 1'bz : top.a[1])
+  comb connection @11:3 <- top.b1
+  read by top.z, top.b1
+top.c1
+  comb connection @11:3 <- top.c2
+  read by top.z
+top.c2
+  comb assign @14:10 <- top.a[2]
+  read by top.c1
+-- tristate --
+top.b1 <- (top.s ? top.a[0] : 1'bz)
+top.b2 <- (top.s ? 1'bz : top.a[1])
+-- cones --
+fan-out of top.a: top.y, top.z
+fan-out of top.s: top.z
+fan-in of top.y: top.a
+fan-in of top.z: top.a, top.s

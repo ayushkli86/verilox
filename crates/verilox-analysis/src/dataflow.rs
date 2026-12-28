@@ -43,6 +43,13 @@ pub enum Origin {
         /// Port name.
         port: Arc<str>,
     },
+    /// A net that is one net with others: by a port expression over `inout`
+    /// ports, a `tran` gate or an `alias` in an instance.
+    #[non_exhaustive]
+    Joined {
+        /// Instance that joins the nets.
+        instance: InstanceId,
+    },
     /// A signal of the parent driven by output `port` of `inst`.
     #[non_exhaustive]
     PortOut {
@@ -63,6 +70,16 @@ pub enum Origin {
     MemoryWrite,
     /// A top-level input, driven from outside the design.
     External,
+}
+
+impl Origin {
+    /// Whether the driver is one net with what it reads.
+    pub(crate) fn is_connection(&self) -> bool {
+        matches!(
+            self,
+            Origin::PortIn { .. } | Origin::PortOut { .. } | Origin::Joined { .. }
+        )
+    }
 }
 
 /// What kind of logic a driver is.
@@ -257,6 +274,8 @@ pub struct Dataflow {
     proc_reads: BTreeSet<SignalId>,
     /// Drivers that connections of ports in both directions stand for.
     pub(crate) joints: std::ops::Range<usize>,
+    /// Those among them that bring what drives the rest of a net.
+    pub(crate) from_outside: std::ops::Range<usize>,
     /// Bits connected to black boxes without a known output, which may read
     /// or drive them.
     pub(crate) unknown_pins: BySignal<Ranges>,
@@ -363,13 +382,21 @@ impl Dataflow {
     /// Whether a connection in both directions brings the driver of a port
     /// from the net outside.
     fn is_from_outside(&self, i: usize) -> bool {
-        self.joints.contains(&i) && matches!(self.drivers[i].origin, Origin::PortIn { .. })
+        self.from_outside.contains(&i)
+    }
+
+    /// Whether the driver passes on what drives a port, or a part of a net.
+    fn is_from_inside(&self, i: usize) -> bool {
+        match self.joints.contains(&i) {
+            true => !self.is_from_outside(i),
+            false => matches!(self.drivers[i].origin, Origin::PortOut { .. }),
+        }
     }
 
     /// The signal of a port whose value the driver passes on.
     fn port_behind(&self, i: usize) -> Option<SignalId> {
         let d = &self.drivers[i];
-        let out = matches!(d.origin, Origin::PortOut { .. });
+        let out = self.is_from_inside(i);
         out.then(|| d.value.signals().first().copied())?
     }
 
@@ -390,7 +417,7 @@ impl Dataflow {
         // Outputs connected to each other come back here.
         known.insert(i, Ranges::default());
         let d = &self.drivers[i];
-        let out = matches!(d.origin, Origin::PortOut { .. });
+        let out = self.is_from_inside(i);
         let parts = exec::concat_parts(&d.value).map_or(std::slice::from_ref(&d.value), |p| p.0);
         let mut held = Ranges::default();
         let mut at = d.lsb;
@@ -1413,8 +1440,7 @@ fn check(
             let unknown = df.unknown_pins.contains_key(&sig);
             // A port that nothing behind it reads is no use.
             let only_ports = || {
-                let port =
-                    |d: &Driver| matches!(d.origin, Origin::PortIn { .. } | Origin::PortOut { .. });
+                let port = |d: &Driver| d.origin.is_connection();
                 let mut all = Ranges::default();
                 all.add(0, df.numbers.width(sig).max(1));
                 let others = df.proc_reads.contains(&sig) || task_reads.contains(&sig);
@@ -1522,7 +1548,7 @@ fn used(df: &Dataflow, sig: SignalId, bits: &Ranges, depth: usize, ports: &mut u
         bits.within(e.low, e.end).for_each(|(a, b)| out.add(a, b));
     }
     for d in df.readers_of(sig) {
-        let port = matches!(d.origin, Origin::PortIn { .. } | Origin::PortOut { .. });
+        let port = d.origin.is_connection();
         let read: Vec<(u32, u32)> = match port && depth < DEPTH && *ports < PORTS {
             true => {
                 *ports += 1;

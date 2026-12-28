@@ -96,8 +96,7 @@ module \pads
   connect \d $xor$5_Y
   connect $mux$6_Y \w [0]
   connect \seen [6:1] { \a \b [1] \b [2] \c \w }
-  connect \p [1:0] \b [2:1]
-  connect \p [2] \a
+  connect \p { \a \b [2:1] }
   connect \q [0] \d
   connect \c \q [1]
   connect \r \w

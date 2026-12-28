@@ -1,12 +1,10 @@
 ---
 source: crates/verilox-testkit/src/lib.rs
-description: "tran gates and alias connect both ways and are followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED"
+description: "a tranif gate connects both ways and is followed one way, a trireg net keeps a charge that is not followed; W-UNFOLLOWED"
 input_file: tests/fixtures/dataflow/net_two_way.sv
 ---
 == diagnostics ==
-W-UNFOLLOWED 10:8 'tran' connects both ways, only the way to its first terminal is followed
 W-UNFOLLOWED 11:11 'tranif1' connects both ways, only the way to its first terminal is followed
-W-UNFOLLOWED 13:3 'alias' connects both ways, only the way to the net on the left is followed
 W-UNFOLLOWED 14:3 'trireg' is not followed, the value while nothing drives it is unknown
 == output ==
 -- signals --
@@ -17,11 +15,11 @@ top.en
   comb input
   read by top.z, top.n, top.charge
 top.y
-  comb assign @10:8 <- unknown(top.t)
+  comb connection @10:8 <- top.t
 top.z
   comb assign @11:11 <- unknown(top.t, top.en)
 top.joined
-  comb assign @13:9 <- unknown(top.n)
+  comb connection @13:3 <- top.n
 top.held
   comb assign @16:10 <- top.charge
 top.t

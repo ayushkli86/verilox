@@ -395,13 +395,13 @@ impl BoundPort {
     }
 }
 
-/// LRM 23.2.2.1: a port and the nets of its port expression, which are one net.
+/// Nets that are one net: a port and its port expression (LRM 23.2.2.1), the
+/// terminals of a `tran` (28.8), or two nets of an `alias` (10.11).
 #[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct Joined {
-    pub port: SignalId,
-    /// The nets, the one with the highest bits first.
-    pub nets: Vec<ir::Expr>,
+    /// The nets of each side, the one with the highest bits first.
+    pub sides: [Vec<ir::Expr>; 2],
     pub span: Span,
 }
 
@@ -440,7 +440,7 @@ pub struct Instance {
     pub(crate) open_inputs: Option<bool>,
     /// The interface ports and elements of arrays of them that are bound.
     pub(crate) interface_ports: List<BoundPort>,
-    /// Ports in both directions and the nets that they stand for.
+    /// Nets that are one net.
     pub(crate) joined: Vec<Joined>,
     /// Nets whose drivers combine: `wor`/`trior` (true) and `wand`/`triand`.
     pub(crate) wired: List<(String, bool)>,
@@ -670,7 +670,7 @@ pub mod internal {
     pub use crate::ty::{logic_text, quoted};
     pub use crate::{BoundPort, Item, Joined};
 
-    /// The ports in both directions whose port expressions name other nets.
+    /// The nets of an instance that are one net.
     pub fn joined(inst: &Instance) -> &[Joined] {
         &inst.joined
     }

@@ -1,0 +1,72 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "alias joins nets, bit by bit"
+input_file: tests/fixtures/codegen/rtlil_net_alias.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire width 4 input 1 \a
+  wire input 2 \s
+  wire width 4 output 3 \y
+  wire output 4 \z
+  wire width 4 \n
+  wire width 4 \m
+  wire \b1
+  wire \b2
+  wire \c1
+  wire \c2
+  wire width 2 $not$1_Y
+  wire $mux$2_Y
+  wire $mux$4_Y
+  wire $not$5_Y
+  wire $xor$7_Y
+  cell $not $not$1
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 2
+    parameter \Y_WIDTH 2
+    connect \A \a [3:2]
+    connect \Y $not$1_Y
+  end
+  cell $tribuf $tribuf$3
+    parameter \WIDTH 1
+    connect \A \a [0]
+    connect \EN \s
+    connect \Y \b1
+  end
+  cell $not $not$5
+    parameter \A_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \s
+    connect \Y $not$5_Y
+  end
+  cell $tribuf $tribuf$6
+    parameter \WIDTH 1
+    connect \A \a [1]
+    connect \EN $not$5_Y
+    connect \Y \b2
+  end
+  cell $xor $xor$7
+    parameter \A_SIGNED 0
+    parameter \B_SIGNED 0
+    parameter \A_WIDTH 1
+    parameter \B_WIDTH 1
+    parameter \Y_WIDTH 1
+    connect \A \b2
+    connect \B \c1
+    connect \Y $xor$7_Y
+  end
+  connect \m [1:0] \a [1:0]
+  connect \n [3:2] $not$1_Y
+  connect $mux$2_Y \b1
+  connect $mux$4_Y \b2
+  connect \c2 \a [2]
+  connect \z $xor$7_Y
+  connect \y \n
+  connect \n \m
+  connect { \b1 \c1 } { \b2 \c2 }
+end

@@ -177,6 +177,16 @@ impl Writer<'_> {
         };
         self.item(text);
         self.ready(&n, w);
+        if self.r.below(3) == 0 {
+            let (g, far) = (self.fresh("t"), self.fresh("n"));
+            let near = format!("{n}_net");
+            self.item(format!(
+                "wire {0}{near} = {n}; wire {0}{far}; tran {g} [{1}:0] ({far}, {near});",
+                range(w),
+                w - 1
+            ));
+            self.ready(&far, w);
+        }
     }
 
     fn register(&mut self) {

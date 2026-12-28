@@ -1,0 +1,39 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "tran gates join nets: chains, arrays, pads and a module that joins two nets outside"
+input_file: tests/fixtures/codegen/emit_net_tran.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, input logic s, output wire logic y0, output wire logic y1, output wire logic [2:0] y2, output logic y3, output logic y4);
+  wire logic n1;
+  wire logic n2;
+  wire logic m1;
+  wire logic m2;
+  wire logic m3;
+  wire logic c1;
+  wire logic c2;
+  wire logic [2:0] v;
+  tran (y0, n2);
+  tran (n1, n2);
+  assign n1 = a[0] ^ s;
+  switch u1 (.p(m1), .q(m2));
+  switch u2 (.q(m2), .p(m3));
+  assign m3 = a[1];
+  assign y1 = m1;
+  assign v = a[2:0] + 1;
+  tran g [2:0] (y2, v);
+  tran (c1, c2);
+  pad p1 (.p(c1), .oe(s), .d(a[2]), .i(y3));
+  pad p2 (.p(c2), .oe(~s), .d(a[3]), .i(y4));
+endmodule
+
+module pad (inout logic p, input logic oe, input logic d, output logic i);
+  assign p = oe ? d : 1'bz;
+  assign i = p;
+endmodule
+
+module switch (inout logic p, inout logic q);
+  tran (p, q);
+endmodule

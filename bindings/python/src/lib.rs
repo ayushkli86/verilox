@@ -703,7 +703,7 @@ fn driver(py: Python<'_>, owner: &Py<Design>, d: &analysis::Driver) -> Driver {
         kind: d.kind.as_str(),
         origin: match d.origin {
             Origin::Process { .. } => "process",
-            Origin::PortIn { .. } | Origin::PortOut { .. } => "connection",
+            Origin::PortIn { .. } | Origin::PortOut { .. } | Origin::Joined { .. } => "connection",
             Origin::Cell { .. } => "cell",
             Origin::MemoryWrite => "memory",
             Origin::External => "input",

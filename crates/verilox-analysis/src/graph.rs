@@ -34,6 +34,7 @@ fn origin_text(o: &Origin, design: &Design) -> String {
         } => {
             format!("port {}.{port}", design[*inst].path)
         }
+        Origin::Joined { instance: inst } => format!("joined {}", design[*inst].path),
         Origin::Cell {
             instance: inst,
             port,
