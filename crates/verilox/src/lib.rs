@@ -3,6 +3,7 @@
 //!
 //! # Stability
 //!
+//! The 0.0 releases are previews, and each may change the API. From 0.1.0 on,
 //! verilox follows semantic versioning on four surfaces: the Rust API
 //! reachable from this crate, the Python names declared in the package's
 //! type stub, the JSON documents under their `format` and `schema` keys, and

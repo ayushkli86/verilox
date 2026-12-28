@@ -192,8 +192,9 @@ No. It reads, analyzes, edits and writes designs.
 which job.
 
 **Is the API stable?**
-verilox is before 1.0. `0.1.z` releases stay compatible with each other,
-and `0.2.0` may break the API. See [Stability](docs/src/stability.md).
+The 0.0 releases are previews, and each may change the API. From 0.1.0 on,
+`0.1.z` releases stay compatible with each other, and `0.2.0` may break it.
+See [Stability](docs/src/stability.md).
 
 ## Documentation
 

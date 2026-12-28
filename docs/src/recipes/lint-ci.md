@@ -131,11 +131,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install "verilox~=0.1.0"
+      - run: pip install verilox==0.0.2
       - run: python scripts/lint.py rtl/design.f --accepted rtl/accepted.txt
 ```
 
-`~=0.1.0` takes corrections but no release that could change the interface.
+`==0.0.2` takes no other release, as each 0.0 release may change the interface.
 See [Stability](../stability.md).
 
 Assertions, classes and other verification code are skipped with

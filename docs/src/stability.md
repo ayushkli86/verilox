@@ -1,5 +1,9 @@
 # Stability
 
+The 0.0 releases are previews: each may change anything, so pin one exactly,
+with `verilox==0.0.2` in Python or `verilox = "=0.0.2"` in `Cargo.toml`. What
+this page promises holds from 0.1.0 on.
+
 verilox follows semantic versioning on four surfaces:
 
 1. the Rust API reachable from the `verilox` crate, including the stage

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.0.2"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -16,15 +16,15 @@ categories = ["parser-implementations", "compilers", "development-tools", "scien
 # Internal crates. Dependencies only point downward, in this order:
 # span -> diag -> syntax -> hir -> const -> elab -> analysis -> codegen -> verilox -> cli
 # They call each other's hidden items, so only equal versions fit together.
-verilox-span = { version = "=0.1.0", path = "crates/verilox-span" }
-verilox-diag = { version = "=0.1.0", path = "crates/verilox-diag" }
-verilox-syntax = { version = "=0.1.0", path = "crates/verilox-syntax" }
-verilox-hir = { version = "=0.1.0", path = "crates/verilox-hir" }
-verilox-const = { version = "=0.1.0", path = "crates/verilox-const" }
-verilox-elab = { version = "=0.1.0", path = "crates/verilox-elab" }
-verilox-analysis = { version = "=0.1.0", path = "crates/verilox-analysis" }
-verilox-codegen = { version = "=0.1.0", path = "crates/verilox-codegen" }
-verilox = { version = "=0.1.0", path = "crates/verilox" }
+verilox-span = { version = "=0.0.2", path = "crates/verilox-span" }
+verilox-diag = { version = "=0.0.2", path = "crates/verilox-diag" }
+verilox-syntax = { version = "=0.0.2", path = "crates/verilox-syntax" }
+verilox-hir = { version = "=0.0.2", path = "crates/verilox-hir" }
+verilox-const = { version = "=0.0.2", path = "crates/verilox-const" }
+verilox-elab = { version = "=0.0.2", path = "crates/verilox-elab" }
+verilox-analysis = { version = "=0.0.2", path = "crates/verilox-analysis" }
+verilox-codegen = { version = "=0.0.2", path = "crates/verilox-codegen" }
+verilox = { version = "=0.0.2", path = "crates/verilox" }
 
 # External crates in use. Cargo warns about entries no crate uses.
 rowan = "0.17"

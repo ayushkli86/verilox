@@ -14,12 +14,12 @@ is a modern alternative to Pyverilog that reads SystemVerilog.
 ## Install
 
 ```sh
-pip install "verilox~=0.1.0"
+pip install verilox==0.0.2
 ```
 
 Python 3.10 or newer, with wheels for Linux (x86-64, arm64), macOS (Intel,
-Apple silicon) and Windows (x86-64). `0.y` releases may break the API, so
-pin a compatible one as above.
+Apple silicon) and Windows (x86-64). The 0.0 releases are previews, and each
+may change the API, so pin one as above.
 
 ## Examples
 
