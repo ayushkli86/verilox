@@ -86,7 +86,7 @@ start:
 | `W-SENSITIVITY` | a signal is missing in a sensitivity list |
 | `W-RACE` | two clocked blocks depend on the order in which they run |
 | `W-CASE-COVERED` | a `case` item is never chosen |
-| `W-WIDTH-TRUNC` | an assignment cuts off bits |
+| `W-WIDTH-TRUNC` | an assignment cuts off bits, also in a function or task that is called |
 
 [Diagnostics](https://github.com/ranaumarnadeem/verilox/blob/main/docs/diagnostics.md)
 has all codes. Choose by code and not by the text of a message, which may

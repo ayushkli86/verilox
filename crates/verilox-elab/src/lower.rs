@@ -3211,6 +3211,7 @@ impl Elab<'_> {
             self.fn_names.insert(first, n);
         }
         self.lowered_fns.insert(id, key.clone());
+        self.note_call(node, &frames);
         let f = self.lower_function(node, frames, known, &key, cur)?;
         self.instances[cur].functions.push(f);
         Some(key)

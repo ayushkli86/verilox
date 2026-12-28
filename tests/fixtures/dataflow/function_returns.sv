@@ -17,7 +17,7 @@ module top (input logic [2:0] req, input logic [3:0] a, b, output logic [1:0] fi
   endfunction
   function automatic logic [3:0] low(input logic [7:0] x, input logic all);
     if (!all) return 0;
-    return x;
+    return 4'(x);
   endfunction
   assign first = lowest(req);
   assign z = low({a, b}, req[0]);

@@ -2491,6 +2491,7 @@ impl Elab<'_> {
             }
             return value;
         }
+        self.note_call(f, &def_env.frames);
         let mut fenv = Env {
             locals: vec![frame],
             ..def_env

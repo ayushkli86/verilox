@@ -10,6 +10,7 @@ use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::elab::{truth, Conn, DeclFrom, Elab, Near};
 use crate::eval::{is_assign_op, is_structure, real_function, select_elem, stream_parts, CastTo};
+use crate::inline::body_items;
 use crate::internal::connected;
 use crate::ir::{Expr, ExprKind, ProcessKind, SignalId, Stmt};
 use crate::lower::{flatten, is_relation, takes_type, total_width};
@@ -1965,20 +1966,68 @@ impl Elab<'_> {
         }
     }
 
+    /// The width warnings of a function or task, whose arguments can have
+    /// any value.
+    pub(crate) fn body_widths(&mut self, f: &SyntaxNode, frames: Vec<FrameId>) {
+        let ret = (f.kind() == SyntaxKind::FunctionDecl)
+            .then(|| self.function_return_ty(&frames, f))
+            .filter(|t| t.width() > 0);
+        let mut env = Env {
+            frames,
+            ..Env::default()
+        };
+        let formals = self.formals(&env, f).into_iter().map(|f| (f.name, f.ty));
+        let result = ast::name_of(f).zip(ret.clone());
+        let names = formals.chain(result).collect();
+        push_names(&mut env, names);
+        let unit = std::mem::replace(&mut self.cur_unit, self.lib.unit_of(f));
+        let outer = std::mem::replace(&mut self.fn_result, ret);
+        let mark = self.diags.len();
+        for item in body_items(f) {
+            self.block_item(&mut env, &item);
+        }
+        let found = self.diags.split_off(mark);
+        let widths = found.into_iter().filter(|d| d.code == Code::WidthTrunc);
+        self.diags.extend(widths);
+        self.fn_result = outer;
+        self.cur_unit = unit;
+    }
+
+    fn block_item(&mut self, env: &mut Env, c: &SyntaxNode) {
+        use SyntaxKind::*;
+        match c.kind() {
+            DataDecl => {
+                self.local_decl(env, c);
+                self.initializer_widths(env, c);
+            }
+            ParamDecl => self.local_param(env, c),
+            TypedefDecl => self.local_typedef(env, c),
+            ImportDecl | LetDecl => self.local_names(env, c),
+            Name | EndLabel | Attribute => {}
+            _ => self.stmt(env, c),
+        }
+    }
+
+    fn initializer_widths(&mut self, env: &Env, decl: &SyntaxNode) {
+        for d in ast::children(decl, SyntaxKind::Declarator) {
+            let declared = ast::name_of(&d).and_then(|n| self.lookup(env, &n));
+            let value = ast::last_expr(&d).filter(|_| ast::has_token(&d, SyntaxKind::Eq));
+            if let (Some(Sym::Signal { ty, .. }), Some(r)) = (declared, value) {
+                if self.rvalue(env, &r) {
+                    let span = self.lib.span(&d);
+                    self.width_check(env, &ty, &r, span);
+                }
+            }
+        }
+    }
+
     fn stmt(&mut self, env: &mut Env, s: &SyntaxNode) {
         use SyntaxKind::*;
         match s.kind() {
             SeqBlock | ParBlock => {
                 env.locals.push(Frame::default());
                 for c in s.children() {
-                    match c.kind() {
-                        DataDecl => self.local_decl(env, &c),
-                        ParamDecl => self.local_param(env, &c),
-                        TypedefDecl => self.local_typedef(env, &c),
-                        ImportDecl | LetDecl => self.local_names(env, &c),
-                        Name | EndLabel | Attribute => {}
-                        _ => self.stmt(env, &c),
-                    }
+                    self.block_item(env, &c);
                 }
                 env.locals.pop();
             }
@@ -2137,8 +2186,17 @@ impl Elab<'_> {
                     env.locals.pop();
                 }
             }
+            ReturnStmt => {
+                if let Some(x) = ast::first_expr(s) {
+                    let known = self.rvalue(env, &x);
+                    if let (true, Some(ty)) = (known, self.fn_result.clone()) {
+                        let span = self.lib.span(s);
+                        self.width_check(env, &ty, &x, span);
+                    }
+                }
+            }
             IfStmt | CaseStmt | WhileStmt | DoWhileStmt | RepeatStmt | ForeverStmt | WaitStmt
-            | LabeledStmt | ReturnStmt | CaseItem => {
+            | LabeledStmt | CaseItem => {
                 for c in s.children() {
                     if ast::is_expr(c.kind()) {
                         self.rvalue(env, &c);

@@ -40,6 +40,7 @@ First release, as a Rust crate and a Python package.
   value.
 - The dataflow with some inputs fixed, such as a test mode.
 - Lint for multiple drivers, latches, combinational loops, undriven bits,
+  values that an assignment cuts off, also in called functions and tasks,
   unused signals, incomplete sensitivity lists, `case` items that an earlier
   one covers or no value matches, combinational blocks that read a variable
   before they assign it, blocking assignments that race with another clocked

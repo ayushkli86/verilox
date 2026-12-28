@@ -1,0 +1,16 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "no warning for a function that nothing calls, a branch that a parameter rules out and constants that fit"
+input_file: tests/fixtures/elab/width_functions_fine.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  param WIDE = 1'b0
+  port input a: logic[7:0]
+  port output y: logic[7:0]
+  net a: logic[7:0] width 8
+  var y: logic[7:0] width 8
+-- specializations --
+top WIDE=1'b0: 1

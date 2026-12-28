@@ -7,7 +7,7 @@ module top (input logic m, output logic [3:0] n, y);
     f = 0;
     for (int k = 0; k < 2; k++) begin
       for (int j = 0; j < m; j++) return;
-      f = k + 1;
+      f = 4'(k + 1);
     end
   endtask
   always_comb begin

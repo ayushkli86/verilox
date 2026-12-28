@@ -7,7 +7,7 @@ module top (input logic en, input logic [1:0] m, output logic [1:0] c, r);
   task automatic count(input logic en, input logic [1:0] m, output logic [1:0] r);
     r = 0;
     if (!en) return;
-    for (int k = 0; k < 2; k++) if (m[k]) return; else r = k + 1;
+    for (int k = 0; k < 2; k++) if (m[k]) return; else r = 2'(k + 1);
   endtask
   always_comb begin : search
     c = 0;

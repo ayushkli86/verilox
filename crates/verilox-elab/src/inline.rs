@@ -1106,6 +1106,7 @@ impl Elab<'_> {
         callee: &Callee,
         span: Span,
     ) -> Option<Called> {
+        self.note_call(&callee.node, &callee.frames);
         let effects = self.effects_of(callee);
         let node = &callee.node;
         let open = &self.inlining.open;

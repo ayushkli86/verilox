@@ -1098,3 +1098,5 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-26001 | `elab/pattern_one_item_sign` | 10.9, 11.4.10, 11.8.1 | 2 | one item alone in a pattern keeps its own sign for the operators in it |
 | DF-26002 | `dataflow/readmem_no_file` | VLX-DATAFLOW, 21.4, 12.4 | 3 | a memory file is not read when a constant condition on its name is false |
 | DF-26003 | `dataflow/fsm_casez` | VLX-DATAFLOW, 12.5.1 | 3 | a state machine whose case has wildcards in some labels |
+| EL-28006 | `elab/width_truncation_functions` | VLX-LINT, 13.3, 13.4, 13.4.1 | 2 | a value that a called function or task cuts off warns in an assignment, a return and an initial value; W-WIDTH-TRUNC |
+| EL-28007 | `elab/width_truncation_functions_fine` | VLX-LINT, 13.4, 13.4.1, 11.6 | 2 | no warning for a function that nothing calls, a branch that a parameter rules out and constants that fit |

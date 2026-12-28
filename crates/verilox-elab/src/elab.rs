@@ -337,6 +337,10 @@ pub(crate) struct Elab<'a> {
     /// Items that name a member of an instance still being elaborated, such
     /// as a sibling declared later, lowered again once the design is done.
     deferred: Vec<(Vec<InstanceId>, bool, Env, Deferred)>,
+    /// The functions and tasks that are called, with the instances around the
+    /// first call.
+    bodies: Vec<(Vec<InstanceId>, SyntaxNode, Vec<FrameId>)>,
+    called: HashSet<(SyntaxNode, Vec<FrameId>)>,
     /// Set when a name is missing from an instance still being elaborated.
     pub(crate) later: bool,
     pub(crate) finalizing: bool,
@@ -484,6 +488,8 @@ impl<'a> Elab<'a> {
             headers_read: 0,
             has_port_exprs: false,
             deferred: Vec::new(),
+            bodies: Vec::new(),
+            called: HashSet::new(),
             later: false,
             finalizing: false,
             loop_blocks: 0,
@@ -575,6 +581,13 @@ impl<'a> Elab<'a> {
             }
             self.stack.truncate(self.stack.len() - chain.len());
         }
+        while let Some((chain, node, frames)) = self.bodies.pop() {
+            let outer = self.stack.len();
+            let bare = chain.iter().map(|&i| InstState::bare(i, false));
+            self.stack.extend(bare);
+            self.body_widths(&node, frames);
+            self.stack.truncate(outer);
+        }
         let wrong = self.diags.iter().any(|d| d.severity() == Severity::Error);
         let unknown = self.unknown;
         let guessed = match wrong && !self.unsized_dims.is_empty() {
@@ -609,6 +622,13 @@ impl<'a> Elab<'a> {
     pub fn diag(&mut self, code: Code, span: Option<Span>, message: impl Into<String>) {
         if let Some(span) = span.or(self.fallback) {
             self.diags.push(Diagnostic::new(code, span, message));
+        }
+    }
+
+    pub(crate) fn note_call(&mut self, node: &SyntaxNode, frames: &[FrameId]) {
+        if self.called.insert((node.clone(), frames.to_vec())) {
+            let chain = self.stack.iter().map(|s| s.id).collect();
+            self.bodies.push((chain, node.clone(), frames.to_vec()));
         }
     }
 
