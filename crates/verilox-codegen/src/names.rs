@@ -2,7 +2,9 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use verilox_elab::internal::{around, block_decls, interface_ports, items, position, Item};
+use verilox_elab::internal::{
+    around, block_decls, block_path, interface_ports, items, position, Item,
+};
 use verilox_elab::{Design, InstanceId, ParamValue, Ty, Value};
 use verilox_hir::internal as ast;
 use verilox_hir::{DefKind, Library};
@@ -304,7 +306,14 @@ impl<'a> Known<'a> {
     fn path_text(&self, inst: InstanceId, rel: &str) -> Option<Path> {
         let inst = self.design[inst].module.unwrap_or(inst);
         let own = inst == self.inst;
-        if own && self.objects.contains(rel) || !own && self.design[inst].signal(rel).is_some() {
+        let signal = self.design[inst].signal(rel);
+        if let Some((block, below)) = signal.and_then(block_path) {
+            let block = ident(block);
+            let gap = if block.starts_with('\\') { " " } else { "" };
+            let below: Vec<String> = below.split('.').map(ident).collect();
+            return Some(Path::Name(format!("{block}{gap}.{}", below.join("."))));
+        }
+        if own && self.objects.contains(rel) || !own && signal.is_some() {
             return Some(Path::Name(ident(rel)));
         }
         if self.child_of(inst, rel).is_some() {
@@ -440,6 +449,8 @@ pub(crate) struct ItemNames<'a> {
     types: Types<'a>,
     /// Ports of the child that the item's instance connects.
     pub(crate) ports: Vec<String>,
+    /// Those among them that are 1 or 0 when they are left open.
+    pub(crate) pulled: HashMap<String, &'static str>,
 }
 
 impl<'a> ItemNames<'a> {
@@ -456,6 +467,7 @@ impl<'a> ItemNames<'a> {
             locals: locals(root),
             types: types.at(&item.scope),
             ports: Vec::new(),
+            pulled: HashMap::new(),
         }
     }
 
@@ -698,6 +710,14 @@ impl Rename for ItemNames<'_> {
     fn connection(&self, arg: &SyntaxNode) -> Option<(String, String)> {
         let port = ast::name_of(arg)?;
         Some((ident(&port), self.simple(&port, arg, false)?))
+    }
+
+    fn open(&self, arg: &SyntaxNode) -> Option<&'static str> {
+        let port = ast::name_of(arg).or_else(|| {
+            let before = std::iter::successors(arg.prev_sibling(), |a| a.prev_sibling());
+            self.ports.get(before.count()).cloned()
+        });
+        self.pulled.get(&port?).copied()
     }
 
     fn wildcard(&self, arg: &SyntaxNode) -> Vec<(String, String)> {

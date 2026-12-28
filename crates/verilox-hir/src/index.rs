@@ -82,13 +82,31 @@ impl Tokens {
     }
 }
 
+/// The directives in effect at a declaration.
+#[derive(Clone, Debug)]
+struct Directives {
+    nettype: String,
+    celldefine: bool,
+    drive: Option<bool>,
+}
+
+impl Default for Directives {
+    fn default() -> Directives {
+        Directives {
+            nettype: "wire".to_string(),
+            celldefine: false,
+            drive: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct File {
     file: FileId,
     library: bool,
     green: GreenNode,
     tokens: Arc<Tokens>,
-    states: HashMap<u32, (String, bool)>,
+    states: HashMap<u32, Directives>,
     /// Frees a deep tree; last, so that it is dropped after `green`.
     _deep: DeepTree,
 }
@@ -155,18 +173,15 @@ impl Index {
                     continue;
                 }
                 let start = u32::from(node.text_range().start());
-                let (default_nettype, celldefine) = f
-                    .states
-                    .get(&start)
-                    .cloned()
-                    .unwrap_or_else(|| ("wire".to_string(), false));
+                let state = f.states.get(&start).cloned().unwrap_or_default();
                 let def = Definition {
                     name: name.clone(),
                     kind,
                     node,
                     file: f.file,
-                    default_nettype,
-                    celldefine,
+                    default_nettype: state.nettype,
+                    celldefine: state.celldefine,
+                    unconnected_drive: state.drive,
                     library: f.library,
                 };
                 let names = match kind {
@@ -214,16 +229,15 @@ pub fn with_stack<T: Send>(lib: &Library, f: impl Fn(&Library) -> T + Sync) -> T
     on_large_stack(|| f(&index.library()))
 }
 
-/// `` `default_nettype`` and `` `celldefine`` state at the first token of
+/// The directives in effect at the first token of
 /// each top-level declaration, keyed by the declaration's text offset.
 fn directive_states(
     root: &GreenNode,
     tokens: &Tokens,
     pp: &Preprocessed,
-) -> HashMap<u32, (String, bool)> {
+) -> HashMap<u32, Directives> {
     let mut events = pp.events.iter().peekable();
-    let mut nettype = "wire".to_string();
-    let mut celldefine = false;
+    let mut state = Directives::default();
     let mut out = HashMap::new();
     let mut start = 0u32;
     for child in root.children() {
@@ -237,18 +251,16 @@ fn directive_states(
         };
         while let Some(e) = events.next_if(|e| e.token <= index) {
             match &e.kind {
-                EventKind::DefaultNettype(n) => nettype = n.clone(),
-                EventKind::ResetAll => {
-                    nettype = "wire".to_string();
-                    celldefine = false;
-                }
-                EventKind::CellDefine => celldefine = true,
-                EventKind::EndCellDefine => celldefine = false,
+                EventKind::DefaultNettype(n) => state.nettype.clone_from(n),
+                EventKind::ResetAll => state = Directives::default(),
+                EventKind::CellDefine => state.celldefine = true,
+                EventKind::EndCellDefine => state.celldefine = false,
+                EventKind::UnconnectedDrive(pull) => state.drive = Some(pull == "pull1"),
+                EventKind::NoUnconnectedDrive => state.drive = None,
                 _ => {}
             }
         }
-        out.entry(at)
-            .or_insert_with(|| (nettype.clone(), celldefine));
+        out.entry(at).or_insert_with(|| state.clone());
     }
     out
 }

@@ -1,9 +1,7 @@
 // @test: dataflow
-// @desc: a variable of a named block that is read from outside is reported as not followed
+// @desc: a variable of a named block that is read from outside is a signal
 // @lrm: VLX-DATAFLOW, 23.6
 // @top: top
-// @expect: warning
-// @diag: W-UNFOLLOWED
 module top (input logic [3:0] a, output logic [3:0] y, z);
   always_comb begin : b
     logic [3:0] t;

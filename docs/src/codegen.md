@@ -12,7 +12,8 @@ and keep everything else untouched.
 statement per line, two-space indentation, comments dropped, parentheses
 only where operator precedence needs them, literals and escaped names
 exactly as written, typedef names kept, and non-ANSI module headers
-rewritten as ANSI headers. Macros appear expanded.
+rewritten as ANSI headers, except those with port expressions or with widths
+from a parameter in the body. Macros appear expanded.
 
 **Elaborated design** (`codegen::emit_elaborated`,
 `Design.emit_elaborated()`). One module for all instances with the same

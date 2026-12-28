@@ -3,9 +3,9 @@ use std::collections::{HashMap, HashSet};
 
 use verilox_diag::Diagnostic;
 use verilox_elab::internal::{
-    bits, block_decls, elem_name, interface_ports, is_element_signed, is_packed, items,
-    member_default, name_dims, parts, port_default, position, pull, same_contents, supply, wired,
-    Item,
+    bits, block_decls, block_path, elem_name, interface_ports, is_element_signed, is_packed, items,
+    member_default, name_dims, open_inputs, parts, port_default, position, pull, same_contents,
+    supply, wired, Item,
 };
 use verilox_elab::{
     Attribute, Base, Design, Direction, Instance, InstanceId, InstanceKind, Param, ParamValue,
@@ -518,7 +518,7 @@ fn signals(
     initial: &mut HashMap<String, Vec<Tok>>,
 ) {
     for s in &inst.signals {
-        if inst.port(&s.name).is_some() {
+        if inst.port(&s.name).is_some() || block_path(s).is_some() {
             continue;
         }
         let (t, u) = type_text(&s.ty, &types.around(&s.name));
@@ -729,6 +729,7 @@ fn body(
                 let mut rename = ItemNames::new(known, item, &h, types);
                 if let Some(c) = child {
                     rename.ports = design[c].ports.iter().map(|p| p.name.clone()).collect();
+                    rename.pulled = pulled_inputs(&design[c]);
                 }
                 let mut sub = Printer::new(Some(&rename));
                 attributes(&mut sub, child.map_or(&[], |c| &design[c].attributes));
@@ -747,6 +748,7 @@ fn body(
                     node.children().filter(delay).for_each(|d| sub.node(&d));
                 }
                 sub.node(&h);
+                close_open_inputs(&mut sub, &h, &rename);
                 sub.push(";", SyntaxKind::Semi, SyntaxKind::Instantiation);
                 out.toks.extend(sub.toks);
             }
@@ -801,6 +803,30 @@ fn body(
                 }
                 sub.push(";", SyntaxKind::Semi, SyntaxKind::ContinuousAssign);
             }
+            SyntaxKind::NonAnsiPort => {
+                let (name, inner) = ast::listed_port(&node);
+                let port = inst.port(&name).map(|p| p.direction);
+                if let (Some(x), Some(dir)) = (inner, port) {
+                    let own = |p: &mut Printer| {
+                        p.push(
+                            ident(&name),
+                            ident_kind(&ident(&name)),
+                            SyntaxKind::NameExpr,
+                        );
+                    };
+                    sub.push("assign", SyntaxKind::KwAssign, SyntaxKind::ContinuousAssign);
+                    match dir {
+                        Direction::In => sub.expr(&x, 0),
+                        _ => own(&mut sub),
+                    }
+                    sub.push("=", SyntaxKind::Eq, SyntaxKind::AssignItem);
+                    match dir {
+                        Direction::In => own(&mut sub),
+                        _ => sub.expr(&x, 0),
+                    }
+                    sub.push(";", SyntaxKind::Semi, SyntaxKind::ContinuousAssign);
+                }
+            }
             // Yosys takes no attributes on these.
             SyntaxKind::ContinuousAssign => sub.node(&node),
             _ => annotated(&mut sub, &node),
@@ -808,6 +834,63 @@ fn body(
         out.toks.extend(sub.toks);
     }
     out
+}
+
+/// The input ports that a directive pulls to a value when they are open.
+fn pulled_inputs(child: &Instance) -> HashMap<String, &'static str> {
+    let Some(high) = open_inputs(child) else {
+        return HashMap::new();
+    };
+    let inputs = child.ports.iter().filter(|p| p.direction == Direction::In);
+    let inputs = inputs.filter(|p| port_default(child, &p.name).is_none());
+    let value = if high { "'1" } else { "'0" };
+    inputs.map(|p| (p.name.clone(), value)).collect()
+}
+
+/// Adds the pulled inputs that the instance `h` does not mention to its
+/// connections, whose closing parenthesis is the last token.
+fn close_open_inputs(sub: &mut Printer, h: &SyntaxNode, names: &ItemNames) {
+    let args: Vec<SyntaxNode> = ast::child(h, SyntaxKind::ArgList)
+        .iter()
+        .flat_map(|l| l.children())
+        .collect();
+    let named: HashSet<String> = args.iter().filter_map(ast::name_of).collect();
+    let is_named = args.iter().any(|a| a.kind() != SyntaxKind::OrderedArg);
+    let mut missing: Vec<(&String, Option<&str>)> = match is_named || args.is_empty() {
+        true => names
+            .ports
+            .iter()
+            .filter(|p| !named.contains(*p))
+            .collect::<Vec<_>>(),
+        false => names.ports.iter().skip(args.len()).collect(),
+    }
+    .into_iter()
+    .map(|p| (p, names.pulled.get(p).copied()))
+    .collect();
+    let by_name = is_named || args.is_empty();
+    match by_name {
+        true => missing.retain(|(_, value)| value.is_some()),
+        false => {
+            let last = missing.iter().rposition(|(_, value)| value.is_some());
+            missing.truncate(last.map_or(0, |i| i + 1));
+        }
+    }
+    if missing.is_empty() {
+        return;
+    }
+    let close = sub.toks.pop();
+    for (i, (port, value)) in missing.into_iter().enumerate() {
+        if i > 0 || !args.is_empty() {
+            sub.push(",", SyntaxKind::Comma, SyntaxKind::ArgList);
+        }
+        let value = value.unwrap_or("");
+        let text = match by_name {
+            true => format!(".{} ({value})", ident(port)),
+            false => value.to_string(),
+        };
+        push_text(sub, &text, SyntaxKind::NamedArg);
+    }
+    sub.toks.extend(close);
 }
 
 fn module(

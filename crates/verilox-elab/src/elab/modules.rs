@@ -219,6 +219,7 @@ impl Elab<'_> {
             signals: m.signals.clone(),
             modports: m.modports.clone(),
             port_defaults: m.port_defaults.clone(),
+            open_inputs: m.open_inputs,
             module_attributes: m.module_attributes.clone(),
             module: Some(module),
             ..self.instances[id].clone()

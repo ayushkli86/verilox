@@ -205,7 +205,7 @@ pub(crate) struct InstState {
     defparams: Vec<Defparam>,
     inherited: Inherited,
     ifaces: Bindings,
-    port_order: Vec<(String, Option<Span>)>,
+    port_order: Vec<(String, SyntaxNode)>,
     port_dirs: HashMap<String, Direction>,
     blackboxes: Vec<(Env, SyntaxNode, Vec<InstanceId>)>,
     signal_index: HashMap<String, usize>,
@@ -337,6 +337,8 @@ pub(crate) struct Elab<'a> {
     /// Items that name a member of an instance still being elaborated, such
     /// as a sibling declared later, lowered again once the design is done.
     deferred: Vec<(Vec<InstanceId>, bool, Env, Deferred)>,
+    /// Types and parameters declared outside of modules, with their file.
+    file_names: HashSet<(Option<usize>, String)>,
     /// The functions and tasks that are called, with the instances around the
     /// first call.
     bodies: Vec<(Vec<InstanceId>, SyntaxNode, Vec<FrameId>)>,
@@ -358,6 +360,12 @@ pub(crate) struct Elab<'a> {
     pub(crate) unknown: HashSet<Span>,
     /// The static variables declared in the procedure being lowered.
     pub(crate) statics: Vec<crate::statics::Static>,
+    /// The variables of blocks that the current module reads by their path.
+    pub(crate) shared: Rc<HashSet<Vec<String>>>,
+    pub(crate) shared_in: HashMap<SyntaxNode, Rc<HashSet<Vec<String>>>>,
+    /// The last names of every hierarchical name in the sources, collected
+    /// when a named block declares a variable.
+    pub(crate) paths: Option<Rc<HashSet<Vec<String>>>>,
     /// Instance and position of each `pullup` and `pulldown`.
     pub(crate) pulls: Vec<(InstanceId, Span)>,
     pub(crate) primitives: HashMap<SyntaxNode, Rc<crate::udp::Primitive>>,
@@ -488,6 +496,7 @@ impl<'a> Elab<'a> {
             headers_read: 0,
             has_port_exprs: false,
             deferred: Vec::new(),
+            file_names: HashSet::new(),
             bodies: Vec::new(),
             called: HashSet::new(),
             later: false,
@@ -498,6 +507,9 @@ impl<'a> Elab<'a> {
             once: false,
             unknown: HashSet::new(),
             statics: Vec::new(),
+            shared: Rc::default(),
+            shared_in: HashMap::new(),
+            paths: None,
             pulls: Vec::new(),
             primitives: HashMap::new(),
             instance_limit_reported: false,
@@ -574,6 +586,10 @@ impl<'a> Elab<'a> {
             for (k, &i) in chain.iter().enumerate() {
                 self.stack
                     .push(InstState::bare(i, k == last && nettype_none));
+            }
+            let module = self.instances[chain[last]].definition.clone();
+            if let Some(def) = self.lib.find(&module) {
+                self.find_shared(&def.node);
             }
             match deferred {
                 Deferred::Item(node) => self.check_item(&env, &node),
@@ -904,6 +920,20 @@ impl<'a> Elab<'a> {
         }
     }
 
+    fn check_items(&mut self, id: InstanceId, checks: Vec<(Env, SyntaxNode)>) {
+        for (env, node) in checks {
+            let diags = self.diags.len();
+            let procs = self.instances[id].processes.len();
+            self.later = false;
+            self.check_item(&env, &node);
+            if self.later && !self.finalizing {
+                self.withdraw(diags);
+                self.instances[id].processes.truncate(procs);
+                self.defer(env, Deferred::Item(node));
+            }
+        }
+    }
+
     fn instantiate(&mut self, mut s: Spawn) -> InstanceId {
         let def = s.def;
         let kind = if def.kind == DefKind::Interface {
@@ -941,6 +971,7 @@ impl<'a> Elab<'a> {
         self.prescan_defparams(&env, &nodes);
         self.instances[id].module_attributes = self.attributes(&env, &ast::attributes(&node));
         self.instances[id].definition_span = self.lib.span(&node);
+        self.instances[id].open_inputs = def.unconnected_drive;
 
         let mut body = Vec::new();
         let mut in_header = true;
@@ -1002,11 +1033,21 @@ impl<'a> Elab<'a> {
             self.spawn(&p.env, &p.inst, &p.hier, &p.def);
         }
         drop(awaited);
+        let mut checks = Vec::new();
+        if let Some(st) = self.stack.last_mut() {
+            st.awaited = None;
+            checks = std::mem::take(&mut st.checks);
+        }
+        // What names a variable in a block needs its signal.
+        if self.find_shared(&node) {
+            let (first, rest) = checks
+                .into_iter()
+                .partition(|(_, item)| self.declares_shared(item));
+            checks = rest;
+            self.check_items(id, first);
+        }
         let connections = match self.stack.last_mut() {
-            Some(st) => {
-                st.awaited = None;
-                std::mem::take(&mut st.connections)
-            }
+            Some(st) => std::mem::take(&mut st.connections),
             None => Vec::new(),
         };
         for (env, c) in connections {
@@ -1014,22 +1055,8 @@ impl<'a> Elab<'a> {
                 self.defer(env, Deferred::Connections(c));
             }
         }
-        let checks = self
-            .stack
-            .last_mut()
-            .map(|st| std::mem::take(&mut st.checks))
-            .unwrap_or_default();
-        for (env, node) in checks {
-            let diags = self.diags.len();
-            let procs = self.instances[id].processes.len();
-            self.later = false;
-            self.check_item(&env, &node);
-            if self.later && !self.finalizing {
-                self.withdraw(diags);
-                self.instances[id].processes.truncate(procs);
-                self.defer(env, Deferred::Item(node));
-            }
-        }
+        self.check_items(id, checks);
+        self.shared = Rc::default();
         let blackboxes = self
             .stack
             .last_mut()
@@ -1553,8 +1580,8 @@ impl<'a> Elab<'a> {
             } else {
                 None
             };
-            if record && !specparam {
-                self.declare_once(env, &name, span);
+            if (record || self.stack.is_empty()) && !specparam {
+                self.declare_once(env, &name, Some(&pa), span);
             }
             if is_type {
                 let ty = match ovr {
@@ -1738,15 +1765,28 @@ impl<'a> Elab<'a> {
         ty.name = Some(format!("{}{name}", env.type_prefix));
         ty.name_dims = ty.unpacked.len() as u32;
         self.enum_consts(env, &dt, &ty);
-        if !self.stack.is_empty() {
-            self.declare_once(env, &name, self.lib.span(node));
-        }
+        self.declare_once(env, &name, Some(node), self.lib.span(node));
         self.define(env, name, Sym::Type(ty));
     }
 
     /// Reports a parameter or type whose name its scope declares already.
-    fn declare_once(&mut self, env: &Env, name: &str, span: Option<Span>) {
-        if env.locals.is_empty() && self.redeclared(&env.qualify(name), DeclFrom::Data) {
+    fn declare_once(
+        &mut self,
+        env: &Env,
+        name: &str,
+        node: Option<&SyntaxNode>,
+        span: Option<Span>,
+    ) {
+        let again = match self.stack.is_empty() {
+            false => env.locals.is_empty() && self.redeclared(&env.qualify(name), DeclFrom::Data),
+            // Files are read as one unit, but often meant as one each.
+            true if env.frames == [self.unit] => {
+                let file = node.and_then(|n| self.lib.unit_of(n));
+                !self.file_names.insert((file, name.to_string()))
+            }
+            true => false,
+        };
+        if again {
             let message = format!("'{name}' is already declared in this scope");
             self.diag(Code::Redeclared, span, message);
         }
@@ -1999,6 +2039,7 @@ impl<'a> Elab<'a> {
                     name: rel.clone(),
                     kind,
                     ty: ty.clone(),
+                    in_block: 0,
                     implicit: from == DeclFrom::Implicit,
                     attributes: List::default(),
                     span,
@@ -2120,25 +2161,8 @@ impl<'a> Elab<'a> {
     }
 
     fn non_ansi_list(&mut self, list: &SyntaxNode) {
-        let mut order = Vec::new();
-        for p in ast::children(list, SyntaxKind::NonAnsiPort) {
-            let name = ast::name_of(&p).or_else(|| {
-                ast::first_expr(&p)
-                    .as_ref()
-                    .and_then(|e| ast::path_segments(e).pop())
-            });
-            let Some(name) = name else { continue };
-            let own = ast::first_expr(&p).is_none_or(|e| {
-                e.kind() == SyntaxKind::NameExpr && ast::path_segments(&e) == [name.clone()]
-            });
-            if !own {
-                let message = format!(
-                    "port expression of '{name}' is not followed, its signals are not connected"
-                );
-                self.diag(Code::Unfollowed, self.lib.span(&p), message);
-            }
-            order.push((name, self.lib.span(&p)));
-        }
+        let ports = ast::children(list, SyntaxKind::NonAnsiPort);
+        let order = ports.map(|p| (ast::listed_port(&p).0, p)).collect();
         if let Some(st) = self.stack.last_mut() {
             st.port_order = order;
         }
@@ -2149,7 +2173,16 @@ impl<'a> Elab<'a> {
         let order = st.port_order.clone();
         let dirs = st.port_dirs.clone();
         let id = st.id;
-        for (name, span) in order {
+        for (name, node) in order {
+            // An empty port has no text of its own.
+            let module = self.instances[id].definition_span;
+            let span = self.lib.span(&node).or(module);
+            let (_, inner) = ast::listed_port(&node);
+            if let Some(x) = &inner {
+                if self.linked_port(env, &name, &node, x, &dirs) {
+                    continue;
+                }
+            }
             let dir = dirs.get(&name).copied().unwrap_or(Direction::InOut);
             if dir == Direction::Interface {
                 self.add_port(name, dir, None, List::default(), span);
@@ -2160,20 +2193,63 @@ impl<'a> Elab<'a> {
             let ty = match signal {
                 Some(s) => s.ty.clone(),
                 None => {
-                    let ty = Ty::logic(1, false);
-                    self.declare_signal(
-                        env,
-                        &name,
-                        SignalKind::Net,
-                        ty.clone(),
-                        span,
-                        DeclFrom::Port,
-                    );
+                    let width = inner.as_ref().map_or(1, |x| self.shape(env, x).width);
+                    let ty = Ty::logic(width.max(1), false);
+                    let (kind, from) = (SignalKind::Net, DeclFrom::Port);
+                    self.declare_signal(env, &name, kind, ty.clone(), span, from);
                     ty
                 }
             };
             self.add_port(name, dir, Some(ty), attributes, span);
         }
+    }
+
+    /// A port that stands for the expression `inner` over declared ports: a
+    /// net of its own, which an assignment joins with them. False when that
+    /// is not possible, which is reported.
+    fn linked_port(
+        &mut self,
+        env: &Env,
+        name: &str,
+        node: &SyntaxNode,
+        inner: &SyntaxNode,
+        dirs: &HashMap<String, Direction>,
+    ) -> bool {
+        let span = self.lib.span(node);
+        let mut found = Vec::new();
+        let mut open = vec![inner.clone()];
+        while let Some(e) = open.pop() {
+            match e.kind() {
+                SyntaxKind::ConcatExpr => open.extend(ast::exprs(&e)),
+                SyntaxKind::SelectExpr => open.extend(ast::first_expr(&e)),
+                _ => {
+                    let declared = ast::path_segments(&e).pop().and_then(|n| dirs.get(&n));
+                    found.push(declared.copied().unwrap_or(Direction::InOut));
+                }
+            }
+        }
+        let all = |dir: Direction| !found.is_empty() && found.iter().all(|d| *d == dir);
+        let dir = [Direction::In, Direction::Out]
+            .into_iter()
+            .find(|&d| all(d));
+        let taken = self
+            .current()
+            .is_some_and(|id| self.instances[id].signal(name).is_some());
+        let Some(dir) = dir.filter(|_| !taken) else {
+            let message = format!(
+                "port expression of '{name}' is not followed, its signals are not connected"
+            );
+            self.diag(Code::Unfollowed, span, message);
+            return false;
+        };
+        let whole = Some(inner).filter(|e| e.kind() == SyntaxKind::NameExpr);
+        let ty = whole.and_then(|e| self.expr_ty(env, e));
+        let ty = ty.unwrap_or_else(|| Ty::logic(self.shape(env, inner).width.max(1), false));
+        let (kind, from) = (SignalKind::Net, DeclFrom::Port);
+        self.declare_signal(env, name, kind, ty.clone(), span, from);
+        self.add_port(name.to_string(), dir, Some(ty), List::default(), span);
+        self.record(env, node, true);
+        true
     }
 
     fn add_scope(&mut self, env: &Env, node: &SyntaxNode) {
@@ -2757,13 +2833,7 @@ impl<'a> Elab<'a> {
         }
         if let Some(list) = ast::child(&def.node, SyntaxKind::NonAnsiPortList) {
             return ast::children(&list, SyntaxKind::NonAnsiPort)
-                .filter_map(|p| {
-                    ast::name_of(&p).or_else(|| {
-                        ast::first_expr(&p)
-                            .as_ref()
-                            .and_then(|e| ast::path_segments(e).pop())
-                    })
-                })
+                .map(|p| ast::listed_port(&p).0)
                 .collect();
         }
         Vec::new()

@@ -1126,29 +1126,27 @@ E-PATTERN-COUNT 8:15 assignment pattern has 3 values for 4 elements
 
 Name declared twice in one scope, error.
 
-Example, `tests/fixtures/elab/error_parameter_twice.sv`:
+Example, `tests/fixtures/elab/error_file_typedef_twice.sv`:
 
 ```systemverilog
-module top #(parameter int W = 4) (output logic [7:0] y);
-  localparam int N = 4;
-  localparam int N = 8;
-  typedef logic [3:0] word_t;
-  typedef logic [7:0] word_t;
-  if (1) begin : g
-    localparam int N = 2;
-    typedef logic word_t;
-    word_t x;
-    assign x = N[0];
-  end
-  assign y = 8'(N + W);
+typedef logic [3:0] word_t;
+typedef logic [7:0] word_t;
+parameter int N = 1;
+parameter int N = 2;
+package p; typedef logic [1:0] word_t; endpackage
+module top (output word_t y);
+  typedef logic word_t;
+  word_t one;
+  assign one = 1'b1;
+  assign y = '1;
 endmodule
 ```
 
 Reports:
 
 ```text
-E-REDECLARED 3:18 'N' is already declared in this scope
-E-REDECLARED 5:3 'word_t' is already declared in this scope
+E-REDECLARED 2:1 'word_t' is already declared in this scope
+E-REDECLARED 4:15 'N' is already declared in this scope
 ```
 
 ## `E-VAR-DRIVERS`
@@ -2301,23 +2299,24 @@ W-LOOP-UNROLL 6:5 loop cannot be unrolled, the values it assigns are unknown
 
 Construct whose effect the dataflow does not have, or has only in part, warning.
 
-Example, `tests/fixtures/dataflow/block_variable_outside.sv`:
+Example, `tests/fixtures/dataflow/block_variable_generate_below.sv`:
 
 ```systemverilog
-module top (input logic [3:0] a, output logic [3:0] y, z);
-  always_comb begin : b
-    logic [3:0] t;
-    t = a ^ 4'd3;
-    y = t;
+module leaf (input logic a);
+  if (1) begin : g
+    always_comb begin : b logic t; t = !a; end
   end
-  assign z = b.t;
+endmodule
+module top (input logic a, output logic y);
+  leaf u (.a(a));
+  assign y = u.g.b.t;
 endmodule
 ```
 
 Reports:
 
 ```text
-W-UNFOLLOWED 7:14 'b.t' is not followed, its value is unknown
+W-UNFOLLOWED 8:14 'u.g.b.t' is not followed, its value is unknown
 ```
 
 ## `W-READMEM`

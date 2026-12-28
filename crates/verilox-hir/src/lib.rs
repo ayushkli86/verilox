@@ -94,6 +94,9 @@ pub struct Definition {
     pub default_nettype: String,
     /// Declared between `` `celldefine`` and `` `endcelldefine``.
     pub celldefine: bool,
+    /// The value of input ports that an instance leaves open, declared after
+    /// `` `unconnected_drive``: true for `pull1`.
+    pub unconnected_drive: Option<bool>,
     /// Comes from a library file (`-v`): resolves instances, never a top.
     pub library: bool,
 }

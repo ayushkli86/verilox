@@ -46,6 +46,8 @@ pub(crate) enum Res {
     Block(FrameId, Option<InstanceId>),
     Blocks(Rc<Vec<(i64, FrameId, String)>>, Option<InstanceId>),
     Missing(String),
+    /// The named blocks at a path in the procedures of an instance.
+    Blocked(InstanceId, String),
     /// Resolved to something whose members are not checked.
     Opaque,
 }
@@ -247,6 +249,10 @@ impl Elab<'_> {
             if let Some(found) = self.root_member(e) {
                 return Some(found);
             }
+            if let Some((id, ty)) = self.shared_variable(env, e) {
+                let (dir, id) = (None, Some(id));
+                return Some(Res::Signal { ty, dir, id });
+            }
         }
         match e.kind() {
             SyntaxKind::NameExpr => {
@@ -255,6 +261,7 @@ impl Elab<'_> {
                     (Some(n), None, _) => match self.lookup(env, n) {
                         Some(s) => Some(res_of(s)),
                         None if self.ambiguous(env, n).is_some() => None,
+                        None if self.leads_into_block(env, e) => Some(Res::Opaque),
                         None => {
                             // LRM 23.8: the first name of a hierarchical name.
                             let first = e
@@ -520,6 +527,9 @@ impl Elab<'_> {
                     Some(s) => self.seen_through(via, res_of(s)),
                     None if self.is_unknown_module(id) => Res::Opaque,
                     None => {
+                        if let Some(found) = self.in_block(id, "", name) {
+                            return found;
+                        }
                         if self.stack.iter().any(|st| st.id == id) || self.is_open(id) {
                             self.later = true;
                         }
@@ -532,8 +542,13 @@ impl Elab<'_> {
                     }
                 }
             }
+            Res::Blocked(id, path) => match self.in_block(id, &path, name) {
+                Some(found) => found,
+                None => Res::Missing(format!("'{name}' is not declared in the block '{path}'")),
+            },
             Res::Block(f, via) => match self.frames[f].names.get(name).cloned() {
                 Some(s) => self.seen_through(via, res_of(s)),
+                None if self.is_shared_block(name) => Res::Opaque,
                 None => {
                     // An instance in it may not be elaborated yet.
                     self.later = true;
@@ -1866,7 +1881,8 @@ impl Elab<'_> {
                 continue;
             }
             let unconnected = |me: &mut Self| {
-                if p.direction == Direction::In {
+                let driven = me.instances[child].open_inputs.is_some();
+                if p.direction == Direction::In && !driven {
                     me.diag(
                         Code::Unconnected,
                         hspan,

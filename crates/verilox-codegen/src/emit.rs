@@ -16,14 +16,65 @@ pub fn emit(root: &SyntaxNode) -> String {
 }
 
 fn file(root: &SyntaxNode) -> String {
+    let mut out = String::new();
     let mut p = Printer::new(None);
+    let drives = open_input_directives(root);
+    let mut drive = "`nounconnected_drive";
     for item in root.children() {
+        let start = item.text_range().start().into();
+        let before = drives.partition_point(|(at, _)| *at < start);
+        let now = before.checked_sub(1).map_or(drive, |i| drives[i].1);
+        if now != drive {
+            out.push_str(&layout(&p.toks));
+            out.push_str(&format!("{now}\n"));
+            p = Printer::new(None);
+            drive = now;
+        }
         match item.kind() {
             SyntaxKind::ModuleDecl | SyntaxKind::InterfaceDecl => module(&mut p, &item),
             _ => p.node(&item),
         }
     }
-    layout(&p.toks)
+    out.push_str(&layout(&p.toks));
+    out
+}
+
+/// Where a directive changes the value of open inputs, with the directive.
+fn open_input_directives(root: &SyntaxNode) -> Vec<(u32, &'static str)> {
+    let tokens = root.descendants_with_tokens();
+    let mut tokens = tokens
+        .filter_map(|e| e.into_token())
+        .filter(|t| t.kind() == SyntaxKind::DirectiveTrivia && !t.text().trim().is_empty());
+    let mut out = Vec::new();
+    while let Some(t) = tokens.next() {
+        let now = match t.text() {
+            "`unconnected_drive" => match tokens.next().as_ref().map(|t| t.text()) {
+                Some("pull0") => "`unconnected_drive pull0",
+                Some("pull1") => "`unconnected_drive pull1",
+                _ => continue,
+            },
+            "`nounconnected_drive" | "`resetall" => "`nounconnected_drive",
+            _ => continue,
+        };
+        out.push((t.text_range().start().into(), now));
+    }
+    out
+}
+
+/// Whether the header of `m` can hold the declarations of its ports: each is
+/// a name, and they need no constant that the body declares.
+fn fits_header(m: &SyntaxNode, list: &SyntaxNode) -> bool {
+    let mut ports = ast::children(list, SyntaxKind::NonAnsiPort);
+    let plain = |p: &SyntaxNode| ast::has_expr(p) && ast::listed_port(p).1.is_none();
+    let body: HashSet<String> = ast::children(m, SyntaxKind::ParamDecl)
+        .flat_map(|d| ast::children(&d, SyntaxKind::ParamAssign).collect::<Vec<_>>())
+        .filter_map(|a| ast::name_of(&a))
+        .collect();
+    let mut used = ast::children(m, SyntaxKind::PortDecl)
+        .flat_map(|d| d.descendants().collect::<Vec<_>>())
+        .filter(|n| n.kind() == SyntaxKind::NameExpr)
+        .flat_map(|n| ast::path_segments(&n));
+    ports.all(|p| plain(&p)) && !used.any(|n| body.contains(&n))
 }
 
 fn is_direction(k: SyntaxKind) -> bool {
@@ -70,18 +121,13 @@ fn attributes(node: &SyntaxNode) -> Vec<Tok> {
 }
 
 fn module(p: &mut Printer, m: &SyntaxNode) {
-    let Some(list) = ast::child(m, SyntaxKind::NonAnsiPortList) else {
+    let list = ast::child(m, SyntaxKind::NonAnsiPortList);
+    let Some(list) = list.filter(|l| fits_header(m, l)) else {
         p.node(m);
         return;
     };
     let order: Vec<String> = ast::children(&list, SyntaxKind::NonAnsiPort)
-        .filter_map(|n| {
-            ast::name_of(&n).or_else(|| {
-                ast::first_expr(&n)
-                    .as_ref()
-                    .and_then(|e| ast::path_segments(e).pop())
-            })
-        })
+        .map(|n| ast::listed_port(&n).0)
         .collect();
     let ports: HashSet<&str> = order.iter().map(String::as_str).collect();
     let mut dir: HashMap<String, Vec<Tok>> = HashMap::new();

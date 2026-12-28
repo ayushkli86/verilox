@@ -335,6 +335,9 @@ pub struct Signal {
     pub attributes: List<Attribute>,
     /// Declaration.
     pub span: Span,
+    /// How many of the last names in `name` lead into a named block of a
+    /// procedure that declares it: 2 for `cnt` of `g[0].blk.cnt`.
+    pub(crate) in_block: usize,
 }
 
 /// An instantiated generate block.
@@ -423,6 +426,8 @@ pub struct Instance {
     pub(crate) block_decls: List<Item>,
     /// Values input ports have when they are not connected (LRM 23.2.2.4).
     pub(crate) port_defaults: List<(String, LogicVec)>,
+    /// What `` `unconnected_drive`` gives input ports that are left open.
+    pub(crate) open_inputs: Option<bool>,
     /// The interface ports and elements of arrays of them that are bound.
     pub(crate) interface_ports: List<BoundPort>,
     /// Nets whose drivers combine: `wor`/`trior` (true) and `wand`/`triand`.
@@ -472,6 +477,7 @@ impl Instance {
             items: List::default(),
             block_decls: List::default(),
             port_defaults: List::default(),
+            open_inputs: None,
             interface_ports: List::default(),
             wired: List::default(),
             processes: Vec::new(),
@@ -489,6 +495,19 @@ impl Instance {
     pub(crate) fn default_of(&self, port: &str) -> Option<&LogicVec> {
         let mut defaults = self.port_defaults.iter();
         defaults.find(|(name, _)| name == port).map(|(_, v)| v)
+    }
+
+    /// The value that an input port has when an instance leaves it open.
+    pub(crate) fn open_input(&self, port: &Port) -> Option<LogicVec> {
+        let bit = match self.open_inputs? {
+            true => verilox_const::Bit::One,
+            false => verilox_const::Bit::Zero,
+        };
+        let ty = port
+            .ty
+            .as_ref()
+            .filter(|_| port.direction == Direction::In)?;
+        Some(LogicVec::fill(lower::total_width(ty).max(1), bit))
     }
 
     /// `path`, of something in this instance, seen from it.
@@ -733,6 +752,21 @@ pub mod internal {
     /// The instance at a position in [`Design::instances`].
     pub fn instance_at(position: usize) -> InstanceId {
         InstanceId::from_slot(position)
+    }
+
+    /// The value an input port has when it is not connected.
+    /// The name of a signal as the design writes it: a variable of a block in
+    /// a procedure is named by the path to it.
+    pub fn block_path(signal: &crate::Signal) -> Option<(&str, &str)> {
+        let dots = signal.name.rmatch_indices('.');
+        let at = dots.map(|(i, _)| i).nth(signal.in_block.checked_sub(2)?)?;
+        Some((&signal.name[..at], &signal.name[at + 1..]))
+    }
+
+    /// Whether open input ports of an instance are 1 or 0, when a directive
+    /// says so.
+    pub fn open_inputs(inst: &crate::Instance) -> Option<bool> {
+        inst.open_inputs
     }
 
     /// The value an input port has when it is not connected.

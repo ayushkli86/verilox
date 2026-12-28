@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+use crate::elab_emit::ident;
 use verilox_hir::internal as ast;
 use verilox_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
@@ -14,6 +15,9 @@ pub(crate) trait Rename {
     /// Port and value of an implicit connection `.name`, unless the value
     /// is `name`.
     fn connection(&self, arg: &SyntaxNode) -> Option<(String, String)>;
+    /// The value of an input that the argument `arg` leaves open, when a
+    /// directive gives it one.
+    fn open(&self, arg: &SyntaxNode) -> Option<&'static str>;
     /// The connections of a `.*` whose signal is not named like the port.
     fn wildcard(&self, arg: &SyntaxNode) -> Vec<(String, String)>;
 }
@@ -229,6 +233,21 @@ impl<'r> Printer<'r> {
                     return false;
                 };
                 self.named_arg(port, value);
+            }
+            SyntaxKind::NamedArg | SyntaxKind::OrderedArg if !ast::has_expr(n) => {
+                let Some(value) = r.open(n) else {
+                    return false;
+                };
+                let port = ast::name_of(n);
+                if let Some(port) = &port {
+                    self.push(".", SyntaxKind::Dot, SyntaxKind::NamedArg);
+                    self.ident(ident(port), SyntaxKind::Name);
+                    self.push("(", SyntaxKind::LParen, SyntaxKind::NamedArg);
+                }
+                self.push(value, SyntaxKind::UnbasedUnsized, SyntaxKind::LiteralExpr);
+                if port.is_some() {
+                    self.push(")", SyntaxKind::RParen, SyntaxKind::NamedArg);
+                }
             }
             SyntaxKind::WildcardArg => {
                 for (port, value) in r.wildcard(n) {

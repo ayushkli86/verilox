@@ -1082,7 +1082,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-20013 | `elab/error_function_undeclared` | 13.4, 6.10 | 2 | a name in the body of a function that nothing declares; E-UNDECLARED |
 | EL-20014 | `elab/macro_text_exact` | 22.5.1 | 2 | a macro keeps the spaces and escapes of its text in quotes, pastes the text of a macro, and drops an empty argument |
 | EL-20015 | `elab/parameter_type_dims` | 6.20.1 | 2 | a parameter in a header can have a type name with dimensions |
-| DF-20016 | `dataflow/port_expression_header` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port with an expression in the header of an old module is reported as not followed; W-UNFOLLOWED, W-UNDRIVEN, W-PORT-WIDTH |
+| DF-20016 | `dataflow/port_expression_header` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port of an old header that stands for a port of another name |
 | DF-20017 | `dataflow/undriven_output` | VLX-DATAFLOW, 23.2.2 | 3 | an output of the top module without a driver is reported, a signal on a port that nothing reads is not; W-UNDRIVEN |
 | EL-20018 | `elab/warning_in_dead_branch` | 12.4, 12.5 | 2 | width and select warnings follow constant guards, also with &, and look into case (1) with run-time labels; W-SELECT-RANGE |
 | DF-22001 | `dataflow/case_exclusive_arms` | VLX-DATAFLOW, 12.5 | 3 | arms of a case that leave a variable alone are no condition of its value, arms with a shared label still are |
@@ -1092,7 +1092,7 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-20022 | `elab/error_struct_member` | 7.2 | 2 | a member that a structure does not have; E-UNDECLARED |
 | EL-20023 | `elab/error_unsized_width` | 6.10, 7.4.1 | 2 | an undeclared parameter in a width gives no further reports about widths; E-UNDECLARED |
 | PA-20024 | `parse/error_case_two_defaults` | 12.5 | 1 | a case has one default; E-EXPECTED-TOKEN |
-| DF-20025 | `dataflow/block_variable_outside` | VLX-DATAFLOW, 23.6 | 3 | a variable of a named block that is read from outside is reported as not followed; W-UNFOLLOWED |
+| DF-20025 | `dataflow/block_variable_outside` | VLX-DATAFLOW, 23.6 | 3 | a variable of a named block that is read from outside is a signal |
 | DF-20026 | `dataflow/multi_driver_bits` | VLX-DATAFLOW, 10.3.2 | 3 | the report of a second driver names the bits that both drive; W-MULTI-DRIVER |
 | DF-20027 | `dataflow/case_covered_function` | VLX-DATAFLOW, 12.5, 13.4 | 3 | an item of a case in a function that an earlier one covers; W-CASE-COVERED |
 | EL-26001 | `elab/pattern_one_item_sign` | 10.9, 11.4.10, 11.8.1 | 2 | one item alone in a pattern keeps its own sign for the operators in it |
@@ -1103,3 +1103,16 @@ must exist, what it checks. Diagnostic codes in the description are the
 | EL-28008 | `elab/width_truncation_sized_constant` | VLX-LINT, 5.7.1, 11.6 | 2 | adding or multiplying a constant with its size needs that many bits, one without a size those of its value; W-WIDTH-TRUNC |
 | CG-28009 | `codegen/rtlil_wildcard_in_conditional` | VLX-RTLIL, 11.4.6, 11.4.11, 11.4.13, 11.6 | 3 | rtlil widens a comparison with wildcards or inside with a signal on its right in a branch of a ?: |
 | CG-28010 | `codegen/rtlil_inside_mixed_sign` | VLX-RTLIL, 11.4.13, 11.8.1, 11.6.1 | 3 | one unsigned value in the set makes inside unsigned for all others, down to their operands |
+| EL-28011 | `elab/error_file_typedef_twice` | 6.18, 6.20 | 2 | a type or parameter declared twice at file level is an error, one in a package or module of the same name is not; E-REDECLARED |
+| EL-28013 | `elab/unconnected_drive` | 22.9, 22.3 | 2 | input ports left open have the value that a directive before the module gives them |
+| CG-28014 | `codegen/rtlil_unconnected_drive` | VLX-RTLIL, 22.9, 22.3 | 3 | rtlil gives open inputs the value of a directive |
+| CG-28015 | `codegen/emit_unconnected_drive` | VLX-EMIT, 22.9, 22.3 | 3 | elaborated output connects open inputs to the value of a directive |
+| DF-28016 | `dataflow/port_expressions` | VLX-DATAFLOW, 23.2.2.1 | 3 | ports of a header that stand for parts or groups of declared ports |
+| CG-28017 | `codegen/rtlil_port_expressions` | VLX-RTLIL, 23.2.2.1 | 3 | rtlil joins the ports of a header with the declared ports they stand for |
+| CG-28018 | `codegen/emit_port_expressions` | VLX-EMIT, 23.2.2.1 | 3 | elaborated output joins the ports of a header with the declared ports they stand for |
+| DF-28019 | `dataflow/block_variable_paths` | VLX-DATAFLOW, 9.3.5, 6.21, 23.6 | 3 | variables of named blocks that are read by their path from outside, also in generate loops |
+| CG-28020 | `codegen/rtlil_block_variable_paths` | VLX-RTLIL, 9.3.5, 6.21, 23.6 | 3 | rtlil of variables of named blocks that are read from outside |
+| CG-28021 | `codegen/emit_block_variable_paths` | VLX-EMIT, 9.3.5, 6.21, 23.6 | 3 | elaborated output names variables of blocks by their path |
+| DF-28022 | `dataflow/port_expression_inout` | VLX-DATAFLOW, 23.2.2.1 | 3 | a port expression of inout ports, or of both directions, is not followed; W-UNFOLLOWED, W-UNDRIVEN |
+| DF-28023 | `dataflow/block_variable_other_module` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block that another module reads, below it or above it |
+| DF-28024 | `dataflow/block_variable_generate_below` | VLX-DATAFLOW, 9.3.5, 23.6 | 3 | a variable of a named block in a generate block of another module is not followed; W-UNFOLLOWED |

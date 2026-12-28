@@ -1,0 +1,81 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: rtlil gives open inputs the value of a directive
+input_file: tests/fixtures/codegen/rtlil_unconnected_drive.sv
+---
+== diagnostics ==
+(none)
+== output ==
+autoidx 1
+attribute \top 1
+module \top
+  wire input 1 \p
+  wire width 10 output 2 \y1
+  wire width 4 output 3 \z1
+  wire width 4 output 4 \z2
+  wire width 4 output 5 \z3
+  wire width 4 \n
+  cell \leaf \u
+    connect \a 1'1
+    connect \b 4'1111
+    connect \y \y1 [0]
+    connect \z \z1
+    connect \c 1'1
+    connect \w \y1 [1]
+  end
+  cell \leaf \v
+    connect \a \p
+    connect \b 4'1111
+    connect \y \y1 [2]
+    connect \z \z2
+    connect \c 1'1
+    connect \w \y1 [3]
+  end
+  cell \leaf \x
+    connect \a \p
+    connect \b 4'0101
+    connect \y \y1 [4]
+    connect \z \z3
+    connect \c 1'1
+  end
+  cell \leaf \w0
+    connect \a 1'1
+    connect \b 4'0011
+    connect \y \y1 [5]
+    connect \c \p
+    connect \w \y1 [6]
+  end
+  cell \low \l
+    connect \a 1'0
+    connect \y \y1 [7]
+  end
+  cell \low \m
+    connect \a 1'0
+    connect \y \y1 [8]
+  end
+  cell \plain \q
+    connect \a \p
+    connect \y \y1 [9]
+  end
+end
+module \low
+  wire input 1 \a
+  wire output 2 \y
+  connect \y \a
+end
+module \plain
+  wire input 1 \a
+  wire output 2 \y
+  connect \y \a
+end
+module \leaf
+  wire input 1 \a
+  wire width 4 input 2 \b
+  wire output 3 \y
+  wire width 4 output 4 \z
+  wire input 5 \c
+  wire output 6 \w
+  connect \y \a
+  connect \z \b
+  connect \w \c
+end

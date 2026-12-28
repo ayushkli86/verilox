@@ -121,9 +121,15 @@ for path in [
 "no signal or bits 'top.tab[2]' in the design"
 ```
 
-Variables that a procedure, a named block or a function declares have none
-either. verilox puts their values into the signals that use them. Parameters
-are in `Instance.parameters` and `localparams`.
+Variables that a procedure or a function declares have none either. verilox
+puts their values into the signals that use them. A variable that an `always`
+block keeps from one run to the next, or that the module reads from outside of
+its named block, is a signal with the name of the block in its path, such as
+`top.blk.count`. Parameters are in `Instance.parameters` and `localparams`.
+
+A port of an old-style header can stand for an expression, as in
+`module m({a, b}, .lo(d[3:0]))`. Such a port has a signal of its own, `lo`, or
+`port$1` by its position when it has no name.
 
 `Design.signal` and the queries of the dataflow raise `KeyError` for a name
 that does not exist. `Design.instance` returns `None`.

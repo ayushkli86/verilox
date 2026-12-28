@@ -1,0 +1,52 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output joins the ports of a header with the declared ports they stand for
+input_file: tests/fixtures/codegen/emit_port_expressions.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [2:0] p, input logic [3:0] q, input logic [3:0] r, input logic t, output wire logic y1, output wire logic y2, output wire logic [2:0] s1, output wire logic [2:0] s2, output wire logic [1:0] o1, output wire logic o2);
+  leaf__W_2 u (p, q, r, t, y1,, s1, o1, o2);
+  leaf__W_3 v ({p, t}, q, r, t, y2,, s2[2:0]);
+endmodule
+
+module leaf__W_2 (input logic [2:0] port$1, input logic [3:0] c, input logic [3:0] port$3, input logic e, output wire logic y, inout logic port$6, output wire logic [2:0] r, output wire logic [1:0] port$8, output wire logic port$9);
+  localparam logic signed [31:0] W = 2;
+  wire logic [1:0] a;
+  wire logic b;
+  wire logic [7:0] d;
+  wire logic [2:0] s;
+  wire logic o1;
+  wire logic [1:0] o2;
+  assign y = ^a ^ b & ^d ^ e;
+  assign s = 3'({a, b});
+  assign o1 = d[7];
+  assign o2 = d[1:0];
+  assign {a, b} = port$1;
+  assign d[3:0] = c;
+  assign d[7:4] = port$3;
+  assign r = s;
+  assign port$8 = {o1, o2[1]};
+  assign port$9 = o2[0];
+endmodule
+
+module leaf__W_3 (input logic [3:0] port$1, input logic [3:0] c, input logic [3:0] port$3, input logic e, output wire logic y, inout logic port$6, output wire logic [2:0] r, output wire logic [1:0] port$8, output wire logic port$9);
+  localparam logic signed [31:0] W = 3;
+  wire logic [2:0] a;
+  wire logic b;
+  wire logic [7:0] d;
+  wire logic [2:0] s;
+  wire logic o1;
+  wire logic [1:0] o2;
+  assign y = ^a ^ b & ^d ^ e;
+  assign s = 3'({a, b});
+  assign o1 = d[7];
+  assign o2 = d[1:0];
+  assign {a, b} = port$1;
+  assign d[3:0] = c;
+  assign d[7:4] = port$3;
+  assign r = s;
+  assign port$8 = {o1, o2[1]};
+  assign port$9 = o2[0];
+endmodule

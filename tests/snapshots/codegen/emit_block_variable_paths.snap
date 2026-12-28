@@ -1,0 +1,48 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output names variables of blocks by their path
+input_file: tests/fixtures/codegen/emit_block_variable_paths.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic clk, input logic [3:0] a, input logic s, output logic [3:0] y, output logic [3:0] z, output logic [3:0] w, output logic [3:0] v, output logic [1:0] p);
+  logic [3:0] \g[0].r ;
+  logic [3:0] \g[1].r ;
+  assign p[0] = \g[0].blk .inner.n [0];
+  always_ff @(posedge clk) begin : \g[0].blk
+    logic [3:0] cnt;
+    if (s) cnt = cnt + a + 0;
+    begin : inner
+      logic [3:0] n;
+      n = cnt ^ \g[0].r ;
+      \g[0].r <= n;
+    end
+  end
+  assign p[1] = \g[1].blk .inner.n [1];
+  always_ff @(posedge clk) begin : \g[1].blk
+    logic [3:0] cnt;
+    if (s) cnt = cnt + a + 1;
+    begin : inner
+      logic [3:0] n;
+      n = cnt ^ \g[1].r ;
+      \g[1].r <= n;
+    end
+  end
+  assign y = \g[0].blk .cnt ;
+  assign z = \g[1].blk .inner.n ;
+  child u (.d(c.m), .q(w));
+  always_comb begin : c
+    logic [3:0] m;
+    m = a + 1;
+  end
+  always_latch begin : l
+    logic [3:0] k;
+    if (s) k = a;
+  end
+  assign v = l.k;
+endmodule
+
+module child (input logic [3:0] d, output logic [3:0] q);
+  assign q = ~d;
+endmodule

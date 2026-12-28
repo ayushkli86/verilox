@@ -215,7 +215,9 @@ release X.Y.Z:
    `bindings/python/Cargo.toml`, then build once in the root,
    `bindings/python` and `fuzz` so the lockfiles follow.
 2. Move the changelog's Unreleased entries under `## X.Y.Z - YYYY-MM-DD`.
-3. Commit, push to `main` and wait for CI.
+3. Commit, push to `main` and wait for CI. Then run the CI workflow by hand on
+   the same commit and wait for its corpus, proofs and fuzz jobs, which a push
+   leaves out.
 4. `git tag -a vX.Y.Z -m "verilox X.Y.Z"` and `git push origin vX.Y.Z`.
 
 The Release workflow checks that the tag is on `main` and matches the

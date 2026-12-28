@@ -144,6 +144,23 @@ pub fn name_of(node: &SyntaxNode) -> Option<String> {
     green_name(name).map(str::to_string)
 }
 
+/// The name of a port in a header without declarations, and the expression
+/// inside the module that it stands for unless that is a signal of the same
+/// name (LRM 23.2.2.1). A port without a name gets one from its position.
+pub fn listed_port(port: &SyntaxNode) -> (String, Option<SyntaxNode>) {
+    let inner = first_expr(port);
+    let plain = inner.as_ref().filter(|e| e.kind() == SyntaxKind::NameExpr);
+    let plain = plain.map(path_segments).filter(|p| p.len() == 1);
+    let plain = plain.and_then(|mut p| p.pop());
+    let name = name_of(port).or_else(|| plain.clone()).unwrap_or_else(|| {
+        let before = std::iter::successors(port.prev_sibling(), |p| p.prev_sibling());
+        let before = before.filter(|p| p.kind() == SyntaxKind::NonAnsiPort);
+        format!("port${}", before.count() + 1)
+    });
+    let same = plain.as_ref() == Some(&name);
+    (name, inner.filter(|_| !same))
+}
+
 /// Identifier tokens of a direct name or `ScopedName` child, as segments:
 /// `a` gives `["a"]`, `p::a` gives `["p", "a"]`.
 pub fn path_segments(node: &SyntaxNode) -> Vec<String> {

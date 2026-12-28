@@ -1,0 +1,23 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: a variable of a named block in a generate block of another module is not followed
+input_file: tests/fixtures/dataflow/block_variable_generate_below.sv
+---
+== diagnostics ==
+N-UNUSED 9:33 'top.u.g.b.t' is driven but never read
+W-UNFOLLOWED 14:14 'u.g.b.t' is not followed, its value is unknown
+== output ==
+-- signals --
+top.a
+  comb input
+  read by top.u.a
+top.y
+  comb assign @14:10 <- unknown()
+top.u.a
+  comb connection @13:11 <- top.a
+  read by top.u.g.b.t
+top.u.g.b.t
+  comb always_comb @9:5 <- !top.u.a
+-- cones --
+fan-out of top.a: (none)
+fan-in of top.y: (none)

@@ -1854,6 +1854,16 @@ impl Elab<'_> {
             }
             return Some(found);
         }
+        if let Some((sig, ty)) = self.shared_variable(env, e) {
+            let width = total_width(&ty);
+            return Some(Target::Bits {
+                home: Home::Signal(sig),
+                width,
+                root: width,
+                ty,
+                lsb: 0,
+            });
+        }
         match e.kind() {
             NameExpr => match self.resolve(env, e) {
                 Some(Res::Signal { ty, id, .. }) => {
@@ -2782,6 +2792,38 @@ impl Elab<'_> {
             }
             GateInstantiation => self.lower_gates(env, node, dflt, &scope),
             HierInstance => self.lower_primitive(env, node, dflt, &scope),
+            NonAnsiPort => {
+                let (name, inner) = ast::listed_port(node);
+                let port = self.instances[cur].port(&name).map(|p| p.direction);
+                let signal = self.instances[cur]
+                    .signals
+                    .iter()
+                    .position(|s| s.name == name);
+                let (Some(x), Some(dir), Some(at)) = (inner, port, signal) else {
+                    return Vec::new();
+                };
+                let ty = self.instances[cur].signals[at].ty.clone();
+                let own = Expr {
+                    kind: ExprKind::Signal {
+                        signal: SignalId::new(cur, at),
+                        lsb: 0,
+                    },
+                    width: total_width(&ty),
+                    signed: ty.signed && ty.unpacked.is_empty(),
+                    span: dflt,
+                };
+                let (lhs, rhs) = match dir {
+                    Direction::In => (self.lower_lhs(env, &x, dflt), own),
+                    _ => (vec![own], self.lower_expr(env, &x, dflt)),
+                };
+                let assign = Stmt::Assign {
+                    lhs,
+                    rhs,
+                    blocking: true,
+                    span: dflt,
+                };
+                vec![continuous(assign, dflt)]
+            }
             NetAlias => {
                 self.diag(
                     Code::Unfollowed,
@@ -3816,6 +3858,12 @@ impl Elab<'_> {
         for p in &ports {
             let conn = conns.get(&p.name);
             let span = conn.and_then(|c| c.span).unwrap_or(dflt);
+            let constant = |v: LogicVec| Expr {
+                width: v.width(),
+                signed: v.is_signed(),
+                kind: ExprKind::Const(v),
+                span,
+            };
             let expr = match conn {
                 Some(Conn { expr: Some(x), .. }) => {
                     let width = p.ty.as_ref().map_or(0, total_width);
@@ -3837,18 +3885,17 @@ impl Elab<'_> {
                         _ => self.lower_sized(env, x, span, width),
                     })
                 }
-                None => self.instances[first].default_of(&p.name).map(|v| Expr {
-                    width: v.width(),
-                    signed: v.is_signed(),
-                    kind: ExprKind::Const(v.clone()),
-                    span,
-                }),
+                None => {
+                    let child = &self.instances[first];
+                    let given = child.default_of(&p.name).cloned();
+                    given.or_else(|| child.open_input(p)).map(constant)
+                }
                 Some(Conn {
                     expr: None,
                     implicit: true,
                     ..
                 }) => self.implicit_connection(env, &p.name, span),
-                _ => None,
+                _ => self.instances[first].open_input(p).map(constant),
             };
             let width = p.ty.as_ref().map_or(0, total_width);
             list.push((

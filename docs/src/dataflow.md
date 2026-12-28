@@ -90,6 +90,9 @@ signals had before the process ran.
   `iff` in a list of
   events, and an event control or `wait` after the start of an `always`
   block. `tran` gates and `alias` are followed one way.
+- A variable of a named block that is in a generate block of another module, as
+  in `u.g.blk.count`, and a port expression over `inout` ports are not followed,
+  with `W-UNFOLLOWED`.
 
 Registers are reported with their clock, asynchronous reset (a condition that
 an edge of the sensitivity list makes true and that loads a constant),

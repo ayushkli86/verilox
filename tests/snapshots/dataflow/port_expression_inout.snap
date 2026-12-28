@@ -1,0 +1,29 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a port expression of inout ports, or of both directions, is not followed"
+input_file: tests/fixtures/dataflow/port_expression_inout.sv
+---
+== diagnostics ==
+W-UNFOLLOWED 8:13 port expression of 'p' is not followed, its signals are not connected
+W-UNFOLLOWED 8:25 port expression of 'q' is not followed, its signals are not connected
+W-UNDRIVEN 10:9 'top.u.c' is read but never driven
+N-UNUSED 11:10 'top.u.d' is driven but never read
+== output ==
+-- signals --
+top.p
+  comb input
+  read by top.u.p
+top.q
+  comb input
+  read by top.u.q
+top.u.c
+  read by top.u.d
+top.u.d
+  comb assign @12:10 <- top.u.c
+top.u.p
+  comb connection @15:11 <- top.p
+top.u.q
+  comb connection @15:18 <- top.q
+-- cones --
+fan-in of top.p: (none)
+fan-in of top.q: (none)

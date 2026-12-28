@@ -1,0 +1,32 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: elaborated output connects open inputs to the value of a directive
+input_file: tests/fixtures/codegen/emit_unconnected_drive.sv
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic p, output wire logic [9:0] y1, output wire logic [3:0] z1, output wire logic [3:0] z2, output wire logic [3:0] z3);
+  wire logic [3:0] n;
+  leaf u (.a('1), .y(y1[0]), .z(z1), .w(y1[1]), .b ('1), .c ('1));
+  leaf v (p, '1, y1[2], z2, '1, y1[3]);
+  leaf x (p, 4'd5, y1[4], z3, '1);
+  leaf w0 (.b(4'd3), .y(y1[5]), .c(p), .w(y1[6]), .a ('1));
+  low l (.y(y1[7]), .a ('0));
+  low m ('0, y1[8]);
+  plain q (.a(p), .y(y1[9]));
+endmodule
+
+module low (input logic a, output wire logic y);
+  assign y = a;
+endmodule
+
+module plain (input logic a, output wire logic y);
+  assign y = a;
+endmodule
+
+module leaf (input logic a, input logic [3:0] b, output wire logic y, output wire logic [3:0] z, input logic c, output wire logic w);
+  assign y = a;
+  assign z = b;
+  assign w = c;
+endmodule

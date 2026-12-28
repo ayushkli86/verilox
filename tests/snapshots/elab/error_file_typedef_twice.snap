@@ -1,0 +1,15 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "a type or parameter declared twice at file level is an error, one in a package or module of the same name is not"
+input_file: tests/fixtures/elab/error_file_typedef_twice.sv
+---
+== diagnostics ==
+E-REDECLARED 8:1 'word_t' is already declared in this scope
+E-REDECLARED 10:15 'N' is already declared in this scope
+== output ==
+top (module top)
+  port output y: word_t
+  var y: word_t width 8
+  var one: top.word_t width 1
+-- specializations --
+top: 1

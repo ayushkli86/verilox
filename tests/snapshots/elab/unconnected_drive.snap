@@ -1,0 +1,92 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: input ports left open have the value that a directive before the module gives them
+input_file: tests/fixtures/elab/unconnected_drive.sv
+---
+== diagnostics ==
+(none)
+== output ==
+top (module top)
+  port input p: logic
+  port output y1: logic[9:0]
+  port output z1: logic[3:0]
+  port output z2: logic[3:0]
+  port output z3: logic[3:0]
+  net p: logic width 1
+  net y1: logic[9:0] width 10
+  net z1: logic[3:0] width 4
+  net z2: logic[3:0] width 4
+  net z3: logic[3:0] width 4
+  net n: logic[3:0] width 4
+top.l (module low)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  net y: logic width 1
+top.m (module low)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  net y: logic width 1
+top.q (module plain)
+  port input a: logic
+  port output y: logic
+  net a: logic width 1
+  net y: logic width 1
+top.u (module leaf)
+  port input a: logic
+  port input b: logic[3:0]
+  port output y: logic
+  port output z: logic[3:0]
+  port input c: logic
+  port output w: logic
+  net a: logic width 1
+  net b: logic[3:0] width 4
+  net y: logic width 1
+  net z: logic[3:0] width 4
+  net c: logic width 1
+  net w: logic width 1
+top.v (module leaf)
+  port input a: logic
+  port input b: logic[3:0]
+  port output y: logic
+  port output z: logic[3:0]
+  port input c: logic
+  port output w: logic
+  net a: logic width 1
+  net b: logic[3:0] width 4
+  net y: logic width 1
+  net z: logic[3:0] width 4
+  net c: logic width 1
+  net w: logic width 1
+top.w0 (module leaf)
+  port input a: logic
+  port input b: logic[3:0]
+  port output y: logic
+  port output z: logic[3:0]
+  port input c: logic
+  port output w: logic
+  net a: logic width 1
+  net b: logic[3:0] width 4
+  net y: logic width 1
+  net z: logic[3:0] width 4
+  net c: logic width 1
+  net w: logic width 1
+top.x (module leaf)
+  port input a: logic
+  port input b: logic[3:0]
+  port output y: logic
+  port output z: logic[3:0]
+  port input c: logic
+  port output w: logic
+  net a: logic width 1
+  net b: logic[3:0] width 4
+  net y: logic width 1
+  net z: logic[3:0] width 4
+  net c: logic width 1
+  net w: logic width 1
+-- specializations --
+top: 1
+low: 2
+plain: 1
+leaf: 4

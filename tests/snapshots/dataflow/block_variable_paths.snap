@@ -1,0 +1,77 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "variables of named blocks that are read by their path from outside, also in generate loops"
+input_file: tests/fixtures/dataflow/block_variable_paths.sv
+---
+== diagnostics ==
+(none)
+== output ==
+-- signals --
+top.clk
+  comb input
+  read by event control
+top.a
+  comb input
+  read by top.g[0].r, top.g[1].r, top.g[0].blk.cnt, top.g[0].blk.inner.n, top.g[1].blk.cnt, top.g[1].blk.inner.n, top.c.m, top.l.k
+top.s
+  comb input
+  read by top.g[0].r, top.g[1].r, top.g[0].blk.cnt, top.g[0].blk.inner.n, top.g[1].blk.cnt, top.g[1].blk.inner.n, top.l.k
+top.y
+  comb assign @15:10 <- top.g[0].blk.cnt
+top.z
+  comb assign @15:35 <- top.g[1].blk.inner.n
+top.w
+  comb connection @16:21 <- top.u.q
+top.v
+  comb assign @19:10 <- top.l.k
+top.p
+  [0] comb assign @9:12 <- top.g[0].blk.inner.n[0]
+  [1] comb assign @9:12 <- top.g[1].blk.inner.n[1]
+top.g[0].r
+  register always_ff @10:5 <- ((top.s ? ((top.g[0].blk.cnt + top.a) + 0) : top.g[0].blk.cnt)[3:0] ^ top.g[0].r)
+  read by top.g[0].r, top.g[0].blk.inner.n
+top.g[1].r
+  register always_ff @10:5 <- ((top.s ? ((top.g[1].blk.cnt + top.a) + 1) : top.g[1].blk.cnt)[3:0] ^ top.g[1].r)
+  read by top.g[1].r, top.g[1].blk.inner.n
+top.g[0].blk.cnt
+  register always_ff @10:5 <- (top.s ? ((top.g[0].blk.cnt + top.a) + 0) : hold)
+  read by top.y, top.g[0].r, top.g[0].blk.cnt, top.g[0].blk.inner.n
+top.g[0].blk.inner.n
+  register always_ff @10:5 <- ((top.s ? ((top.g[0].blk.cnt + top.a) + 0) : top.g[0].blk.cnt)[3:0] ^ top.g[0].r)
+  read by top.p
+top.g[1].blk.cnt
+  register always_ff @10:5 <- (top.s ? ((top.g[1].blk.cnt + top.a) + 1) : hold)
+  read by top.g[1].r, top.g[1].blk.cnt, top.g[1].blk.inner.n
+top.g[1].blk.inner.n
+  register always_ff @10:5 <- ((top.s ? ((top.g[1].blk.cnt + top.a) + 1) : top.g[1].blk.cnt)[3:0] ^ top.g[1].r)
+  read by top.z, top.p
+top.c.m
+  comb always_comb @17:3 <- (top.a + 1)
+  read by top.u.d
+top.l.k
+  latch always_latch @18:3 <- (top.s ? top.a : hold)
+  read by top.v
+top.u.d
+  comb connection @16:12 <- top.c.m
+  read by top.u.q
+top.u.q
+  comb assign @5:65 <- ~top.u.d
+  read by top.w
+-- registers --
+top.g[0].r: clock posedge top.clk, next ((top.s ? ((top.g[0].blk.cnt + top.a) + 0) : top.g[0].blk.cnt)[3:0] ^ top.g[0].r)
+top.g[0].blk.cnt: clock posedge top.clk, enable top.s, next ((top.g[0].blk.cnt + top.a) + 0)
+top.g[0].blk.inner.n: clock posedge top.clk, next ((top.s ? ((top.g[0].blk.cnt + top.a) + 0) : top.g[0].blk.cnt)[3:0] ^ top.g[0].r)
+top.g[1].r: clock posedge top.clk, next ((top.s ? ((top.g[1].blk.cnt + top.a) + 1) : top.g[1].blk.cnt)[3:0] ^ top.g[1].r)
+top.g[1].blk.cnt: clock posedge top.clk, enable top.s, next ((top.g[1].blk.cnt + top.a) + 1)
+top.g[1].blk.inner.n: clock posedge top.clk, next ((top.s ? ((top.g[1].blk.cnt + top.a) + 1) : top.g[1].blk.cnt)[3:0] ^ top.g[1].r)
+-- latches --
+top.l.k: (top.s ? top.a : hold)
+-- cones --
+fan-out of top.clk: top.g[0].r, top.g[1].r, top.g[0].blk.cnt, top.g[0].blk.inner.n, top.g[1].blk.cnt, top.g[1].blk.inner.n
+fan-out of top.a: top.w, top.v, top.g[0].r, top.g[1].r, top.g[0].blk.cnt, top.g[0].blk.inner.n, top.g[1].blk.cnt, top.g[1].blk.inner.n
+fan-out of top.s: top.v, top.g[0].r, top.g[1].r, top.g[0].blk.cnt, top.g[0].blk.inner.n, top.g[1].blk.cnt, top.g[1].blk.inner.n
+fan-in of top.y: top.g[0].blk.cnt
+fan-in of top.z: top.g[1].blk.inner.n
+fan-in of top.w: top.a
+fan-in of top.v: top.a, top.s
+fan-in of top.p: top.g[0].blk.inner.n, top.g[1].blk.inner.n

@@ -12,17 +12,30 @@ lists its deprecations, removals, breaking changes and behavior changes.
 - `Rewriter.replace` puts a text in place of an expression, a statement, a data
   type or an item, in Rust and Python.
 - `SourceDb::files`, every file with its id.
+- Ports of an old-style header that stand for expressions, such as
+  `module m({a, b}, .lo(d[3:0]), d[7:4])`. A port without a name is `port$1`,
+  by its position.
+- Variables of named blocks read from outside by their path, such as
+  `blk.count` or `u.blk.count`.
+- `` `unconnected_drive`` gives open input ports their value, in every output.
+  `Definition::unconnected_drive` has it.
 
 ### Changed
 
+- A type or parameter declared twice at the top level of a file is an error.
 - `Rewriter` refuses to rename a name that the text of another edit uses, and
   such a text after the rename. The text kept the old name.
-
 - `W-WIDTH-TRUNC` counts the written size of a constant that is added,
   subtracted or multiplied: `a * b + 16'd100` needs 16 bits.
 
 ### Fixed
 
+- Valid headers with port expressions or empty ports gave errors, and the ports
+  after them were connected one place off.
+- `emit` wrote headers with port expressions, or with widths from a parameter in
+  the body, that no tool reads. It keeps such headers as they are.
+- Elaborated Verilog declared a signal without a driver for each variable that a
+  named block keeps.
 - RTLIL: `a ==? b`, `a !=? b` and `a inside {b}` with a signal on the right in
   a branch of a `?:` had one bit instead of the width of the branch. With a
   constant condition the result was wrong, with others Yosys refused the file.
