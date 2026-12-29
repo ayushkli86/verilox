@@ -11,12 +11,12 @@ use super::{Attribute, Cell, Instance, Module, Net, NetBit, Netlist};
 
 pub(super) fn verilog(netlist: &Netlist) -> String {
     let mut out = netlist.shared.clone();
-    for m in &netlist.modules {
+    for (_, m) in netlist.modules.iter() {
         if !out.is_empty() {
             out.push('\n');
         }
         match &m.text {
-            Some(text) => out.push_str(text),
+            Some(text) => out.push_str(&text.verilog),
             None => module(&mut out, netlist, m),
         }
     }
@@ -62,7 +62,7 @@ fn declared(net: &Net) -> String {
 fn module(out: &mut String, netlist: &Netlist, m: &Module) {
     attributes(out, &m.attributes, "");
     let _ = write!(out, "module {}(", name(&m.name));
-    let mut is_port = vec![false; m.nets.len()];
+    let mut is_port = vec![false; m.nets.items.len()];
     for (k, port) in m.ports.iter().enumerate() {
         let Some(net) = port.net else { continue };
         is_port[net.index()] = true;
@@ -72,7 +72,7 @@ fn module(out: &mut String, netlist: &Netlist, m: &Module) {
         let _ = write!(out, "  {} {}", port.direction.as_str(), declared(net));
     }
     out.push_str(if m.ports.is_empty() { ");\n" } else { "\n);\n" });
-    for (net, _) in m.nets.iter().zip(is_port).filter(|(_, port)| !port) {
+    for (_, net) in m.nets.iter().filter(|(k, _)| !is_port[*k]) {
         attributes(out, &net.attributes, "  ");
         let _ = writeln!(out, "  wire {};", declared(net));
     }
@@ -84,7 +84,7 @@ fn module(out: &mut String, netlist: &Netlist, m: &Module) {
             let _ = writeln!(body, "  assign {target} = {};", bits(m, &a.value));
         }
     }
-    for i in &m.instances {
+    for (_, i) in m.instances.iter() {
         instance(&mut body, netlist, m, i, &mut unused);
     }
     out.push_str(&unused.declarations);
@@ -124,10 +124,17 @@ impl<'a> Unused<'a> {
 fn instance(out: &mut String, netlist: &Netlist, m: &Module, i: &Instance, unused: &mut Unused) {
     attributes(out, &i.attributes, "  ");
     let cell = match &i.cell {
-        Cell::Module(id) => &netlist[*id].name,
+        Cell::Module(id) => &*netlist[*id].name,
         Cell::Undefined(name) => name,
+        Cell::Gate(gate) => gate.as_str(),
     };
-    let _ = write!(out, "  {}", padded(cell));
+    let gate = matches!(i.cell, Cell::Gate(_));
+    let kind = if gate {
+        format!("{cell} ")
+    } else {
+        padded(cell)
+    };
+    let _ = write!(out, "  {kind}");
     if !i.parameters.is_empty() {
         let one = |p: &super::Parameter| match p.name.starts_with('$') {
             true => p.value.clone(),
@@ -138,10 +145,13 @@ fn instance(out: &mut String, netlist: &Netlist, m: &Module, i: &Instance, unuse
     }
     let _ = write!(out, "{}(", name(&i.name));
     let unknown = matches!(i.cell, Cell::Undefined(_));
-    let by_position = unknown && (0..).zip(i.pins()).all(|(k, p)| p.name.parse() == Ok(k));
+    let by_position = gate || unknown && (0..).zip(i.pins()).all(|(k, p)| p.name.parse() == Ok(k));
     for (k, pin) in i.pins().enumerate() {
         let value = match pin.direction {
+            Some(Direction::In) if gate => bits(m, pin.bits),
             Some(Direction::In) | None => input(m, pin.bits),
+            // A gate has no open terminals (LRM 28.3).
+            _ if gate && pin.bits.iter().all(is_open) => unused.wire(1),
             _ => output(m, pin.bits, unused),
         };
         if by_position {

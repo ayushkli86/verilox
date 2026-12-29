@@ -110,9 +110,12 @@ A `NetId` or `InstanceId` is an index into its module, a `ModuleId` into the
 netlist. The pins of an instance hold a `NetBit` for each bit: a bit of a net, a
 constant or nothing.
 
+A built-in gate such as `nand` is an instance with the pins `0`, `1` and so on.
+One without a name gets one, such as `gate_1`.
+
 A module that computes something is held as text: one with an operator, a
-process, a gate, a function, or a net or port that is not a plain vector. Text
-also keeps a drive strength or a delay. `Module::is_text` tells, and such a
+process, a function, or a net or port that is not a plain vector. Text also
+keeps a drive strength or a delay. `Module::is_text` tells, and such a
 module has its ports only. When a module names something by a path into another
 instance, modules with parameters stay text as well, since the path can be to a
 parameter.
@@ -121,6 +124,27 @@ Generate blocks are gone, their nets and instances are named by the path, as in
 `\g[0].u `, and a module with several sets of parameters is one module for each.
 `Netlist::verilog` writes new text, without the comments and the layout of the
 source.
+
+The methods of `Netlist` edit it. This puts a buffer in front of a pin:
+
+```rust,ignore
+let top = netlist.module("top").ok_or("no such module")?;
+let register = netlist[top].instance("r0").ok_or("no such instance")?;
+let old = netlist[top][register].pin("D").ok_or("no such pin")?.bits.to_vec();
+let net = netlist.add_net(top, "buffered", 1)?;
+let new = netlist[top].bits(net);
+let buffer = netlist.add_instance(top, "BUF", "fix_1")?;
+netlist.connect(top, buffer, "A", &old)?;
+netlist.connect(top, buffer, "Y", &new)?;
+netlist.connect(top, register, "D", &new)?;
+netlist.set_cell(top, buffer, "BUF_X4")?;
+```
+
+An edit that does not fit is refused with an `EditError`, and the netlist stays
+as it was: a name that is in use, a pin of another width, a net that is removed
+while something is connected to it, a module that would contain itself. So is a
+new name for something that a module held as text refers to. IDs stay valid
+until the thing itself is removed.
 
 ## Examples
 

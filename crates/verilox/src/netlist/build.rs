@@ -11,15 +11,15 @@ use verilox_elab::internal::{
     block_decls, cell_arrays, connected, interface_ports, is_packed, items, joined, path_below,
     port_default, pull, wired,
 };
-use verilox_elab::ir::{Expr, ExprKind, ProcessKind, Stmt};
+use verilox_elab::ir::{Expr, ExprKind, Process, ProcessKind, Stmt, UnaryOp};
 use verilox_elab::{self as elab, Base, Design, Direction, InstanceKind, Ty};
 use verilox_hir::internal as ast;
 use verilox_hir::Library;
 use verilox_syntax::{SyntaxKind, SyntaxNode};
 
 use super::{
-    Assign, Attribute, Cell, Instance, InstanceId, Module, ModuleId, Net, NetBit, NetId, Netlist,
-    Parameter, PinEnd, Port, Use,
+    Assign, Attribute, Cell, Gate, Instance, InstanceId, Module, ModuleId, Net, NetBit, NetId,
+    Netlist, Parameter, PinEnd, Port, Slots, Text, Use,
 };
 
 pub(super) fn netlist(design: &Design, lib: &Library) -> Netlist {
@@ -50,38 +50,46 @@ fn build(design: &Design, lib: &Library) -> Netlist {
         let module = reader.structure(name, *id).unwrap_or_else(|| {
             let text = written.text(k);
             diagnostics.extend(text.diagnostics);
-            as_text(&design[*id], name, text.text)
+            as_text(design, *id, name, text.text, &module_of)
         });
         modules.push(module);
     }
+    let texts = list.iter().zip(&modules).filter(|(_, m)| m.is_text());
+    let paths = texts.flat_map(|((_, id), _)| paths(design, lib, *id));
     Netlist {
-        modules,
-        tops: design.tops.iter().filter_map(|&t| module_of(t)).collect(),
+        paths: paths.flatten().collect(),
+        modules: Slots::new(modules),
         shared: written.shared(),
         diagnostics,
         names: names.clone(),
     }
 }
 
-/// Whether a module names something by a path into another instance.
-fn has_paths(design: &Design, lib: &Library, modules: &[(Arc<str>, elab::InstanceId)]) -> bool {
-    modules.iter().any(|&(_, id)| {
-        let inst = &design[id];
-        let last = |n: &str| n.rsplit('.').next().unwrap_or(n).to_string();
-        let children = inst.children.iter().map(|&c| &design[c]);
-        let interfaces = children.filter(|c| c.kind == InstanceKind::Interface);
-        let own: HashSet<String> = inst
-            .signals
-            .iter()
-            .map(|s| last(&s.name))
-            .chain(interfaces.map(|c| last(c.name.split('[').next().unwrap_or(&c.name))))
-            .chain(interface_ports(inst).iter().map(|p| p.port.clone()))
-            .chain(inst.params.iter().map(|p| p.name.clone()))
-            .collect();
-        let decl = lib.find(&inst.definition);
-        let nodes = decl.iter().flat_map(|d| d.node.descendants());
-        let mut paths = nodes.filter(|n| n.kind() == SyntaxKind::MemberExpr);
-        paths.any(|n| root(&n).is_none_or(|name| !own.contains(&name)))
+/// The names on each path into another instance that a module writes.
+fn paths(
+    design: &Design,
+    lib: &Library,
+    id: elab::InstanceId,
+) -> impl Iterator<Item = Vec<String>> {
+    let inst = &design[id];
+    let last = |n: &str| n.rsplit('.').next().unwrap_or(n).to_string();
+    let children = inst.children.iter().map(|&c| &design[c]);
+    let interfaces = children.filter(|c| c.kind == InstanceKind::Interface);
+    let own: HashSet<String> = inst
+        .signals
+        .iter()
+        .map(|s| last(&s.name))
+        .chain(interfaces.map(|c| last(c.name.split('[').next().unwrap_or(&c.name))))
+        .chain(interface_ports(inst).iter().map(|p| p.port.clone()))
+        .chain(inst.params.iter().map(|p| p.name.clone()))
+        .collect();
+    let decl = lib.find(&inst.definition).map(|d| d.node.clone());
+    let nodes = decl.into_iter().flat_map(|d| d.descendants());
+    let members = nodes.filter(|n| n.kind() == SyntaxKind::MemberExpr);
+    members.filter_map(move |n| {
+        let root = root(&n);
+        let outside = root.as_ref().is_none_or(|name| !own.contains(name));
+        outside.then(|| root.into_iter().chain(ast::name_of(&n)).collect())
     })
 }
 
@@ -108,19 +116,36 @@ fn width(ty: &Ty) -> u32 {
     sizes.iter().fold(ty.width(), |w, &n| w.saturating_mul(n))
 }
 
-fn as_text(inst: &elab::Instance, name: &Arc<str>, text: String) -> Module {
+fn as_text(
+    design: &Design,
+    id: elab::InstanceId,
+    name: &Arc<str>,
+    verilog: String,
+    module_of: &dyn Fn(elab::InstanceId) -> Option<ModuleId>,
+) -> Module {
+    let inst = &design[id];
     let ports = inst.ports.iter().map(|p| Port {
         name: p.name.as_str().into(),
         direction: p.direction,
         width: p.ty.as_ref().map_or(0, width),
         net: None,
+        is_vector: p.ty.as_ref().is_some_and(is_vector),
     });
+    let cells = inst.children.iter().filter_map(|&c| match design[c].kind {
+        InstanceKind::Blackbox => Some(Cell::Undefined(design[c].definition.as_str().into())),
+        _ => module_of(c).map(Cell::Module),
+    });
+    let text = Text {
+        verilog,
+        cells: cells.collect(),
+        is_interface: inst.kind == InstanceKind::Interface,
+    };
     Module {
         name: name.clone(),
         attributes: attributes(&inst.module_attributes),
         ports: ports.collect(),
-        nets: Vec::new(),
-        instances: Vec::new(),
+        nets: Slots::new(Vec::new()),
+        instances: Slots::new(Vec::new()),
         assigns: Vec::new(),
         uses: Vec::new(),
         net_names: HashMap::new(),
@@ -156,23 +181,6 @@ fn is_timed(node: &SyntaxNode) -> bool {
     node.children().any(|c| timed(c.kind()))
 }
 
-/// The number of assignments that an item makes, or `None` when it is more
-/// than assignments and instances.
-fn assignments(node: &SyntaxNode) -> Option<usize> {
-    match node.kind() {
-        SyntaxKind::Instantiation => Some(0),
-        SyntaxKind::ContinuousAssign if !is_timed(node) => {
-            Some(ast::children(node, SyntaxKind::AssignItem).count())
-        }
-        SyntaxKind::Declarator if pull(node).is_none() => {
-            let decl = node.parent();
-            let decl = decl.filter(|d| d.kind() == SyntaxKind::NetDecl && !is_timed(d));
-            decl.map(|_| 1)
-        }
-        _ => None,
-    }
-}
-
 struct Reader<'a> {
     design: &'a Design,
     lib: &'a Library,
@@ -185,7 +193,8 @@ impl Reader<'_> {
     /// Whether text can name what is inside a module, which then has to stay
     /// as it is written.
     fn has_paths(&self) -> bool {
-        let find = || has_paths(self.design, self.lib, self.modules);
+        let path = |id| paths(self.design, self.lib, id).next();
+        let find = || self.modules.iter().any(|&(_, id)| path(id).is_some());
         *self.has_paths.get_or_init(find)
     }
 
@@ -218,12 +227,10 @@ impl Reader<'_> {
                 direction: p.direction,
                 width: nets[net.index()].width,
                 net: Some(net),
+                is_vector: true,
             });
         }
-        let mut assigns = Vec::new();
-        for p in &inst.processes {
-            assigns.push(self.assign(id, &p.body)?);
-        }
+        let (mut assigns, gates) = self.items(id)?;
         let mut instances = Vec::new();
         let mut instance_names = HashMap::new();
         for (k, &c) in inst.children.iter().enumerate() {
@@ -233,6 +240,24 @@ impl Reader<'_> {
             }
             instance_names.insert(child.name.clone(), InstanceId::new(k));
             instances.push(child);
+        }
+        let mut unnamed = 0;
+        for mut gate in gates {
+            while gate.name.is_empty() {
+                unnamed += 1;
+                let name = format!("gate_{unnamed}");
+                let used = net_names.contains_key(name.as_str())
+                    || instance_names.contains_key(name.as_str());
+                if !used {
+                    gate.name = name.into();
+                }
+            }
+            let taken = net_names.contains_key(&gate.name);
+            let id = InstanceId::new(instances.len());
+            if taken || instance_names.insert(gate.name.clone(), id).is_some() {
+                return None;
+            }
+            instances.push(gate);
         }
         let mut uses = vec![Vec::new(); nets.len()];
         for (k, i) in instances.iter().enumerate() {
@@ -248,8 +273,8 @@ impl Reader<'_> {
             name: name.clone(),
             attributes: attributes(&inst.module_attributes),
             ports,
-            nets,
-            instances,
+            nets: Slots::new(nets),
+            instances: Slots::new(instances),
             assigns,
             uses,
             net_names,
@@ -296,18 +321,117 @@ impl Reader<'_> {
         if decl.node.children().any(|c| is_function(c.kind())) {
             return None;
         }
-        let mut count = 0;
+        Some(())
+    }
+
+    /// The assignments and the built-in gates, or `None` when there are other
+    /// items. A gate without a name has an empty one.
+    fn items(&self, id: elab::InstanceId) -> Option<(Vec<Assign>, Vec<Instance>)> {
+        let inst = &self.design[id];
+        let (mut assigns, mut gates) = (Vec::new(), Vec::new());
+        let mut processes = inst.processes.iter();
         for item in items(inst) {
             let node = item.node(self.lib)?;
-            count += assignments(&node)?;
-            for h in ast::children(&node, SyntaxKind::HierInstance) {
-                let array = ast::child(&h, SyntaxKind::UnpackedDim).is_some();
-                if array && self.has_paths() {
-                    return None;
+            let count = match node.kind() {
+                SyntaxKind::Instantiation => {
+                    let mut hier = ast::children(&node, SyntaxKind::HierInstance);
+                    let array = hier.any(|h| ast::child(&h, SyntaxKind::UnpackedDim).is_some());
+                    if array && self.has_paths() {
+                        return None;
+                    }
+                    0
                 }
+                SyntaxKind::ContinuousAssign if !is_timed(&node) => {
+                    ast::children(&node, SyntaxKind::AssignItem).count()
+                }
+                SyntaxKind::Declarator if pull(&node).is_none() => {
+                    let decl = node.parent()?;
+                    if decl.kind() != SyntaxKind::NetDecl || is_timed(&decl) {
+                        return None;
+                    }
+                    1
+                }
+                SyntaxKind::GateInstantiation if !is_timed(&node) => {
+                    let kind = Gate::named(ast::first_token(&node)?.text())?;
+                    for g in ast::children(&node, SyntaxKind::GateInstance) {
+                        let name = ast::name_of(&g).unwrap_or_default();
+                        let name = match item.scope.as_str() {
+                            scope if scope.is_empty() || name.is_empty() => name,
+                            scope => format!("{scope}.{name}"),
+                        };
+                        gates.push(self.gate(id, kind, &g, name, &mut processes)?);
+                    }
+                    0
+                }
+                _ => return None,
+            };
+            for _ in 0..count {
+                assigns.push(self.assign(id, &processes.next()?.body)?);
             }
         }
-        (count == inst.processes.len()).then_some(())
+        processes.next().is_none().then_some((assigns, gates))
+    }
+
+    /// The gate at `node`, which `processes` go on with: one for each output.
+    fn gate<'p>(
+        &self,
+        id: elab::InstanceId,
+        kind: Gate,
+        node: &SyntaxNode,
+        name: String,
+        processes: &mut impl Iterator<Item = &'p Process>,
+    ) -> Option<Instance> {
+        let terminals = match ast::child(node, SyntaxKind::ArgList) {
+            Some(list) => list.children().count(),
+            None => ast::exprs(node).count(),
+        };
+        let outputs = match kind.is_single_input() {
+            true => terminals.checked_sub(1)?,
+            false => 1,
+        };
+        if terminals < Gate::MIN_PINS || ast::child(node, SyntaxKind::UnpackedDim).is_some() {
+            return None;
+        }
+        let one = |e: &Expr| <[NetBit; 1]>::try_from(self.bits(id, e)?).ok();
+        let mut bits = Vec::new();
+        for k in 0..outputs {
+            let process = processes.next()?;
+            let Stmt::Assign { lhs, rhs, .. } = &process.body else {
+                return None;
+            };
+            let [target] = lhs.as_slice() else {
+                return None;
+            };
+            if Some(process.span) != self.lib.span(node) {
+                return None;
+            }
+            let [output] = one(target)?;
+            bits.insert(
+                k,
+                match output {
+                    NetBit::Net(..) => output,
+                    _ => NetBit::Open,
+                },
+            );
+            if k == 0 {
+                let mut inputs = Vec::new();
+                let mut value = match &rhs.kind {
+                    ExprKind::Unary(UnaryOp::Not, e) if kind.is_inverted() => e.as_ref(),
+                    _ => rhs,
+                };
+                for _ in outputs + 1..terminals {
+                    let ExprKind::Binary(_, first, last) = &value.kind else {
+                        return None;
+                    };
+                    inputs.extend(one(last)?);
+                    value = first;
+                }
+                inputs.extend(one(value)?);
+                inputs.reverse();
+                bits.extend(inputs);
+            }
+        }
+        Some(gate(kind, name.into(), bits))
     }
 
     fn assign(&self, id: elab::InstanceId, body: &Stmt) -> Option<Assign> {
@@ -423,6 +547,24 @@ impl Reader<'_> {
             _ => return None,
         };
         (bits.len() == e.width as usize).then_some(bits)
+    }
+}
+
+/// A gate with a bit for each pin.
+pub(super) fn gate(kind: Gate, name: Arc<str>, bits: Vec<NetBit>) -> Instance {
+    let count = bits.len();
+    let pin = |k: usize| PinEnd {
+        name: k.to_string().into(),
+        direction: Some(kind.direction(k, count)),
+        end: k as u32 + 1,
+    };
+    Instance {
+        name,
+        cell: Cell::Gate(kind),
+        parameters: Vec::new(),
+        attributes: Vec::new(),
+        pins: (0..count).map(pin).collect(),
+        bits,
     }
 }
 

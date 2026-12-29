@@ -12,6 +12,9 @@ lists its deprecations, removals, breaking changes and behavior changes.
 - `Compiled::netlist` gives the design as modules of nets and instances, to look
   around in and to write as Verilog. A module that does more than connect
   instances and nets is held as text. In Rust.
+- `Netlist` can be edited: modules, ports, nets and instances added, removed and
+  renamed, pins connected and disconnected, cells swapped, parameters and
+  assignments set. An edit that breaks a rule is refused with an `EditError`.
 - `Rewriter.replace` puts a text in place of an expression, a statement, a data
   type, an item, or a declaration in a block, function or task, in Rust and
   Python.

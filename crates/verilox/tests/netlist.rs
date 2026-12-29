@@ -88,7 +88,7 @@ endmodule
     .unwrap();
     let ff = netlist.module("ff").unwrap();
     assert!(netlist[ff].is_text());
-    assert_eq!(netlist[ff].nets().len(), 0);
+    assert_eq!(netlist[ff].nets().count(), 0);
     let q = netlist[ff].port("q").unwrap();
     assert_eq!((q.width, q.net), (1, None));
     let top = &netlist[netlist.tops()[0]];

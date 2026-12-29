@@ -1,0 +1,21 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "every built-in gate of a netlist, with and without a name, several inputs or outputs, a constant and a generate block"
+input_file: tests/fixtures/codegen/emit_netlist_gates.v
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic [3:0] a, output wire logic [7:0] y, output wire logic [1:0] g, output wire logic [2:0] b);
+  wire logic w;
+  and (y[0], a[0], a[1], a[2]);
+  nand n1 (y[1], a[0], a[1], a[2]);
+  or n2 (y[2], a[0], a[3]), n3 (w, a[1], a[2]);
+  nor (y[3], w, a[3], 1'b0);
+  xor n4 (y[4], a[0], a[1], a[2], a[3]);
+  xnor n5 (y[5], a[0], a[1]);
+  buf (y[6], b[0], w);
+  not n6 (y[7], b[1], b[2], a[3]);
+  nand \s[0].u (g[0], a[0], a[0 + 2]);
+  nand \s[1].u (g[1], a[1], a[1 + 2]);
+endmodule

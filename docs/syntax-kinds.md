@@ -50,7 +50,7 @@
 | `IfGenerate` | `if (1) begin logic a; end` | expressions, statements |
 | `CaseGenerate` | `case (N) 1: begin : g_one end default: begin : g_many end endcase` | CaseGenerateItem, expressions |
 | `CaseGenerateItem` | `default: begin : g_many end` | expressions, statements |
-| `GenerateBlock` | `begin : bad logic q; end` | AlwaysConstruct, Attribute, ContinuousAssign, DataDecl, DefparamDecl, FunctionDecl, IfGenerate, InitialConstruct, Instantiation, LoopGenerate, Name, NetDecl, ParamDecl, TypedefDecl |
+| `GenerateBlock` | `begin : bad logic q; end` | AlwaysConstruct, Attribute, ContinuousAssign, DataDecl, DefparamDecl, FunctionDecl, GateInstantiation, IfGenerate, InitialConstruct, Instantiation, LoopGenerate, Name, NetDecl, ParamDecl, TypedefDecl |
 | `GenvarInit` | `genvar c = 0` | Name, expressions |
 | `Instantiation` | `bus first (), second ();` | HierInstance, ParamValueAssign, Strength, TypeName |
 | `ParamValueAssign` | `#(p::s_t [3:0], D [1:0])` | ArgList, expressions |
@@ -61,7 +61,7 @@
 | `WildcardArg` | `.*` |  |
 | `GateInstantiation` | `nand g2[3:0] (z, a, en);` | DelayControl, GateInstance, Strength |
 | `NetAlias` | `alias {hi, lo} = c = b;` | expressions |
-| `GateInstance` | `g1 [3:0] (w, a, b[0])` | Name, UnpackedDim, expressions |
+| `GateInstance` | `(y[0], a[0], a[1], a[2])` | Name, UnpackedDim, expressions |
 | `FunctionDecl` | `function void sv_hook(); endfunction` | Attribute, DataDecl, DataType, EndLabel, ImportDecl, LetDecl, Name, ParamDecl, PortDecl, TfPortList, TypedefDecl, statements |
 | `TaskDecl` | `task load; r <= a; endtask` | DataDecl, Name, PortDecl, TfPortList, statements |
 | `TfPortList` | `(input logic [2:0] from)` | TfPort |

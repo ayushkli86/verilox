@@ -3,9 +3,9 @@
 //!
 //! A module that only connects instances and nets is held as a structure.
 //! One that computes something is held as text: it has its ports, and can be
-//! instantiated.
+//! instantiated. Structures can be edited.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Index;
 use std::sync::Arc;
@@ -17,7 +17,10 @@ use verilox_elab::Direction;
 use crate::Compiled;
 
 mod build;
+mod edit;
 mod write;
+
+pub use edit::EditError;
 
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {
@@ -48,6 +51,52 @@ id! {
 id! {
     /// An instance in a [`Module`].
     InstanceId
+}
+
+/// Things by number. One that is removed keeps its number, so that the others
+/// keep theirs.
+#[derive(Clone, Debug)]
+struct Slots<T> {
+    items: Vec<T>,
+    live: Vec<bool>,
+}
+
+impl<T> Slots<T> {
+    fn new(items: Vec<T>) -> Slots<T> {
+        let live = vec![true; items.len()];
+        Slots { items, live }
+    }
+
+    fn get(&self, at: usize) -> Option<&T> {
+        self.items.get(at).filter(|_| self.live[at])
+    }
+
+    fn get_mut(&mut self, at: usize) -> Option<&mut T> {
+        self.items.get_mut(at).filter(|_| self.live[at])
+    }
+
+    fn push(&mut self, item: T) -> usize {
+        self.items.push(item);
+        self.live.push(true);
+        self.items.len() - 1
+    }
+
+    fn remove(&mut self, at: usize) {
+        if let Some(live) = self.live.get_mut(at) {
+            *live = false;
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
+        let live = self.items.iter().zip(&self.live).enumerate();
+        live.filter(|(_, (_, live))| **live)
+            .map(|(at, (item, _))| (at, item))
+    }
+
+    fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        let live = self.items.iter_mut().zip(&self.live);
+        live.filter(|(_, live)| **live).map(|(item, _)| item)
+    }
 }
 
 /// Why a design has no netlist.
@@ -128,6 +177,76 @@ pub struct Port {
     pub width: u32,
     /// The net inside the module, `None` in a module held as text.
     pub net: Option<NetId>,
+    /// Whether nets of any type can be connected to it.
+    is_vector: bool,
+}
+
+/// A gate that is built into Verilog (LRM 28.4, 28.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(missing_docs)] // each variant is named after its keyword
+pub enum Gate {
+    And,
+    Nand,
+    Or,
+    Nor,
+    Xor,
+    Xnor,
+    Buf,
+    Not,
+}
+
+impl Gate {
+    /// An output and an input.
+    const MIN_PINS: usize = 2;
+    const ALL: [Gate; 8] = [
+        Gate::And,
+        Gate::Nand,
+        Gate::Or,
+        Gate::Nor,
+        Gate::Xor,
+        Gate::Xnor,
+        Gate::Buf,
+        Gate::Not,
+    ];
+
+    /// The keyword.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Gate::And => "and",
+            Gate::Nand => "nand",
+            Gate::Or => "or",
+            Gate::Nor => "nor",
+            Gate::Xor => "xor",
+            Gate::Xnor => "xnor",
+            Gate::Buf => "buf",
+            Gate::Not => "not",
+        }
+    }
+
+    fn named(name: &str) -> Option<Gate> {
+        Gate::ALL.into_iter().find(|g| g.as_str() == name)
+    }
+
+    /// `buf` and `not` have one input, the last pin. The others have one
+    /// output, the first.
+    fn is_single_input(self) -> bool {
+        matches!(self, Gate::Buf | Gate::Not)
+    }
+
+    fn is_inverted(self) -> bool {
+        matches!(self, Gate::Nand | Gate::Nor | Gate::Xnor | Gate::Not)
+    }
+
+    fn direction(self, pin: usize, pins: usize) -> Direction {
+        let output = match self.is_single_input() {
+            true => pin + 1 < pins,
+            false => pin == 0,
+        };
+        match output {
+            true => Direction::Out,
+            false => Direction::In,
+        }
+    }
 }
 
 /// What an instance is an instance of.
@@ -138,6 +257,9 @@ pub enum Cell {
     Module(ModuleId),
     /// A cell that the design does not define, by name.
     Undefined(Arc<str>),
+    /// A gate that is built into Verilog. Its pins are named by their
+    /// position from 0.
+    Gate(Gate),
 }
 
 /// An instance in a module.
@@ -170,10 +292,10 @@ struct PinEnd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pin<'a> {
-    /// Name of the port, or its position from 0 for a cell that the design
-    /// does not define and that is connected by position.
+    /// Name of the port, or its position from 0 for a gate, and for a cell
+    /// that the design does not define and that is connected by position.
     pub name: &'a str,
-    /// Direction, when the design defines the cell.
+    /// Direction, `None` for a cell that the design does not define.
     pub direction: Option<Direction>,
     /// What each bit is connected to, the lowest first. Empty for an open pin
     /// of a cell that the design does not define.
@@ -238,7 +360,8 @@ struct Use {
     at: u32,
 }
 
-/// A module of a netlist. Index it with a [`NetId`] or an [`InstanceId`].
+/// A module of a netlist. Index it with a [`NetId`] or an [`InstanceId`]. The
+/// ID of something that was removed gives what it was.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Module {
@@ -247,20 +370,29 @@ pub struct Module {
     /// Attributes of the definition.
     pub attributes: Vec<Attribute>,
     ports: Vec<Port>,
-    nets: Vec<Net>,
-    instances: Vec<Instance>,
+    nets: Slots<Net>,
+    instances: Slots<Instance>,
     assigns: Vec<Assign>,
     uses: Vec<Vec<Use>>,
     net_names: HashMap<Arc<str>, NetId>,
     instance_names: HashMap<Arc<str>, InstanceId>,
-    text: Option<String>,
+    text: Option<Text>,
+}
+
+/// A module that is not a structure.
+#[derive(Clone, Debug)]
+struct Text {
+    verilog: String,
+    /// What it instantiates.
+    cells: Vec<Cell>,
+    is_interface: bool,
 }
 
 impl Index<NetId> for Module {
     type Output = Net;
 
     fn index(&self, id: NetId) -> &Net {
-        &self.nets[id.index()]
+        &self.nets.items[id.index()]
     }
 }
 
@@ -268,11 +400,17 @@ impl Index<InstanceId> for Module {
     type Output = Instance;
 
     fn index(&self, id: InstanceId) -> &Instance {
-        &self.instances[id.index()]
+        &self.instances.items[id.index()]
     }
 }
 
 impl Module {
+    /// What the module instantiates.
+    fn cells(&self) -> impl Iterator<Item = &Cell> {
+        let text = self.text.iter().flat_map(|t| &t.cells);
+        text.chain(self.instances.iter().map(|(_, i)| &i.cell))
+    }
+
     /// Whether the module is held as text, because it does more than connect
     /// instances and nets. It has no nets, instances and assignments here.
     pub fn is_text(&self) -> bool {
@@ -290,9 +428,8 @@ impl Module {
     }
 
     /// The nets, those of the ports among them, in declaration order.
-    pub fn nets(&self) -> impl ExactSizeIterator<Item = (NetId, &Net)> {
-        let nets = self.nets.iter().enumerate();
-        nets.map(|(k, n)| (NetId::new(k), n))
+    pub fn nets(&self) -> impl Iterator<Item = (NetId, &Net)> {
+        self.nets.iter().map(|(k, n)| (NetId::new(k), n))
     }
 
     /// The net named `name`.
@@ -301,9 +438,8 @@ impl Module {
     }
 
     /// The instances in elaboration order.
-    pub fn instances(&self) -> impl ExactSizeIterator<Item = (InstanceId, &Instance)> {
-        let instances = self.instances.iter().enumerate();
-        instances.map(|(k, i)| (InstanceId::new(k), i))
+    pub fn instances(&self) -> impl Iterator<Item = (InstanceId, &Instance)> {
+        self.instances.iter().map(|(k, i)| (InstanceId::new(k), i))
     }
 
     /// The instance named `name`.
@@ -311,12 +447,18 @@ impl Module {
         self.instance_names.get(name).copied()
     }
 
+    /// The bits of a net, the lowest first, to connect all of it.
+    pub fn bits(&self, net: NetId) -> Vec<NetBit> {
+        let width = self.nets.get(net.index()).map_or(0, |n| n.width);
+        (0..width).map(|bit| NetBit::Net(net, bit)).collect()
+    }
+
     /// The assignments between nets.
     pub fn assigns(&self) -> &[Assign] {
         &self.assigns
     }
 
-    /// The bits of pins that are connected to a net, by instance. Ports and
+    /// The bits of pins that are connected to a net, in no order. Ports and
     /// assignments are not among them.
     pub fn connections(&self, net: NetId) -> impl Iterator<Item = Connection<'_>> {
         let uses = self.uses.get(net.index()).into_iter().flatten();
@@ -341,11 +483,12 @@ impl Module {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Netlist {
-    modules: Vec<Module>,
-    tops: Vec<ModuleId>,
+    modules: Slots<Module>,
     names: HashMap<Arc<str>, ModuleId>,
     /// Declarations outside the modules.
     shared: String,
+    /// What text of a module names by a path into another one.
+    paths: HashSet<String>,
     /// `E-EMIT-UNSUPPORTED` for each construct that the text of a module does
     /// not keep.
     pub diagnostics: Vec<Diagnostic>,
@@ -355,15 +498,14 @@ impl Index<ModuleId> for Netlist {
     type Output = Module;
 
     fn index(&self, id: ModuleId) -> &Module {
-        &self.modules[id.index()]
+        &self.modules.items[id.index()]
     }
 }
 
 impl Netlist {
-    /// The modules, those above first.
-    pub fn modules(&self) -> impl ExactSizeIterator<Item = (ModuleId, &Module)> {
-        let modules = self.modules.iter().enumerate();
-        modules.map(|(k, m)| (ModuleId::new(k), m))
+    /// The modules. Those of a design are in an order from the top down.
+    pub fn modules(&self) -> impl Iterator<Item = (ModuleId, &Module)> {
+        self.modules.iter().map(|(k, m)| (ModuleId::new(k), m))
     }
 
     /// The module named `name`. A module used with several sets of parameters
@@ -373,9 +515,17 @@ impl Netlist {
         self.names.get(name).copied()
     }
 
-    /// The top modules.
-    pub fn tops(&self) -> &[ModuleId] {
-        &self.tops
+    /// The modules that no other one instantiates.
+    pub fn tops(&self) -> Vec<ModuleId> {
+        let mut used = HashSet::new();
+        for (_, m) in self.modules() {
+            used.extend(m.cells().filter_map(|c| match c {
+                Cell::Module(id) => Some(*id),
+                _ => None,
+            }));
+        }
+        let ids = self.modules().map(|(id, _)| id);
+        ids.filter(|id| !used.contains(id)).collect()
     }
 
     /// The netlist as Verilog.
