@@ -49,10 +49,32 @@ must not reach into items hidden from the documentation.
 
 ## Pull requests
 
-- Work on a branch of your fork and open the pull request against `main`.
+Work happens on the branch `dev`. `main` has what is ready for a release, so
+start from `dev` and send your pull request to `dev`.
+
+1. Fork the repository on GitHub.
+2. Clone your fork and make a branch from `dev`. Replace `YOU` with your GitHub
+   name:
+
+   ```sh
+   git clone https://github.com/YOU/verilox.git
+   cd verilox
+   git remote add upstream https://github.com/ranaumarnadeem/verilox.git
+   git fetch upstream
+   git switch --no-track -c my-change upstream/dev
+   ```
+
+3. Commit your change and push the branch: `git push -u origin my-change`.
+4. Open the pull request and set its base branch to `dev`. GitHub suggests
+   `main`.
+
+If you picked `main` by mistake, change the base with the Edit button next to
+the title of the pull request.
+
 - One topic per pull request. Small pull requests are reviewed faster.
 - Describe what changed and why, link the issue, and explain every changed
-  snapshot.
+  snapshot. GitHub closes issues only for merges into `main`, so a maintainer
+  closes the issue by hand.
 - CI must pass. A reviewer may ask for changes; push them as new commits.
 
 ## Development setup
