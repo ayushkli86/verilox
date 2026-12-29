@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Random designs of several modules, simulated by Icarus Verilog: the source
-//! against the elaborated Verilog and the RTLIL. `TESTING.md` says how to run
+//! against the elaborated Verilog and the RTLIL, and their gates against the
+//! same gates flattened. `TESTING.md` says how to run
 //! other seeds.
 
 #![allow(clippy::unwrap_used, clippy::panic)] // every function here is test code
@@ -598,9 +599,9 @@ struct Tools {
 const STEPS: u32 = 24;
 
 impl Tools {
-    fn find() -> Option<Tools> {
+    fn find(name: &str) -> Option<Tools> {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        let folder = folder.join(format!("hierarchy-{}", std::process::id()));
+        let folder = folder.join(format!("{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         Some(Tools {
             iverilog: std::env::var_os("VERILOX_IVERILOG")?,
@@ -708,6 +709,52 @@ impl Tools {
         Ok(known)
     }
 
+    /// The design as gates in its hierarchy, and as edited netlists.
+    fn compare_netlists(&self, cases: &[Case]) -> Result<u32, (usize, String)> {
+        let whole = |e: String| (0, e);
+        let text: String = cases.iter().map(Case::text).collect();
+        let built = Built::new(text).map_err(whole)?;
+        std::fs::write(self.folder.join("design.il"), built.rtlil().map_err(whole)?).unwrap();
+        for script in [
+            "read_verilog +/simcells.v; proc; write_verilog -noattr cells.v",
+            "read_rtlil design.il; setattr -mod -unset top; proc; memory; opt_clean; techmap; simplemap; opt_clean; write_verilog -noattr -noexpr gates.v",
+        ] {
+            self.run(&self.yosys, &["-q", "-p", script]).map_err(whole)?;
+        }
+        let read = |name: &str| std::fs::read_to_string(self.folder.join(name)).unwrap();
+        // Without a start value nothing would ever be known.
+        let cells = read("cells.v").replace("reg Q;", "reg Q = 0;");
+        let gates = read("gates.v");
+        let mut sources = verilox::Sources::default();
+        sources.texts.push(("gates.v".to_string(), gates.clone()));
+        sources.blackbox_unknown = true;
+        let netlist = verilox::compile(&sources).unwrap().netlist();
+        let netlist = netlist.map_err(|e| whole(e.to_string()))?;
+        if let Some((_, m)) = netlist.modules().find(|(_, m)| m.is_text()) {
+            return Err(whole(format!("{} is text", m.name)));
+        }
+        let (mut unique, mut flat) = (netlist.clone(), netlist.clone());
+        for top in netlist.tops() {
+            unique.uniquify(top).map_err(|e| whole(e.to_string()))?;
+            flat.flatten(top).map_err(|e| whole(e.to_string()))?;
+        }
+        flat.keep_only(&netlist.tops()).unwrap();
+        let first = self.simulate(cases, &format!("{gates}{cells}"));
+        let first = first.map_err(|e| (0, format!("gates: {e}")))?;
+        for (what, n) in [("unique", unique), ("flat", flat)] {
+            let found = self.simulate(cases, &format!("{}{cells}", n.verilog()));
+            let found = found.map_err(|e| (0, format!("{what}: {e}")))?;
+            for (i, (a, b)) in first.iter().zip(&found).enumerate() {
+                if let Some(step) = (0..a.len()).find(|&k| a[k] != b[k]) {
+                    let (a, b) = (&a[step], &b[step]);
+                    return Err((i, format!("{what}: step {step} has {b} instead of {a}")));
+                }
+            }
+        }
+        let bits = first.iter().flatten().flat_map(|l| l.bytes());
+        Ok(bits.filter(|b| matches!(b, b'0' | b'1')).count() as u32)
+    }
+
     /// The design without the items that the failure does not need.
     fn reduced(&self, case: &Case) -> String {
         let wrong = |c: &Case| self.compare(std::slice::from_ref(c)).err().map(|e| e.1);
@@ -747,7 +794,7 @@ const BATCH: u32 = 20;
 #[test]
 #[ignore = "needs Icarus Verilog in VERILOX_IVERILOG and Yosys in VERILOX_YOSYS"]
 fn outputs_simulate_like_the_source() {
-    let Some(tools) = Tools::find() else {
+    let Some(tools) = Tools::find("hierarchy") else {
         eprintln!("skipped: no VERILOX_IVERILOG or no VERILOX_YOSYS");
         return;
     };
@@ -770,6 +817,32 @@ fn outputs_simulate_like_the_source() {
                 }
             }
         };
+    }
+    std::fs::remove_dir_all(&tools.folder).unwrap();
+    let least = u64::from(count) * u64::from(STEPS) * 8;
+    assert!(known > least, "only {known} known bits");
+}
+
+#[test]
+#[ignore = "needs Icarus Verilog in VERILOX_IVERILOG and Yosys in VERILOX_YOSYS"]
+fn edited_netlists_simulate_like_the_gates() {
+    let Some(tools) = Tools::find("netlists") else {
+        eprintln!("skipped: no VERILOX_IVERILOG or no VERILOX_YOSYS");
+        return;
+    };
+    let seed = number("VERILOX_SEED", 5);
+    let count = number("VERILOX_CASES", 200).div_ceil(5 * BATCH) * BATCH;
+    let mut known = 0;
+    for from in (0..count).step_by(BATCH as usize) {
+        let seed = seed.wrapping_add(from / BATCH);
+        let mut r = Random(seed);
+        let cases: Vec<Case> = (0..BATCH)
+            .map(|i| random_case(&mut r, &format!("d{i}_")))
+            .collect();
+        match tools.compare_netlists(&cases) {
+            Ok(bits) => known += u64::from(bits),
+            Err((i, what)) => panic!("seed {seed}: {what}\n{}", cases[i].text()),
+        }
     }
     std::fs::remove_dir_all(&tools.folder).unwrap();
     let least = u64::from(count) * u64::from(STEPS) * 8;

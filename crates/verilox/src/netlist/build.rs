@@ -55,15 +55,36 @@ fn build(design: &Design, lib: &Library) -> Netlist {
         modules.push(module);
     }
     let texts = list.iter().zip(&modules).filter(|(_, m)| m.is_text());
-    let paths = texts.flat_map(|((_, id), _)| paths(design, lib, *id));
+    let mut named = HashSet::new();
+    for ((_, id), m) in texts {
+        let own: Vec<_> = paths(design, lib, *id).flatten().collect();
+        if let Some(text) = m.text.as_ref().filter(|_| !own.is_empty()) {
+            named.extend(own);
+            named.extend(roots(&text.verilog).filter(|n| names.contains_key(n.as_str())));
+        }
+    }
     Netlist {
-        paths: paths.flatten().collect(),
+        paths: named,
         directions: HashMap::new(),
         modules: Slots::new(modules),
         shared: written.shared(),
         diagnostics,
         names: names.clone(),
     }
+}
+
+/// The names in `text` that a period follows. The elaborated Verilog starts a
+/// path with the name of a module where the source leaves it out.
+fn roots(text: &str) -> impl Iterator<Item = String> + '_ {
+    let parts = text.split('.');
+    parts.filter_map(|part| match part.strip_suffix(' ') {
+        Some(escaped) => Some(escaped.rsplit_once('\\')?.1.to_string()),
+        None => {
+            let in_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+            let start = part.trim_end_matches(in_name).len();
+            Some(part[start..].to_string())
+        }
+    })
 }
 
 /// The names on each path into another instance that a module writes.

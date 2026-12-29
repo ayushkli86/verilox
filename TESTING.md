@@ -57,7 +57,8 @@ VERILOX_SEED=7000 VERILOX_CASES=5000 VERILOX_YOSYS=yosys \
 generate blocks, instance arrays, pads, memories, headers in each style and
 names that lead into other modules. Icarus Verilog simulates the source, the
 elaborated Verilog and the RTLIL, and the known bits of the source must be the
-same in all three.
+same in all three. It also maps a fifth as many designs to gates, and
+simulates these against the same netlist flattened and made unique.
 
 ```sh
 VERILOX_SEED=7000 VERILOX_CASES=400 VERILOX_IVERILOG=iverilog VERILOX_YOSYS=yosys \

@@ -56,6 +56,10 @@ pub enum EditError {
     OtherNet(String),
     /// Something drives the net where only loads can be.
     Driver(String),
+    /// It is no instance of a module of the netlist.
+    Undefined(String),
+    /// There would be more instances than a design can have.
+    TooLarge(String),
 }
 
 impl fmt::Display for EditError {
@@ -78,6 +82,8 @@ impl fmt::Display for EditError {
             EditError::Defined(n) => write!(f, "the netlist defines '{n}'"),
             EditError::OtherNet(n) => write!(f, "'{n}' is not on the same net"),
             EditError::Driver(n) => write!(f, "'{n}' drives the net"),
+            EditError::Undefined(n) => write!(f, "'{n}' is not an instance of a module"),
+            EditError::TooLarge(n) => write!(f, "module '{n}' has too many instances"),
         }
     }
 }
@@ -113,7 +119,7 @@ fn is_value(value: &str) -> bool {
 }
 
 impl Module {
-    fn new(name: &str) -> Module {
+    pub(super) fn new(name: &str) -> Module {
         Module {
             name: name.into(),
             attributes: Vec::new(),
@@ -130,13 +136,26 @@ impl Module {
     }
 
     /// Whether `name` can be given to a net or an instance.
-    pub(super) fn check_free(&self, name: &str) -> Result<(), EditError> {
+    fn check_free(&self, name: &str) -> Result<(), EditError> {
         check_name(name)?;
         let taken = self.net_names.contains_key(name) || self.instance_names.contains_key(name);
         match taken {
             true => Err(EditError::Taken(name.to_string())),
             false => Ok(()),
         }
+    }
+
+    /// `name`, or with a number after it when that is in use.
+    pub(super) fn free_name(&self, name: &str) -> String {
+        let is_taken =
+            |n: &str| self.net_names.contains_key(n) || self.instance_names.contains_key(n);
+        let mut free = name.to_string();
+        let mut count = 0;
+        while is_taken(&free) {
+            count += 1;
+            free = format!("{name}_{count}");
+        }
+        free
     }
 
     fn check_bits(&self, bits: &[NetBit]) -> Result<(), EditError> {
@@ -189,7 +208,7 @@ impl Module {
     }
 
     /// Puts other pins on an instance.
-    fn set_pins(&mut self, id: InstanceId, pins: Vec<PinEnd>, bits: Vec<NetBit>) {
+    pub(super) fn set_pins(&mut self, id: InstanceId, pins: Vec<PinEnd>, bits: Vec<NetBit>) {
         let Some(instance) = self.instances.get_mut(id.index()) else {
             return;
         };

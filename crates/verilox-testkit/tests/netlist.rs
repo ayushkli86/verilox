@@ -205,3 +205,69 @@ fn buffers_do_not_change_a_design() {
     println!("{count} buffers");
     assert!(count > 100);
 }
+
+#[test]
+#[allow(clippy::unwrap_used)] // test code
+fn flat_and_unique_designs_have_the_same_dataflow() {
+    let (mut inlined, mut copied) = (0, 0);
+    for stage in [Stage::Codegen, Stage::Elab, Stage::Dataflow] {
+        for fx in &discover(stage).0 {
+            let Ok(n) = read(&fx.name, &fx.source, fx).netlist() else {
+                continue;
+            };
+            if !n.diagnostics.is_empty() {
+                continue;
+            }
+            let before = dataflow(&read("netlist.sv", &n.verilog(), fx));
+            let tops: Vec<ModuleId> = n.tops();
+            let mut unique = n.clone();
+            let mut flat = n.clone();
+            for &top in tops.iter().filter(|&&t| !n[t].is_text()) {
+                copied += usize::from(unique.uniquify(top).is_ok());
+                let old = n[top].instances().count();
+                if flat.flatten(top).is_ok() {
+                    inlined += usize::from(flat[top].instances().count() != old);
+                }
+            }
+            flat.keep_only(&tops).unwrap();
+            for (_, m) in unique.modules() {
+                check_connections(&unique, m);
+            }
+            for (_, m) in flat.modules() {
+                check_connections(&flat, m);
+            }
+            let after = read("unique.sv", &unique.verilog(), fx);
+            assert!(
+                errors(&after).is_empty(),
+                "{}\n{}",
+                fx.name,
+                unique.verilog()
+            );
+            assert_eq!(dataflow(&after), before, "{}", fx.name);
+            let text = flat.verilog();
+            let after = read("flat.sv", &text, fx);
+            let found = errors(&after);
+            assert!(found.is_empty(), "{}: {found:?}\n{text}", fx.name);
+            let undefined = |c: &Cell| matches!(c, Cell::Undefined(_));
+            if flat
+                .modules()
+                .any(|(_, m)| m.instances().any(|(_, i)| undefined(&i.cell)))
+            {
+                continue;
+            }
+            let before: HashSet<String> = before.into_iter().collect();
+            // Where a port was, its net has only the bits that nothing else holds.
+            let ports = n.modules().flat_map(|(_, m)| m.ports());
+            let ports: HashSet<&str> = ports.map(|p| &*p.name).collect();
+            let was_port = |line: &&String| {
+                let path = line.split(' ').next().unwrap();
+                path.matches('.').count() > 1 && ports.contains(path.rsplit('.').next().unwrap())
+            };
+            for line in dataflow(&after).iter().filter(|l| !was_port(l)) {
+                assert!(before.contains(line), "{}: {line}\n{text}", fx.name);
+            }
+        }
+    }
+    println!("{inlined} designs flattened, {copied} made unique");
+    assert!(inlined > 20 && copied > 20);
+}

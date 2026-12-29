@@ -151,6 +151,19 @@ netlist.set_direction("DFF", "Q", Direction::Out)?;
 and an output. `remove_buffer` takes one out again. It does not look at what the
 cell does.
 
+`flatten` puts what is in the instances of a module in their place, down to the
+cells and the modules held as text. A net `n` in the instance `u` becomes
+`\u.n `. `flatten_instance` does it for one instance.
+
+`uniquify` gives every instance below a module a module of its own, with names
+such as `half_1`, and `make_unique` one instance, to edit it alone. `keep_only`
+removes the modules that are no longer in use:
+
+```rust,ignore
+netlist.flatten(top)?;
+netlist.keep_only(&[top])?;
+```
+
 An edit that does not fit is refused with an `EditError`, and the netlist stays
 as it was: a name that is in use, a pin of another width, a net that is removed
 while something is connected to it, a module that would contain itself. So is a

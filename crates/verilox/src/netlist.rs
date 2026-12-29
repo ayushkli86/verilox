@@ -19,6 +19,7 @@ use crate::Compiled;
 mod buffer;
 mod build;
 mod edit;
+mod flatten;
 mod write;
 
 pub use edit::EditError;

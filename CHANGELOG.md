@@ -19,6 +19,9 @@ lists its deprecations, removals, breaking changes and behavior changes.
   `Netlist::insert_buffer` and `remove_buffer` put a cell in front of loads and
   take it out. `Netlist::set_direction` tells the direction of a pin of a cell
   that the design does not define.
+- `Netlist::flatten` replaces instances by what is in them, `uniquify` gives
+  every instance a module of its own. `flatten_instance` and `make_unique` do
+  it for one, `keep_only` removes the modules that are not in use.
 - `Rewriter.replace` puts a text in place of an expression, a statement, a data
   type, an item, or a declaration in a block, function or task, in Rust and
   Python.

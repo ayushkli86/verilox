@@ -215,13 +215,7 @@ impl Netlist {
             }
             false => loads.to_vec(),
         };
-        let base = format!("{}_{output}", m[buffer].name);
-        let mut name = base.clone();
-        let mut count = 0;
-        while m.check_free(&name).is_err() {
-            count += 1;
-            name = format!("{base}_{count}");
-        }
+        let name = m.free_name(&format!("{}_{output}", m[buffer].name));
         let new = self.add_net(module, &name, 1)?;
         let new_bit = NetBit::Net(new, 0);
         let m = self.structure_mut(module)?;

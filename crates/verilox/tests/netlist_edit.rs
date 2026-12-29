@@ -710,6 +710,219 @@ fn buffers_on_every_net_come_off_again() {
     }
 }
 
+const NESTED: &str = "module top(input a, b, inout pad, output [1:0] y, output z);
+  wire \\u.t ;
+  pair u (.a({a, b}), .y(y), .pad(pad), .en(1'b1), .more());
+  pair v (.a({b, 1'bz}), .y({z, \\u.t }), .pad(), .en(), .more());
+endmodule
+module pair(input [1:0] a, output [1:0] y, inout pad, input en, output more);
+  (* keep *) wire signed [3:2] t;
+  leaf l0 (.a(a[0]), .y(t[2]), .en(en));
+  leaf l1 (.a(a[1]), .y(t[3]), .en(en));
+  assign y = t;
+  PAD p (.P(pad), .I(t[2]), .E(en));
+  not n (more, a[0]);
+endmodule
+module leaf(input a, en, output y);
+  nand (y, a, en);
+endmodule
+";
+
+#[test]
+fn an_instance_is_replaced_by_what_is_in_it() {
+    let mut n = read(NESTED);
+    let top = n.module("top").unwrap();
+    let (u, v) = (n[top].instance("u").unwrap(), n[top].instance("v").unwrap());
+    n.flatten_instance(top, u).unwrap();
+    check(&n);
+    let text = n.verilog();
+    for line in [
+        "  (* keep *)\n  wire signed [3:2] \\u.t_1 ;\n",
+        "  leaf \\u.l0 (\n    .a(b),\n    .en(1'b1),\n    .y(\\u.t_1 [2])\n  );",
+        "  assign y = \\u.t_1 ;",
+        "    .P(pad),",
+        "  wire [0:0] open_1;\n",
+        "  not \\u.n (open_1, b);",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    assert_eq!(n[top].instance("u"), None);
+    n.flatten_instance(top, v).unwrap();
+    check(&n);
+    let text = n.verilog();
+    for line in [
+        "  wire \\v.pad ;",
+        "  wire \\v.en ;",
+        "    .en(\\v.en )",
+        "    .a(1'bz),",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    check(&read(&text));
+    assert_eq!(n.flatten_instance(top, v), Err(EditError::Missing));
+}
+
+#[test]
+fn a_module_is_flattened_to_its_cells() {
+    let mut n = read(NESTED);
+    let top = n.module("top").unwrap();
+    let (pair, leaf) = (n.module("pair").unwrap(), n.module("leaf").unwrap());
+    let before = outline(&n)["pair"].clone();
+    n.flatten(top).unwrap();
+    check(&n);
+    assert_eq!(outline(&n)["pair"], before);
+    let mut names: Vec<_> = n[top].instances().map(|(_, i)| &*i.name).collect();
+    names.sort_unstable();
+    let cells = ["l0.gate_1", "l1.gate_1", "n", "p"];
+    let expected = ["u", "v"].map(|i| cells.map(|c| format!("{i}.{c}")));
+    assert_eq!(names, expected.concat());
+    assert_eq!(n.tops(), [top, pair]);
+    n.keep_only(&[top]).unwrap();
+    assert_eq!(n.modules().count(), 1);
+    assert_eq!(n.module("leaf"), None);
+    assert_eq!(n.keep_only(&[leaf]), Err(EditError::Missing));
+    check(&read(&n.verilog()));
+}
+
+#[test]
+fn a_constant_on_a_driven_port_gets_a_net() {
+    let mut n = read(
+        "module top(output y); sub u (.p(1'b1), .y(y)); endmodule
+module sub(inout p, output y); buf b (y, p); BIDI i (.P(p)); endmodule",
+    );
+    let top = n.module("top").unwrap();
+    n.flatten(top).unwrap();
+    check(&n);
+    let text = n.verilog();
+    for line in ["  assign \\u.p  = 1'b1;", "  buf \\u.b (y, \\u.p );"] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+}
+
+#[test]
+fn every_instance_gets_its_own_module() {
+    let mut n = read(NESTED);
+    let top = n.module("top").unwrap();
+    let mut one = n.clone();
+    n.uniquify(top).unwrap();
+    check(&n);
+    let of = |n: &Netlist, m: &str, i: &str| {
+        let m = &n[n.module(m).unwrap()];
+        cell_name(n, &m[m.instance(i).unwrap()].cell)
+    };
+    assert_eq!([of(&n, "top", "u"), of(&n, "top", "v")], ["pair", "pair_1"]);
+    let leaves = [
+        ("pair", "l0"),
+        ("pair", "l1"),
+        ("pair_1", "l0"),
+        ("pair_1", "l1"),
+    ];
+    let mut leaves = leaves.map(|(m, i)| of(&n, m, i)).to_vec();
+    assert_eq!(leaves[0], "leaf");
+    leaves.sort();
+    leaves.dedup();
+    assert_eq!(leaves.len(), 4);
+    assert_eq!(n.modules().count(), 7);
+    check(&read(&n.verilog()));
+    let same = n.verilog();
+    n.uniquify(top).unwrap();
+    assert_eq!(n.verilog(), same);
+
+    let v = one[top].instance("v").unwrap();
+    let copy = one.make_unique(top, v).unwrap();
+    assert_eq!(&*one[copy].name, "pair_1");
+    assert_eq!(one.make_unique(top, v), Ok(copy));
+    one.rename_module(copy, "other").unwrap();
+    assert_eq!(one.modules().count(), 4);
+    check(&one);
+}
+
+#[test]
+fn what_text_names_is_not_flattened() {
+    let design = "module top(input a, output y, z);
+  mid u (.a(a), .y(y));
+  mid w (.a(a), .y(z));
+endmodule
+module mid(input a, output y);
+  sub s (.a(a), .y());
+  other o (.a(a), .y(y));
+endmodule
+module sub(input a, output y); not (y, a); endmodule
+module other(input a, output y); assign y = ~PATH & a; endmodule
+";
+    let named = |name: &str| Err(EditError::NamedInText(name.to_string()));
+    for (path, flat, unique) in [
+        ("a", Ok(()), Ok(())),
+        ("s.y", named("s"), named("mid")),
+        ("mid.s.y", named("s"), named("mid")),
+    ] {
+        let mut n = read(&design.replace("PATH", path));
+        let top = n.module("top").unwrap();
+        let u = n[top].instance("u").unwrap();
+        let before = n.verilog();
+        let refused = n.flatten_instance(top, u);
+        assert_eq!(refused.is_ok(), flat.is_ok(), "{path}: {refused:?}");
+        if refused.is_err() {
+            assert_eq!(n.flatten(top).is_err(), flat.is_err());
+            assert_eq!(n.verilog(), before);
+        }
+        let mut n = read(&design.replace("PATH", path));
+        assert_eq!(n.uniquify(top), unique, "{path}");
+        let mid = n.module("mid").unwrap();
+        assert_eq!(n.rename_module(mid, "x"), unique, "{path}");
+        check(&read(&n.verilog()));
+        let mut n = read(&design.replace("PATH", path));
+        if n.flatten(top).is_ok() {
+            let text = n.verilog();
+            assert!(text.contains("  other \\u.o ("), "{text}");
+            check(&read(&text));
+        }
+    }
+}
+
+#[test]
+fn only_instances_of_structures_are_flattened() {
+    let mut n = read(
+        "module top(input a, output x, y, z); t u (.a(a), .y(x)); C c (.A(a), .Y(y)); not g (z, a); endmodule
+module t(input a, output y); assign y = ~a; endmodule",
+    );
+    let top = n.module("top").unwrap();
+    let [u, c, g] = ["u", "c", "g"].map(|i| n[top].instance(i).unwrap());
+    let undefined = |name: &str| EditError::Undefined(name.to_string());
+    assert_eq!(n.flatten_instance(top, u), Err(EditError::Text("t".into())));
+    assert_eq!(n.flatten_instance(top, c), Err(undefined("c")));
+    assert_eq!(n.flatten_instance(top, g), Err(undefined("g")));
+    assert_eq!(n.make_unique(top, u), Err(EditError::Text("t".into())));
+    assert_eq!(n.make_unique(top, g), Err(undefined("g")));
+    let before = n.verilog();
+    n.flatten(top).unwrap();
+    n.uniquify(top).unwrap();
+    assert_eq!(n.verilog(), before);
+}
+
+#[test]
+fn a_hierarchy_that_doubles_too_often_is_refused() {
+    let mut n = Netlist::new();
+    let mut below = "buf".to_string();
+    let mut last = None;
+    for level in 0..40 {
+        let name = format!("m{level}");
+        let m = n.add_module(&name).unwrap();
+        n.add_instance(m, &below, "a").unwrap();
+        n.add_instance(m, &below, "b").unwrap();
+        (below, last) = (name, Some(m));
+    }
+    let top = last.unwrap();
+    let large = Err(EditError::TooLarge("m39".into()));
+    assert_eq!(n.flatten(top), large);
+    assert_eq!(n.uniquify(top), large);
+    let small = n.module("m9").unwrap();
+    n.uniquify(small).unwrap();
+    n.flatten(small).unwrap();
+    assert_eq!(n[small].instances().count(), 1024);
+    check(&n);
+}
+
 struct Random(u64);
 
 impl Random {
