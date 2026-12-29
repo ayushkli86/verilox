@@ -12,7 +12,7 @@ verilox follows semantic versioning on four surfaces:
    (`verilox/__init__.pyi`);
 3. the two JSON documents, under their `format` and `schema` keys
    ([JSON output](json.md));
-4. the diagnostic codes ([Diagnostics](diagnostics.md)).
+4. the diagnostic codes ([Diagnostics](../diagnostics.md)).
 
 Everything else is outside the promise: items hidden from the API
 documentation, the wording of diagnostic messages, the text and DOT

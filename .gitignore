@@ -45,7 +45,6 @@ venv/
 /result-*
 
 # Generated documentation (cargo doc output is under /target)
-/docs/book/
 /book/
 
 # AI assistants: instructions, prompts, plans and settings stay local

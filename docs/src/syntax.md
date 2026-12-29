@@ -113,8 +113,7 @@ python style.py draft.sv
 
 ## Kinds of nodes
 
-The examples and the nodes inside are from the tests of verilox. *Statements*
+[Node kinds](../syntax-kinds.md) lists every kind. The examples and the nodes
+inside are from the tests of verilox. *Statements*
 stands for the kinds that end in `Stmt` or `Block`, *expressions* for those
 that end in `Expr`. `Error` is what could not be read.
-
-{{#include ../syntax-kinds.md}}

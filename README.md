@@ -221,10 +221,13 @@ Reference:
   `help(verilox)` shows the same text
 - [Rust library](docs/src/library.md) and the
   [API reference](https://docs.rs/verilox)
+- [How verilox works](docs/src/introduction.md), stage by stage
+- [Syntax tree](docs/src/syntax.md)
 - [Dataflow, state machines and lint](docs/src/dataflow.md)
 - [Writing and editing Verilog](docs/src/codegen.md)
 - [Diagnostic codes](docs/diagnostics.md)
 - [JSON output](docs/src/json.md)
+- [Conformance](docs/src/conformance.md), measured with sv-tests
 - [Changelog](CHANGELOG.md)
 
 ## Contributing
