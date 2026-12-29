@@ -15,6 +15,10 @@ lists its deprecations, removals, breaking changes and behavior changes.
 - `Netlist` can be edited: modules, ports, nets and instances added, removed and
   renamed, pins connected and disconnected, cells swapped, parameters and
   assignments set. An edit that breaks a rule is refused with an `EditError`.
+- `Module::terminals` lists the drivers and loads of a bit of a net, and
+  `Netlist::insert_buffer` and `remove_buffer` put a cell in front of loads and
+  take it out. `Netlist::set_direction` tells the direction of a pin of a cell
+  that the design does not define.
 - `Rewriter.replace` puts a text in place of an expression, a statement, a data
   type, an item, or a declaration in a block, function or task, in Rust and
   Python.

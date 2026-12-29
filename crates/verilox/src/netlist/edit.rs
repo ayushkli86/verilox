@@ -50,6 +50,12 @@ pub enum EditError {
     Parameters(String),
     /// Not the text of a value.
     InvalidValue(String),
+    /// The netlist defines the cell, and so the directions of its pins.
+    Defined(String),
+    /// Something is not on the same bit of a net as the others.
+    OtherNet(String),
+    /// Something drives the net where only loads can be.
+    Driver(String),
 }
 
 impl fmt::Display for EditError {
@@ -69,6 +75,9 @@ impl fmt::Display for EditError {
             EditError::Recursive(n) => write!(f, "module '{n}' would contain itself"),
             EditError::Parameters(n) => write!(f, "'{n}' has no parameters to set"),
             EditError::InvalidValue(v) => write!(f, "'{v}' is not a value"),
+            EditError::Defined(n) => write!(f, "the netlist defines '{n}'"),
+            EditError::OtherNet(n) => write!(f, "'{n}' is not on the same net"),
+            EditError::Driver(n) => write!(f, "'{n}' drives the net"),
         }
     }
 }
@@ -76,7 +85,7 @@ impl fmt::Display for EditError {
 impl std::error::Error for EditError {}
 
 /// LRM 5.6.1: an escaped name has any printable character of ASCII.
-fn check_name(name: &str) -> Result<(), EditError> {
+pub(super) fn check_name(name: &str) -> Result<(), EditError> {
     match !name.is_empty() && name.bytes().all(|b| b.is_ascii_graphic()) {
         true => Ok(()),
         false => Err(EditError::InvalidName(name.to_string())),
@@ -113,6 +122,7 @@ impl Module {
             instances: Slots::new(Vec::new()),
             assigns: Vec::new(),
             uses: Vec::new(),
+            others: Vec::new(),
             net_names: HashMap::new(),
             instance_names: HashMap::new(),
             text: None,
@@ -120,7 +130,7 @@ impl Module {
     }
 
     /// Whether `name` can be given to a net or an instance.
-    fn check_free(&self, name: &str) -> Result<(), EditError> {
+    pub(super) fn check_free(&self, name: &str) -> Result<(), EditError> {
         check_name(name)?;
         let taken = self.net_names.contains_key(name) || self.instance_names.contains_key(name);
         match taken {
@@ -140,6 +150,20 @@ impl Module {
         match bits.iter().all(known) {
             true => Ok(()),
             false => Err(EditError::Missing),
+        }
+    }
+
+    /// Counts bits of a port or an assignment, or no longer.
+    pub(super) fn count_others(&mut self, bits: &[NetBit], added: bool) {
+        for bit in bits {
+            if let NetBit::Net(net, _) = bit {
+                if let Some(count) = self.others.get_mut(net.index()) {
+                    *count = match added {
+                        true => *count + 1,
+                        false => count.saturating_sub(1),
+                    };
+                }
+            }
         }
     }
 
@@ -227,11 +251,12 @@ impl Netlist {
             names: HashMap::new(),
             shared: String::new(),
             paths: HashSet::new(),
+            directions: HashMap::new(),
             diagnostics: Vec::new(),
         }
     }
 
-    fn structure(&self, module: ModuleId) -> Result<&Module, EditError> {
+    pub(super) fn structure(&self, module: ModuleId) -> Result<&Module, EditError> {
         let m = self.modules.get(module.index());
         let m = m.ok_or(EditError::Missing)?;
         match m.is_text() {
@@ -240,14 +265,14 @@ impl Netlist {
         }
     }
 
-    fn structure_mut(&mut self, module: ModuleId) -> Result<&mut Module, EditError> {
+    pub(super) fn structure_mut(&mut self, module: ModuleId) -> Result<&mut Module, EditError> {
         self.structure(module)?;
         let m = self.modules.get_mut(module.index());
         m.ok_or(EditError::Missing)
     }
 
     /// Whether the text of a module can name something called `name`.
-    fn check_unnamed(&self, name: &str) -> Result<(), EditError> {
+    pub(super) fn check_unnamed(&self, name: &str) -> Result<(), EditError> {
         let parts = name.split(['.', '[', ']']).chain([name]);
         match parts.into_iter().any(|p| self.paths.contains(p)) {
             true => Err(EditError::NamedInText(name.to_string())),
@@ -378,6 +403,7 @@ impl Netlist {
             attributes: Vec::new(),
         }));
         m.uses.push(Vec::new());
+        m.others.push(0);
         m.net_names.insert(name, id);
         Ok(id)
     }
@@ -388,11 +414,8 @@ impl Netlist {
         let name = m.nets.get(net.index()).ok_or(EditError::Missing)?;
         let name = name.name.clone();
         self.check_unnamed(&name)?;
-        let is_net = |b: &NetBit| matches!(b, NetBit::Net(n, _) if *n == net);
-        let mut assigns = m.assigns.iter();
         let used = m.uses.get(net.index()).is_some_and(|u| !u.is_empty())
-            || m.ports.iter().any(|p| p.net == Some(net))
-            || assigns.any(|a| a.target.iter().chain(&a.value).any(is_net));
+            || m.others.get(net.index()).is_some_and(|&count| count > 0);
         if used {
             return Err(EditError::InUse(name.to_string()));
         }
@@ -461,13 +484,15 @@ impl Netlist {
             None => self.add_net(module, name, width)?,
         };
         let name: Arc<str> = name.into();
-        self.structure_mut(module)?.ports.push(Port {
+        let m = self.structure_mut(module)?;
+        m.ports.push(Port {
             name: name.clone(),
             direction,
             width,
             net: Some(net),
             is_vector: true,
         });
+        m.count_others(&m.bits(net), true);
         for i in self.instances_mut(module) {
             i.bits
                 .extend(std::iter::repeat_n(NetBit::Open, width as usize));
@@ -501,7 +526,10 @@ impl Netlist {
         let at = m.port_index(port);
         let at = at.ok_or_else(|| EditError::NoPort(port.to_string()))?;
         self.check_port(module, port)?;
-        self.structure_mut(module)?.ports.remove(at);
+        let m = self.structure_mut(module)?;
+        if let Some(net) = m.ports.remove(at).net {
+            m.count_others(&m.bits(net), false);
+        }
         for m in self.modules.iter_mut() {
             let of = |i: &Instance| i.cell == Cell::Module(module);
             let ids = m.instances().filter(|(_, i)| of(i)).map(|(id, _)| id);
@@ -600,7 +628,11 @@ impl Netlist {
         Ok(())
     }
 
-    fn instance_name(&self, module: ModuleId, id: InstanceId) -> Result<Arc<str>, EditError> {
+    pub(super) fn instance_name(
+        &self,
+        module: ModuleId,
+        id: InstanceId,
+    ) -> Result<Arc<str>, EditError> {
         let instance = self.structure(module)?.instances.get(id.index());
         Ok(instance.ok_or(EditError::Missing)?.name.clone())
     }
@@ -646,12 +678,14 @@ impl Netlist {
         }
         let is_connected = |p: &super::Pin| p.bits.iter().any(|b| *b != NetBit::Open);
         let (pins, bits) = match &cell {
-            Cell::Undefined(_) => {
+            Cell::Undefined(cell) => {
                 let pin = |p: super::Pin| {
                     let bits = if is_connected(&p) { p.bits } else { &[] };
-                    (Arc::from(p.name), None, bits.to_vec())
+                    let direction = self.direction(cell, p.name);
+                    check_driven(direction, bits)?;
+                    Ok((Arc::from(p.name), direction, bits.to_vec()))
                 };
-                collected(old.pins().map(pin).collect())
+                collected(old.pins().map(pin).collect::<Result<_, EditError>>()?)
             }
             Cell::Module(id) => {
                 let ports = &self[*id].ports;
@@ -751,7 +785,13 @@ impl Netlist {
             .collect();
         match at {
             Some(at) => pins[at].2 = bits.to_vec(),
-            None => pins.push((pin.into(), None, bits.to_vec())),
+            None => {
+                let direction = match &i.cell {
+                    Cell::Undefined(cell) => self.direction(cell, pin),
+                    _ => None,
+                };
+                pins.push((pin.into(), direction, bits.to_vec()));
+            }
         }
         if let Cell::Gate(kind) = i.cell {
             let count = pins.len();
@@ -781,6 +821,45 @@ impl Netlist {
             _ => vec![NetBit::Open; old.bits.len()],
         };
         self.connect(module, instance, pin, &open)
+    }
+
+    pub(super) fn direction(&self, cell: &str, pin: &str) -> Option<Direction> {
+        self.directions.get(cell)?.get(pin).copied()
+    }
+
+    /// Tells the direction of a pin of a cell that the netlist does not
+    /// define, for the instances there are and those added later.
+    pub fn set_direction(
+        &mut self,
+        cell: &str,
+        pin: &str,
+        direction: Direction,
+    ) -> Result<(), EditError> {
+        check_name(cell)?;
+        check_name(pin)?;
+        if self.names.contains_key(cell) || Gate::named(cell).is_some() {
+            return Err(EditError::Defined(cell.to_string()));
+        }
+        if !matches!(direction, Direction::In | Direction::Out | Direction::InOut) {
+            return Err(EditError::NoPort(pin.to_string()));
+        }
+        let is_cell = |i: &Instance| matches!(&i.cell, Cell::Undefined(n) if **n == *cell);
+        for (_, m) in self.modules() {
+            for (_, i) in m.instances().filter(|(_, i)| is_cell(i)) {
+                i.pin(pin)
+                    .map_or(Ok(()), |p| check_driven(Some(direction), p.bits))?;
+            }
+        }
+        for m in self.modules.iter_mut() {
+            for i in m.instances.iter_mut().filter(|i| is_cell(i)) {
+                for p in i.pins.iter_mut().filter(|p| *p.name == *pin) {
+                    p.direction = Some(direction);
+                }
+            }
+        }
+        let pins = self.directions.entry(cell.into()).or_default();
+        pins.insert(pin.into(), direction);
+        Ok(())
     }
 
     /// Sets a parameter of an instance to a value written as in Verilog, or
@@ -833,6 +912,8 @@ impl Netlist {
         if !target.iter().all(|b| matches!(b, NetBit::Net(..))) {
             return Err(EditError::NotNet);
         }
+        m.count_others(target, true);
+        m.count_others(value, true);
         m.assigns.push(Assign {
             target: target.to_vec(),
             value: value.to_vec(),
@@ -843,10 +924,12 @@ impl Netlist {
     /// Removes the assignment at `index` of [`Module::assigns`].
     pub fn remove_assign(&mut self, module: ModuleId, index: usize) -> Result<(), EditError> {
         let m = self.structure_mut(module)?;
-        match index < m.assigns.len() {
-            true => drop(m.assigns.remove(index)),
-            false => return Err(EditError::Missing),
+        if index >= m.assigns.len() {
+            return Err(EditError::Missing);
         }
+        let removed = m.assigns.remove(index);
+        m.count_others(&removed.target, false);
+        m.count_others(&removed.value, false);
         Ok(())
     }
 }

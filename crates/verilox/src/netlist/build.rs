@@ -58,6 +58,7 @@ fn build(design: &Design, lib: &Library) -> Netlist {
     let paths = texts.flat_map(|((_, id), _)| paths(design, lib, *id));
     Netlist {
         paths: paths.flatten().collect(),
+        directions: HashMap::new(),
         modules: Slots::new(modules),
         shared: written.shared(),
         diagnostics,
@@ -148,6 +149,7 @@ fn as_text(
         instances: Slots::new(Vec::new()),
         assigns: Vec::new(),
         uses: Vec::new(),
+        others: Vec::new(),
         net_names: HashMap::new(),
         instance_names: HashMap::new(),
         text: Some(text),
@@ -269,6 +271,18 @@ impl Reader<'_> {
             }
         }
         uses.iter_mut().for_each(Vec::shrink_to_fit);
+        let mut others = vec![0; nets.len()];
+        for p in &ports {
+            if let Some(net) = p.net {
+                others[net.index()] += p.width;
+            }
+        }
+        let assigned = assigns.iter().flat_map(|a| a.target.iter().chain(&a.value));
+        for bit in assigned {
+            if let NetBit::Net(net, _) = bit {
+                others[net.index()] += 1;
+            }
+        }
         Some(Module {
             name: name.clone(),
             attributes: attributes(&inst.module_attributes),
@@ -277,6 +291,7 @@ impl Reader<'_> {
             instances: Slots::new(instances),
             assigns,
             uses,
+            others,
             net_names,
             instance_names,
             text: None,

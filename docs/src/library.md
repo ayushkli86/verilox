@@ -125,20 +125,31 @@ Generate blocks are gone, their nets and instances are named by the path, as in
 `Netlist::verilog` writes new text, without the comments and the layout of the
 source.
 
-The methods of `Netlist` edit it. This puts a buffer in front of a pin:
+The methods of `Netlist` edit it. This puts a buffer between a net and what
+reads it:
 
 ```rust,ignore
 let top = netlist.module("top").ok_or("no such module")?;
-let register = netlist[top].instance("r0").ok_or("no such instance")?;
-let old = netlist[top][register].pin("D").ok_or("no such pin")?.bits.to_vec();
-let net = netlist.add_net(top, "buffered", 1)?;
-let new = netlist[top].bits(net);
+let net = netlist[top].net("n42").ok_or("no such net")?;
+let loads = netlist[top].terminals(net, 0).loads;
 let buffer = netlist.add_instance(top, "BUF", "fix_1")?;
-netlist.connect(top, buffer, "A", &old)?;
-netlist.connect(top, buffer, "Y", &new)?;
-netlist.connect(top, register, "D", &new)?;
+netlist.insert_buffer(top, &loads, buffer, "A", "Y")?;
 netlist.set_cell(top, buffer, "BUF_X4")?;
 ```
+
+`Module::terminals` lists the drivers and the loads of a bit: ports, pins and
+assignments. The direction of a pin of an undefined cell is not known, so it is
+in the list `unknown` until `Netlist::set_direction` tells it, once for all
+instances of the cell:
+
+```rust,ignore
+netlist.set_direction("DFF", "D", Direction::In)?;
+netlist.set_direction("DFF", "Q", Direction::Out)?;
+```
+
+`insert_buffer` can take some of the loads only, and any cell that has an input
+and an output. `remove_buffer` takes one out again. It does not look at what the
+cell does.
 
 An edit that does not fit is refused with an `EditError`, and the netlist stays
 as it was: a name that is in use, a pin of another width, a net that is removed

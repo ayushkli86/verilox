@@ -16,6 +16,7 @@ use verilox_elab::Direction;
 
 use crate::Compiled;
 
+mod buffer;
 mod build;
 mod edit;
 mod write;
@@ -295,7 +296,8 @@ pub struct Pin<'a> {
     /// Name of the port, or its position from 0 for a gate, and for a cell
     /// that the design does not define and that is connected by position.
     pub name: &'a str,
-    /// Direction, `None` for a cell that the design does not define.
+    /// Direction. That of a cell that the design does not define is known
+    /// after [`Netlist::set_direction`].
     pub direction: Option<Direction>,
     /// What each bit is connected to, the lowest first. Empty for an open pin
     /// of a cell that the design does not define.
@@ -353,6 +355,66 @@ pub struct Connection<'a> {
     pub net_bit: u32,
 }
 
+/// Something that a bit of a net is connected to.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Terminal {
+    /// A bit of a port of the module.
+    Port {
+        /// Name of the port.
+        name: Arc<str>,
+        /// Bit of the port, counted from its lowest one.
+        bit: u32,
+    },
+    /// A bit of a pin of an instance.
+    Pin {
+        /// The instance.
+        instance: InstanceId,
+        /// Name of the pin.
+        pin: Arc<str>,
+        /// Bit of the pin, counted from its lowest one.
+        bit: u32,
+    },
+    /// A bit that an assignment drives.
+    AssignTarget {
+        /// Index in [`Module::assigns`].
+        index: usize,
+        /// Bit of the target, counted from its lowest one.
+        bit: u32,
+    },
+    /// A bit that an assignment reads.
+    AssignValue {
+        /// Index in [`Module::assigns`].
+        index: usize,
+        /// Bit of the value, counted from its lowest one.
+        bit: u32,
+    },
+}
+
+/// What a bit of a net is connected to. An `inout` port or pin is a driver and
+/// a load.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Terminals {
+    /// What drives the bit.
+    pub drivers: Vec<Terminal>,
+    /// What reads the bit.
+    pub loads: Vec<Terminal>,
+    /// Pins whose direction is not known, see [`Netlist::set_direction`].
+    pub unknown: Vec<Terminal>,
+}
+
+impl Terminals {
+    fn add(&mut self, terminal: Terminal, drives: bool, reads: bool) {
+        if drives {
+            self.drivers.push(terminal.clone());
+        }
+        if reads {
+            self.loads.push(terminal);
+        }
+    }
+}
+
 /// A bit of an instance, by its position in [`Instance::bits`].
 #[derive(Clone, Copy, Debug)]
 struct Use {
@@ -374,6 +436,8 @@ pub struct Module {
     instances: Slots<Instance>,
     assigns: Vec<Assign>,
     uses: Vec<Vec<Use>>,
+    /// How many bits of ports and assignments are on each net.
+    others: Vec<u32>,
     net_names: HashMap<Arc<str>, NetId>,
     instance_names: HashMap<Arc<str>, InstanceId>,
     text: Option<Text>,
@@ -461,6 +525,13 @@ impl Module {
     /// The bits of pins that are connected to a net, in no order. Ports and
     /// assignments are not among them.
     pub fn connections(&self, net: NetId) -> impl Iterator<Item = Connection<'_>> {
+        self.pins_on(net).map(|(pin, connection)| Connection {
+            pin: &pin.name,
+            ..connection
+        })
+    }
+
+    fn pins_on(&self, net: NetId) -> impl Iterator<Item = (&PinEnd, Connection<'_>)> {
         let uses = self.uses.get(net.index()).into_iter().flatten();
         uses.filter_map(|u| {
             let instance = self.instances.get(u.instance.index())?;
@@ -468,13 +539,50 @@ impl Module {
             let NetBit::Net(_, net_bit) = *instance.bits.get(u.at as usize)? else {
                 return None;
             };
-            Some(Connection {
+            let pin = instance.pins.get(k)?;
+            let connection = Connection {
                 instance: u.instance,
-                pin: &instance.pins.get(k)?.name,
+                pin: &pin.name,
                 bit: u.at - instance.start(k) as u32,
                 net_bit,
-            })
+            };
+            Some((pin, connection))
         })
+    }
+
+    /// The drivers and loads of a bit of a net, in no order.
+    pub fn terminals(&self, net: NetId, bit: u32) -> Terminals {
+        let mut found = Terminals::default();
+        for (pin, c) in self.pins_on(net).filter(|(_, c)| c.net_bit == bit) {
+            let terminal = Terminal::Pin {
+                instance: c.instance,
+                pin: pin.name.clone(),
+                bit: c.bit,
+            };
+            match pin.direction {
+                Some(d) => found.add(terminal, d != Direction::In, d != Direction::Out),
+                None => found.unknown.push(terminal),
+            }
+        }
+        if self.others.get(net.index()).is_none_or(|&count| count == 0) {
+            return found;
+        }
+        let ports = self.ports.iter().filter(|p| p.net == Some(net));
+        for p in ports.filter(|p| bit < p.width) {
+            let name = p.name.clone();
+            let (drives, reads) = (p.direction != Direction::Out, p.direction != Direction::In);
+            found.add(Terminal::Port { name, bit }, drives, reads);
+        }
+        let this = NetBit::Net(net, bit);
+        for (index, a) in self.assigns.iter().enumerate() {
+            for (bit, _) in (0..).zip(&a.target).filter(|(_, b)| **b == this) {
+                found.add(Terminal::AssignTarget { index, bit }, true, false);
+            }
+            for (bit, _) in (0..).zip(&a.value).filter(|(_, b)| **b == this) {
+                found.add(Terminal::AssignValue { index, bit }, false, true);
+            }
+        }
+        found
     }
 }
 
@@ -489,6 +597,8 @@ pub struct Netlist {
     shared: String,
     /// What text of a module names by a path into another one.
     paths: HashSet<String>,
+    /// Those of pins, by the name of a cell that is not defined.
+    directions: HashMap<Arc<str>, HashMap<Arc<str>, Direction>>,
     /// `E-EMIT-UNSUPPORTED` for each construct that the text of a module does
     /// not keep.
     pub diagnostics: Vec<Diagnostic>,

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The Verilog of a netlist is the design it was made from.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use verilox::analysis::SignalBits;
 use verilox::elab::SignalId;
-use verilox::netlist::{Cell, Module, NetBit, Netlist};
+use verilox::netlist::{Cell, InstanceId, Module, ModuleId, NetBit, Netlist};
 use verilox::{compile, Compiled, Sources};
 use verilox_testkit::{discover, Fixture, Stage};
 
@@ -134,4 +134,75 @@ fn fixtures_come_back_the_same() {
         problems.len(),
         problems.join("\n\n")
     );
+}
+
+/// Puts a buffer on each bit that something is known to read.
+#[allow(clippy::unwrap_used)] // only tests call it
+fn buffer_all(n: &mut Netlist) -> Vec<(ModuleId, InstanceId)> {
+    let mut added = Vec::new();
+    let modules: Vec<ModuleId> = n.modules().map(|(id, _)| id).collect();
+    for m in modules {
+        let nets: Vec<_> = n[m].nets().map(|(id, net)| (id, net.width)).collect();
+        for (net, width) in nets {
+            for bit in 0..width.min(64) {
+                let on = n[m].terminals(net, bit);
+                let loads = on.loads.into_iter();
+                let loads: Vec<_> = loads.filter(|l| !on.drivers.contains(l)).collect();
+                if loads.is_empty() || on.drivers.is_empty() {
+                    continue;
+                }
+                let name = format!("buffer_{}", added.len());
+                let id = n.add_instance(m, "buf", &name).unwrap();
+                match n.insert_buffer(m, &loads, id, "1", "0") {
+                    Ok(_) => added.push((m, id)),
+                    Err(_) => n.remove_instance(m, id).unwrap(),
+                }
+            }
+        }
+    }
+    added
+}
+
+#[test]
+fn buffers_do_not_change_a_design() {
+    let mut count = 0;
+    for stage in [Stage::Codegen, Stage::Elab, Stage::Dataflow] {
+        for fx in &discover(stage).0 {
+            let Ok(mut n) = read(&fx.name, &fx.source, fx).netlist() else {
+                continue;
+            };
+            if !n.diagnostics.is_empty() {
+                continue;
+            }
+            let text = n.verilog();
+            let added = buffer_all(&mut n);
+            if added.is_empty() {
+                continue;
+            }
+            count += added.len();
+            let buffered = n.verilog();
+            let after = read("buffered.sv", &buffered, fx);
+            assert!(
+                errors(&after).is_empty(),
+                "{}: {:?}\n{buffered}",
+                fx.name,
+                errors(&after)
+            );
+            let undefined = |(_, i): (_, &verilox::netlist::Instance)| {
+                matches!(i.cell, Cell::Undefined(_))
+            };
+            if !n.modules().any(|(_, m)| m.instances().any(undefined)) {
+                let after: HashSet<String> = dataflow(&after).into_iter().collect();
+                for line in dataflow(&read("netlist.sv", &text, fx)) {
+                    assert!(after.contains(&line), "{}: {line}\n{buffered}", fx.name);
+                }
+            }
+            for (m, id) in added.into_iter().rev() {
+                assert_eq!(n.remove_buffer(m, id, "1", "0"), Ok(()), "{}", fx.name);
+            }
+            assert_eq!(n.verilog(), text, "{}", fx.name);
+        }
+    }
+    println!("{count} buffers");
+    assert!(count > 100);
 }

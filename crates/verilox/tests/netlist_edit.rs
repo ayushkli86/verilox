@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use verilox::elab::Direction;
-use verilox::netlist::{Cell, EditError, Gate, InstanceId, ModuleId, NetBit, NetId, Netlist};
+use verilox::netlist::{
+    Cell, EditError, Gate, InstanceId, Module, ModuleId, NetBit, NetId, Netlist, Terminal,
+};
 use verilox::value::Bit;
 use verilox::{compile, Sources};
 
@@ -67,6 +69,28 @@ fn outline(n: &Netlist) -> BTreeMap<String, Vec<String>> {
     out
 }
 
+/// The terminals of all bits are all pins, ports and assignments.
+fn check_terminals(m: &Module) {
+    let bits = |list: &[NetBit]| list.iter().filter(|b| matches!(b, NetBit::Net(..))).count();
+    let pins = m.instances().flat_map(|(_, i)| i.pins());
+    let assigns = m.assigns().iter();
+    let ports = m.ports().iter().filter(|p| p.net.is_some());
+    let expected = pins.map(|p| bits(p.bits)).sum::<usize>()
+        + assigns
+            .map(|a| bits(&a.target) + bits(&a.value))
+            .sum::<usize>()
+        + ports.map(|p| p.width as usize).sum::<usize>();
+    let mut found = 0;
+    for (net, n) in m.nets() {
+        for bit in 0..n.width {
+            let t = m.terminals(net, bit);
+            let both = t.loads.iter().filter(|l| t.drivers.contains(l)).count();
+            found += t.drivers.len() + t.loads.len() + t.unknown.len() - both;
+        }
+    }
+    assert_eq!(found, expected, "{}", m.name);
+}
+
 /// Every net knows the pins that are on it, and only those.
 #[allow(clippy::unwrap_used)] // only tests call it
 fn check(n: &Netlist) {
@@ -98,6 +122,7 @@ fn check(n: &Netlist) {
         from_pins.sort();
         from_nets.sort();
         assert_eq!(from_pins, from_nets, "{}", m.name);
+        check_terminals(m);
         assert!(m.nets().all(|(id, n)| m.net(&n.name) == Some(id)));
         for p in m.ports().iter().filter(|_| !m.is_text()) {
             assert_eq!(*m[p.net.unwrap()].name, *p.name);
@@ -424,6 +449,265 @@ endmodule
     n.add_port(other, "more", Direction::In, 1).unwrap();
     check(&n);
     read(&n.verilog());
+}
+
+const LOADS: &str = "module top(input a, output y, output z, inout pad);
+  wire n;
+  not g (n, a);
+  buf h (y, n);
+  buf k (z, n);
+  CELL c (.A(n), .P(pad));
+  assign pad = n;
+endmodule
+";
+
+fn names(m: &Module, list: &[Terminal]) -> Vec<String> {
+    let name = |t: &Terminal| match t {
+        Terminal::Port { name, bit } => format!("{name}[{bit}]"),
+        Terminal::Pin { instance, pin, .. } => format!("{}.{pin}", m[*instance].name),
+        Terminal::AssignTarget { index, .. } => format!("target {index}"),
+        Terminal::AssignValue { index, .. } => format!("value {index}"),
+        _ => String::new(),
+    };
+    let mut names: Vec<String> = list.iter().map(name).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn drivers_and_loads_of_a_net() {
+    let mut n = read(LOADS);
+    let top = n.module("top").unwrap();
+    let on = |n: &Netlist, net: &str| {
+        let m = &n[top];
+        let t = m.terminals(m.net(net).unwrap(), 0);
+        [
+            names(m, &t.drivers).join(" "),
+            names(m, &t.loads).join(" "),
+            names(m, &t.unknown).join(" "),
+        ]
+    };
+    assert_eq!(on(&n, "n"), ["g.0", "h.1 k.1 value 0", "c.A"]);
+    assert_eq!(on(&n, "a"), ["a[0]", "g.1", ""]);
+    assert_eq!(on(&n, "y"), ["h.0", "y[0]", ""]);
+    assert_eq!(on(&n, "pad"), ["pad[0] target 0", "pad[0]", "c.P"]);
+    n.set_direction("CELL", "A", Direction::In).unwrap();
+    n.set_direction("CELL", "P", Direction::InOut).unwrap();
+    assert_eq!(on(&n, "n"), ["g.0", "c.A h.1 k.1 value 0", ""]);
+    assert_eq!(on(&n, "pad"), ["c.P pad[0] target 0", "c.P pad[0]", ""]);
+    let other = n.add_instance(top, "CELL", "d").unwrap();
+    n.disconnect(top, n[top].instance("c").unwrap(), "A")
+        .unwrap();
+    n.connect(top, other, "A", &[NetBit::Const(Bit::One)])
+        .unwrap();
+    assert_eq!(
+        n[top][other].pin("A").unwrap().direction,
+        Some(Direction::In)
+    );
+    let refused = n.set_direction("CELL", "A", Direction::Out);
+    assert_eq!(refused, Err(EditError::NotNet));
+    let refused = n.set_direction("top", "a", Direction::In);
+    assert_eq!(refused, Err(EditError::Defined("top".into())));
+    check(&n);
+}
+
+fn load(n: &Netlist, m: ModuleId, net: &str) -> Vec<Terminal> {
+    let net = n[m].net(net);
+    net.map_or(Vec::new(), |net| n[m].terminals(net, 0).loads)
+}
+
+#[test]
+fn a_buffer_takes_the_loads_it_is_given() {
+    let mut n = read(LOADS);
+    let top = n.module("top").unwrap();
+    let before = outline(&n);
+    let c = n[top].instance("c").unwrap();
+    let h = n[top].instance("h").unwrap();
+    let pin = |instance, pin: &str| Terminal::Pin {
+        instance,
+        pin: pin.into(),
+        bit: 0,
+    };
+    let fix = n.add_instance(top, "BUF", "fix").unwrap();
+    let loads = [
+        pin(c, "A"),
+        pin(h, "1"),
+        Terminal::AssignValue { index: 0, bit: 0 },
+    ];
+    let new = n.insert_buffer(top, &loads, fix, "A", "Y").unwrap();
+    assert_eq!(&*n[top][new].name, "fix_Y");
+    check(&n);
+    let text = n.verilog();
+    for line in [
+        "  not g(n, a);",
+        "  buf h(y, fix_Y);",
+        "  buf k(z, n);",
+        "  assign pad = fix_Y;",
+        "    .A(fix_Y),",
+        "  BUF fix(\n    .A(n),\n    .Y(fix_Y)\n  );",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    n.remove_buffer(top, fix, "A", "Y").unwrap();
+    check(&n);
+    assert_eq!(outline(&n), before);
+}
+
+#[test]
+fn a_buffer_in_front_of_a_port_takes_the_driver() {
+    let mut n = read(LOADS);
+    let top = n.module("top").unwrap();
+    let before = outline(&n);
+    let fix = n.add_instance(top, "buf", "fix").unwrap();
+    n.insert_buffer(top, &load(&n, top, "y"), fix, "1", "0")
+        .unwrap();
+    check(&n);
+    let text = n.verilog();
+    assert!(text.contains("  buf h(fix_0, n);\n"), "{text}");
+    assert!(text.contains("  buf fix(y, fix_0);\n"), "{text}");
+    n.remove_buffer(top, fix, "1", "0").unwrap();
+    check(&n);
+    assert_eq!(outline(&n), before);
+}
+
+#[test]
+fn a_buffer_that_cannot_go_becomes_an_assignment() {
+    let mut n = read(
+        "module top(input a, output y, z, w, output reg q);
+  sub u (.a(a), .y(y), .z(z), .w(w));
+  always @* q = u.kept;
+endmodule
+module sub(input a, output y, z, w);
+  wire kept;
+  buf b0 (y, a);
+  buf b1 (z, 1'b1);
+  buf b2 (kept, a);
+  not i (w, kept);
+endmodule
+",
+    );
+    let sub = n.module("sub").unwrap();
+    for name in ["b0", "b1", "b2"] {
+        let b = n[sub].instance(name).unwrap();
+        n.remove_buffer(sub, b, "1", "0").unwrap();
+        check(&n);
+    }
+    let text = n.verilog();
+    for line in ["assign y = a;", "assign z = 1'b1;", "assign kept = a;"] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    read(&text);
+}
+
+#[test]
+fn a_buffer_of_a_constant_leaves_the_constant() {
+    let mut n =
+        read("module top(output y); wire t; BUF b (.A(1'b0), .Y(t)); not g (y, t); endmodule");
+    let top = n.module("top").unwrap();
+    let b = n[top].instance("b").unwrap();
+    n.remove_buffer(top, b, "A", "Y").unwrap();
+    check(&n);
+    assert_eq!(n[top].net("t"), None);
+    assert!(n.verilog().contains("not g(y, 1'b0);"));
+}
+
+#[test]
+fn buffers_that_would_change_the_logic_are_refused() {
+    let mut n = read(
+        "module top(input a, b, e, output y, z, inout p);
+  wire t, u, v;
+  buf b0 (t, a);
+  buf b1 (t, b);
+  not g (y, t);
+  buf b2 (u, v, a);
+  and h (z, u, v);
+  buf b3 (p, a);
+  half m (.a({a, b}), .y());
+  other o (.a(a), .y());
+endmodule
+module half(input [1:0] a, output [1:0] y); endmodule
+module other(input a, output y); endmodule
+",
+    );
+    let top = n.module("top").unwrap();
+    let find = |n: &Netlist, name| n[top].instance(name).unwrap();
+    let before = outline(&n);
+    let [b0, b2, b3, m, o] = ["b0", "b2", "b3", "m", "o"].map(|name| find(&n, name));
+    let driver = |name: &str| EditError::Driver(name.to_string());
+    let no_port = |name: &str| EditError::NoPort(name.to_string());
+    let wide = EditError::InUse("1".into());
+    assert_eq!(n.remove_buffer(top, b0, "1", "0"), Err(driver("b1.0")));
+    assert_eq!(n.remove_buffer(top, b2, "2", "0"), Err(wide));
+    assert_eq!(n.remove_buffer(top, b3, "1", "0"), Err(driver("p")));
+    assert_eq!(n.remove_buffer(top, b0, "0", "1"), Err(no_port("0")));
+    assert_eq!(n.remove_buffer(top, b0, "1", "5"), Err(no_port("5")));
+    let error = n.remove_buffer(top, m, "a", "y").unwrap_err();
+    assert_eq!(error.to_string(), "2 bits given for 1");
+    let on_t = load(&n, top, "t");
+    let on_u = load(&n, top, "u");
+    let both = [on_t.clone(), on_u].concat();
+    let drivers = n[top].terminals(n[top].net("t").unwrap(), 0).drivers;
+    let gone = Terminal::AssignValue { index: 7, bit: 0 };
+    let mut insert = |loads: &[Terminal], id| n.insert_buffer(top, loads, id, "a", "y").map(drop);
+    assert_eq!(insert(&on_t, o), Err(EditError::InUse("a".into())));
+    n.disconnect(top, o, "a").unwrap();
+    let mut insert = |loads: &[Terminal], id| n.insert_buffer(top, loads, id, "a", "y").map(drop);
+    assert_eq!(insert(&[], o), Err(EditError::Missing));
+    assert_eq!(insert(&[gone], o), Err(EditError::Missing));
+    assert_eq!(insert(&both, o), Err(EditError::OtherNet("h.1".into())));
+    assert_eq!(insert(&drivers[..1], o), Err(driver("b0.0")));
+    n.connect(top, o, "a", &n[top].bits(n[top].net("a").unwrap()))
+        .unwrap();
+    assert_eq!(outline(&n), before);
+    check(&n);
+}
+
+#[test]
+fn buffers_on_every_net_come_off_again() {
+    for text in [DESIGN, LOADS] {
+        for seed in 1..=40 {
+            let mut r = Random(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed));
+            let mut n = read(text);
+            for (pin, direction) in [
+                ("A", Direction::In),
+                ("C", Direction::In),
+                ("D", Direction::In),
+                ("Y", Direction::Out),
+                ("Q", Direction::Out),
+            ] {
+                for cell in ["BUF", "DFF", "CELL"] {
+                    n.set_direction(cell, pin, direction).unwrap();
+                }
+            }
+            let before = outline(&n);
+            let mut added = Vec::new();
+            for step in 0..40 {
+                let modules: Vec<ModuleId> = n.modules().map(|(id, _)| id).collect();
+                let m = r.pick(&modules).unwrap();
+                let nets: Vec<_> = n[m].nets().map(|(id, net)| (id, net.width)).collect();
+                let Some((net, width)) = r.pick(&nets) else {
+                    continue;
+                };
+                let mut loads = n[m].terminals(net, r.below(width as usize) as u32).loads;
+                loads.retain(|_| r.below(3) > 0);
+                let (cell, input, output) = [("BUF", "A", "Y"), ("buf", "1", "0")][r.below(2)];
+                let id = n.add_instance(m, cell, &format!("x{step}")).unwrap();
+                match n.insert_buffer(m, &loads, id, input, output) {
+                    Ok(_) => added.push((m, id, input, output)),
+                    Err(_) => n.remove_instance(m, id).unwrap(),
+                }
+                check(&n);
+            }
+            assert!(added.len() > 5);
+            check(&read(&n.verilog()));
+            while !added.is_empty() {
+                let (m, id, input, output) = added.swap_remove(r.below(added.len()));
+                n.remove_buffer(m, id, input, output).unwrap();
+                check(&n);
+            }
+            assert_eq!(outline(&n), before, "seed {seed}");
+        }
+    }
 }
 
 struct Random(u64);
