@@ -40,10 +40,10 @@ def errors(design):
     return [f"{d.code}: {d.message}" for d in design.diagnostics if d.severity == "error"]
 ```
 
-**`TypeError` for `files` or `top`.** Both arguments take lists, even when
-there is only one item. Wrap a single path or module name in brackets:
-`verilox.compile(["top.sv"], top=["top"])`. Passing `"top.sv"` or `top="top"`
-raises a `TypeError` with a hint to use a list.
+**`TypeError` for a string passed to a list argument.** Every sequence
+argument to `verilox.compile` takes a list, even for one item. For example:
+`verilox.compile(["top.sv"], top=["top"])`. Passing `"top.sv"` instead of
+`["top.sv"]` raises a `TypeError` with an example of the expected list.
 
 **Unknown top module.** No file defines the name in `top`. The design is empty
 then:
