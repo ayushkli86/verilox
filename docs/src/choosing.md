@@ -40,8 +40,10 @@ def errors(design):
     return [f"{d.code}: {d.message}" for d in design.diagnostics if d.severity == "error"]
 ```
 
-**`TypeError: Can't extract str to Vec`.** `files` and `top` are lists, also
-for one name: `verilox.compile(["top.sv"], top=["top"])`.
+**`TypeError` for `files` or `top`.** Both arguments take lists, even when
+there is only one item. Wrap a single path or module name in brackets:
+`verilox.compile(["top.sv"], top=["top"])`. Passing `"top.sv"` or `top="top"`
+raises a `TypeError` with a hint to use a list.
 
 **Unknown top module.** No file defines the name in `top`. The design is empty
 then:

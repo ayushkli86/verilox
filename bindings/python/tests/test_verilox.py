@@ -287,8 +287,10 @@ class Compile(unittest.TestCase):
         self.assertEqual((error.errno, error.filename), (errno.ENOENT, missing))
         with self.assertRaisesRegex(ValueError, "'1999', known are 1364-1995, .* 1800-2023"):
             verilox.compile([fixture("elab/param_override.sv")], keywords="1999")
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, "files must be a list of paths"):
             verilox.compile(fixture("elab/param_override.sv"))
+        with self.assertRaisesRegex(TypeError, "top must be a list of module names"):
+            verilox.compile([fixture("elab/param_override.sv")], top="top")
 
     def test_defines(self):
         src = [fixture("preprocess/define_cmdline.sv")]

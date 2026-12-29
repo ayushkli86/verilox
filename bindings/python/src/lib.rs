@@ -14,7 +14,7 @@ mod ty;
 
 use pyo3::exceptions::{PyKeyError, PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyAny, PyDict, PyString};
 use verilox::analysis::{self, Node, NodeRef, Origin, SignalBits};
 use verilox::diag::Severity;
 use verilox::elab::ir::Edge;
@@ -1490,10 +1490,10 @@ fn unreadable(py: Python<'_>, e: verilox::CompileError) -> PyErr {
 #[allow(clippy::too_many_arguments)] // keyword arguments of the Python function
 fn compile(
     py: Python<'_>,
-    files: Option<Vec<PathBuf>>,
+    files: Option<Bound<'_, PyAny>>,
     texts: Option<Bound<'_, PyDict>>,
     file_lists: Option<Vec<PathBuf>>,
-    top: Option<Vec<String>>,
+    top: Option<Bound<'_, PyAny>>,
     libraries: Option<Vec<PathBuf>>,
     library_dirs: Option<Vec<PathBuf>>,
     library_extensions: Option<Vec<String>>,
@@ -1512,6 +1512,28 @@ fn compile(
             "unknown keyword set '{keywords}', known are {known}"
         ))
     })?;
+    let files = files
+        .map(|value| {
+            if value.is_instance_of::<PyString>() {
+                Err(PyTypeError::new_err(
+                    "files must be a list of paths; wrap a single path in a list",
+                ))
+            } else {
+                value.extract::<Vec<PathBuf>>()
+            }
+        })
+        .transpose()?;
+    let top = top
+        .map(|value| {
+            if value.is_instance_of::<PyString>() {
+                Err(PyTypeError::new_err(
+                    "top must be a list of module names; wrap a single name in a list",
+                ))
+            } else {
+                value.extract::<Vec<String>>()
+            }
+        })
+        .transpose()?;
     let unreadable = |e| unreadable(py, e);
     let mut sources = verilox::Sources::default();
     for list in file_lists.unwrap_or_default() {
