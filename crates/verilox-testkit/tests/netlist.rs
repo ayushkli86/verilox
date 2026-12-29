@@ -188,9 +188,8 @@ fn buffers_do_not_change_a_design() {
                 fx.name,
                 errors(&after)
             );
-            let undefined = |(_, i): (_, &verilox::netlist::Instance)| {
-                matches!(i.cell, Cell::Undefined(_))
-            };
+            let undefined =
+                |(_, i): (_, &verilox::netlist::Instance)| matches!(i.cell, Cell::Undefined(_));
             if !n.modules().any(|(_, m)| m.instances().any(undefined)) {
                 let after: HashSet<String> = dataflow(&after).into_iter().collect();
                 for line in dataflow(&read("netlist.sv", &text, fx)) {
