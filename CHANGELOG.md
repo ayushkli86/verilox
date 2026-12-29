@@ -35,6 +35,8 @@ lists its deprecations, removals, breaking changes and behavior changes.
 
 ### Fixed
 
+- Elaborated Verilog declared a name that is a keyword, such as `\begin `, without
+  its backslash.
 - Valid headers with port expressions or empty ports gave errors, and the ports
   after them were connected one place off.
 - `emit` wrote headers with port expressions, or with widths from a parameter in

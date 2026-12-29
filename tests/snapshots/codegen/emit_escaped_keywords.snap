@@ -1,0 +1,19 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "names that are keywords stay escaped in declarations, references, instances and ports"
+input_file: tests/fixtures/codegen/emit_escaped_keywords.v
+---
+== diagnostics ==
+(none)
+== output ==
+module top (input logic a, output wire logic [1:0] \logic );
+  wire logic \begin ;
+  reg [1:0] \case ;
+  sub \wire (.\input (a), .\output (\begin ));
+  always @* \case = {\begin , a};
+  assign \logic = \case ;
+endmodule
+
+module sub (input logic \input , output wire logic \output );
+  assign \output = ~\input ;
+endmodule

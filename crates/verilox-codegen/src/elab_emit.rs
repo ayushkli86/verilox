@@ -15,7 +15,7 @@ use verilox_hir::internal as ast;
 use verilox_hir::{DefKind, Library};
 use verilox_span::Span;
 use verilox_syntax::internal::SyntaxNodePtr;
-use verilox_syntax::{SyntaxKind, SyntaxNode};
+use verilox_syntax::{KeywordVersion, SyntaxKind, SyntaxNode};
 
 use crate::names::{candidates, labels, ItemNames, Known};
 use crate::printer::{layout, Printer, Tok};
@@ -28,6 +28,7 @@ pub(crate) fn simple_name(n: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        && SyntaxKind::keyword(n, KeywordVersion::default()).is_none()
 }
 
 /// The name as an identifier, escaped when it is not a simple one.
