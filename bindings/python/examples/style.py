@@ -10,7 +10,9 @@ import re
 import sys
 
 import verilox
+from _usage import require_arguments
 
+require_arguments(sys.argv[1:], __doc__, 1)
 NAMED = ["ModuleDecl", "AnsiPort", "Declarator", "HierInstance"]
 
 

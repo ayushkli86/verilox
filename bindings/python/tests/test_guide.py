@@ -132,7 +132,38 @@ class Guide(unittest.TestCase):
     def test_every_script_is_on_a_page(self):
         text = "".join(p.read_text(encoding="utf-8") for p in PAGES)
         for script in SCRIPTS.glob("*.py"):
+            if script.name.startswith("_"):
+                continue
             self.assertIn(f"\npython {script.name} ", text)
+
+    def test_examples_print_usage_without_arguments(self):
+        with example_folder():
+            for script in sorted(SCRIPTS.glob("*.py")):
+                if script.name.startswith("_"):
+                    continue
+                with self.subTest(script=script.name):
+                    result = run_script(script.name)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    if script.name == "lint.py":
+                        self.assertIn("usage:", result.stderr)
+                        self.assertIn("file_list", result.stderr)
+                    else:
+                        self.assertIn(f"Usage: python {script.name} ", result.stderr)
+
+    def test_examples_reject_incomplete_fixed_argument_lists(self):
+        with example_folder():
+            for script, arguments in [
+                ("block_diagram.py", ["design.f"]),
+                ("cone_dot.py", ["top.out"]),
+                ("name_number.py", ["design.f", "top", "8"]),
+                ("rename.py", ["design.f", "top", "old"]),
+            ]:
+                with self.subTest(script=script):
+                    result = run_script(script, *arguments)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(f"Usage: python {script} ", result.stderr)
 
     def test_accepted_findings_of_the_lint_script(self):
         accepted = ["--accepted", "accepted.txt"]

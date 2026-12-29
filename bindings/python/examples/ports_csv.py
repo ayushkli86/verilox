@@ -8,7 +8,9 @@ import csv
 import sys
 
 import verilox
+from _usage import require_arguments
 
+require_arguments(sys.argv[1:], __doc__, 1)
 design = verilox.compile(file_lists=sys.argv[1:], expand=False)
 if design.has_errors:
     sys.exit("\n".join(str(d) for d in design.diagnostics))

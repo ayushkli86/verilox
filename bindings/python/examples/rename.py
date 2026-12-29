@@ -9,6 +9,7 @@ import os
 import sys
 
 import verilox
+from _usage import require_arguments
 
 
 def outline(design):
@@ -18,6 +19,7 @@ def outline(design):
     ]
 
 
+require_arguments(sys.argv[1:], __doc__, 4, 4)
 file_list, module, old, new = sys.argv[1:]
 design = verilox.compile(file_lists=[file_list])
 rewriter = verilox.Rewriter(design)

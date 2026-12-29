@@ -8,7 +8,9 @@ Usage: python cone_dot.py SIGNAL FILE...
 import sys
 
 import verilox
+from _usage import require_arguments
 
+require_arguments(sys.argv[1:], __doc__, 2)
 target, *files = sys.argv[1:]
 design = verilox.compile(files)
 if design.has_errors:
