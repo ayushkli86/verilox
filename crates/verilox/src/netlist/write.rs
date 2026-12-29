@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The Verilog of a netlist.
+
+use std::fmt::Write;
+
+use verilox_codegen::internal::ident;
+use verilox_const::Bit;
+use verilox_elab::Direction;
+
+use super::{Attribute, Cell, Instance, Module, Net, NetBit, Netlist};
+
+pub(super) fn verilog(netlist: &Netlist) -> String {
+    let mut out = netlist.shared.clone();
+    for m in &netlist.modules {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        match &m.text {
+            Some(text) => out.push_str(text),
+            None => module(&mut out, netlist, m),
+        }
+    }
+    out
+}
+
+/// The name, with the blank that ends an escaped one (LRM 5.6.1).
+fn name(n: &str) -> String {
+    let mut text = ident(n);
+    if text.starts_with('\\') {
+        text.push(' ');
+    }
+    text
+}
+
+fn attributes(out: &mut String, list: &[Attribute], indent: &str) {
+    if list.is_empty() {
+        return;
+    }
+    let one = |a: &Attribute| match &a.value {
+        Some(v) => format!("{}= {v}", padded(&a.name)),
+        None => name(&a.name),
+    };
+    let list: Vec<String> = list.iter().map(one).collect();
+    let _ = writeln!(out, "{indent}(* {} *)", list.join(", "));
+}
+
+fn padded(n: &str) -> String {
+    let mut text = name(n);
+    if !text.ends_with(' ') {
+        text.push(' ');
+    }
+    text
+}
+
+/// Sign, range and name of a declaration.
+fn declared(net: &Net) -> String {
+    let sign = if net.signed { "signed " } else { "" };
+    let range = net.range.map(|(l, r)| format!("[{l}:{r}] "));
+    format!("{sign}{}{}", range.unwrap_or_default(), name(&net.name))
+}
+
+fn module(out: &mut String, netlist: &Netlist, m: &Module) {
+    attributes(out, &m.attributes, "");
+    let _ = write!(out, "module {}(", name(&m.name));
+    let mut is_port = vec![false; m.nets.len()];
+    for (k, port) in m.ports.iter().enumerate() {
+        let Some(net) = port.net else { continue };
+        is_port[net.index()] = true;
+        out.push_str(if k > 0 { ",\n" } else { "\n" });
+        let net = &m[net];
+        attributes(out, &net.attributes, "  ");
+        let _ = write!(out, "  {} {}", port.direction.as_str(), declared(net));
+    }
+    out.push_str(if m.ports.is_empty() { ");\n" } else { "\n);\n" });
+    for (net, _) in m.nets.iter().zip(is_port).filter(|(_, port)| !port) {
+        attributes(out, &net.attributes, "  ");
+        let _ = writeln!(out, "  wire {};", declared(net));
+    }
+    let mut unused = Unused::new(m);
+    let mut body = String::new();
+    for a in &m.assigns {
+        if !a.target.is_empty() {
+            let target = bits(m, &a.target);
+            let _ = writeln!(body, "  assign {target} = {};", bits(m, &a.value));
+        }
+    }
+    for i in &m.instances {
+        instance(&mut body, netlist, m, i, &mut unused);
+    }
+    out.push_str(&unused.declarations);
+    out.push_str(&body);
+    out.push_str("endmodule\n");
+}
+
+/// Wires for the open bits between connected ones.
+struct Unused<'a> {
+    module: &'a Module,
+    count: usize,
+    declarations: String,
+}
+
+impl<'a> Unused<'a> {
+    fn new(module: &'a Module) -> Unused<'a> {
+        Unused {
+            module,
+            count: 0,
+            declarations: String::new(),
+        }
+    }
+
+    fn wire(&mut self, width: usize) -> String {
+        loop {
+            self.count += 1;
+            let name = format!("open_{}", self.count);
+            let m = self.module;
+            if m.net(&name).is_none() && m.instance(&name).is_none() {
+                let _ = writeln!(self.declarations, "  wire [{}:0] {name};", width - 1);
+                return name;
+            }
+        }
+    }
+}
+
+fn instance(out: &mut String, netlist: &Netlist, m: &Module, i: &Instance, unused: &mut Unused) {
+    attributes(out, &i.attributes, "  ");
+    let cell = match &i.cell {
+        Cell::Module(id) => &netlist[*id].name,
+        Cell::Undefined(name) => name,
+    };
+    let _ = write!(out, "  {}", padded(cell));
+    if !i.parameters.is_empty() {
+        let one = |p: &super::Parameter| match p.name.starts_with('$') {
+            true => p.value.clone(),
+            false => format!(".{}({})", name(&p.name), p.value),
+        };
+        let list: Vec<String> = i.parameters.iter().map(one).collect();
+        let _ = write!(out, "#({}) ", list.join(", "));
+    }
+    let _ = write!(out, "{}(", name(&i.name));
+    let unknown = matches!(i.cell, Cell::Undefined(_));
+    let by_position = unknown && (0..).zip(i.pins()).all(|(k, p)| p.name.parse() == Ok(k));
+    for (k, pin) in i.pins().enumerate() {
+        let value = match pin.direction {
+            Some(Direction::In) | None => input(m, pin.bits),
+            _ => output(m, pin.bits, unused),
+        };
+        if by_position {
+            let _ = write!(out, "{}{value}", if k > 0 { ", " } else { "" });
+        } else {
+            let start = if k > 0 { ",\n" } else { "\n" };
+            let _ = write!(out, "{start}    .{}({value})", name(pin.name));
+        }
+    }
+    let wrapped = !by_position && !i.pins.is_empty();
+    out.push_str(if wrapped { "\n  );\n" } else { ");\n" });
+}
+
+fn is_open(b: &NetBit) -> bool {
+    matches!(b, NetBit::Open)
+}
+
+/// What an input is connected to: its open bits float.
+fn input(m: &Module, list: &[NetBit]) -> String {
+    match list.iter().all(is_open) {
+        true => String::new(),
+        false => bits(m, list),
+    }
+}
+
+/// What an output drives. The open bits above the others are left out.
+fn output(m: &Module, list: &[NetBit], unused: &mut Unused) -> String {
+    let used = list.iter().rposition(|b| !is_open(b)).map_or(0, |k| k + 1);
+    let mut parts = Vec::new();
+    for run in list[..used].chunk_by(|a, b| is_open(a) == is_open(b)) {
+        match is_open(&run[0]) {
+            true => parts.push(unused.wire(run.len())),
+            false => runs(m, run, &mut parts),
+        }
+    }
+    joined(parts)
+}
+
+/// The bits as an expression, the open ones as z.
+fn bits(m: &Module, list: &[NetBit]) -> String {
+    let mut parts = Vec::new();
+    runs(m, list, &mut parts);
+    joined(parts)
+}
+
+/// `parts` in one expression, the lowest first.
+fn joined(mut parts: Vec<String>) -> String {
+    if parts.len() == 1 {
+        return parts.remove(0);
+    }
+    parts.reverse();
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!("{{{}}}", parts.join(", ")),
+    }
+}
+
+/// Whether `b` follows `a` in one part select or constant.
+fn follows(a: &NetBit, b: &NetBit) -> bool {
+    match (a, b) {
+        (NetBit::Net(m, i), NetBit::Net(n, j)) => m == n && i.checked_add(1) == Some(*j),
+        (NetBit::Net(..), _) | (_, NetBit::Net(..)) => false,
+        _ => true,
+    }
+}
+
+fn runs(m: &Module, list: &[NetBit], parts: &mut Vec<String>) {
+    for run in list.chunk_by(follows) {
+        let text = match run {
+            [NetBit::Net(net, low), ..] => select(&m[*net], *low, run.len() as u32),
+            _ => {
+                let digit = |b: &NetBit| match b {
+                    NetBit::Const(Bit::Zero) => '0',
+                    NetBit::Const(Bit::One) => '1',
+                    NetBit::Const(Bit::X) => 'x',
+                    _ => 'z',
+                };
+                let digits: String = run.iter().rev().map(digit).collect();
+                format!("{}'b{digits}", run.len())
+            }
+        };
+        parts.push(text);
+    }
+}
+
+fn select(net: &Net, low: u32, width: u32) -> String {
+    let name = name(&net.name);
+    let Some((left, right)) = net.range.filter(|_| width < net.width) else {
+        return name;
+    };
+    let index = |bit: u32| match left >= right {
+        true => right.saturating_add(bit.into()),
+        false => right.saturating_sub(bit.into()),
+    };
+    match width {
+        1 => format!("{name}[{}]", index(low)),
+        _ => format!("{name}[{}:{}]", index(low + width - 1), index(low)),
+    }
+}

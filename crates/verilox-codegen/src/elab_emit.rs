@@ -32,7 +32,7 @@ pub(crate) fn simple_name(n: &str) -> bool {
 }
 
 /// The name as an identifier, escaped when it is not a simple one.
-pub(crate) fn ident(n: &str) -> String {
+pub fn ident(n: &str) -> String {
     if simple_name(n) {
         n.to_string()
     } else {
@@ -1110,31 +1110,106 @@ pub fn emit_elaborated(design: &Design, lib: &Library) -> Verilog {
 
 fn elaborated(design: &Design, lib: &Library) -> Verilog {
     let mut p = Printer::new(None);
-    for item in lib.unit_items() {
-        p.node(&item);
-    }
-    for d in lib
-        .definitions
-        .iter()
-        .filter(|d| d.kind == DefKind::Package)
-    {
-        annotated(&mut p, &d.node);
-    }
     let (specs, names) = specializations(design, false);
-    let used = primitives(design, lib, &specs);
-    for d in lib.definitions.iter() {
-        if d.kind == DefKind::Primitive && used.contains(&d.name) {
-            annotated(&mut p, &d.node);
-        }
-    }
+    shared(&mut p, design, lib, &specs);
     let mut diagnostics = Vec::new();
     for spec in &specs {
         module(&mut p, design, lib, spec, &names, &mut diagnostics);
     }
-    let mut seen = HashSet::new();
-    diagnostics.retain(|d| seen.insert((d.span, d.message.clone())));
     Verilog {
         text: layout(&p.toks),
-        diagnostics,
+        diagnostics: distinct(diagnostics),
     }
+}
+
+/// What the modules of `specs` use from outside: compilation-unit
+/// declarations, packages and primitives.
+fn shared(p: &mut Printer, design: &Design, lib: &Library, specs: &[Spec]) {
+    for item in lib.unit_items() {
+        p.node(&item);
+    }
+    let packages = lib.definitions.iter();
+    for d in packages.filter(|d| d.kind == DefKind::Package) {
+        annotated(p, &d.node);
+    }
+    let used = primitives(design, lib, specs);
+    for d in lib.definitions.iter() {
+        if d.kind == DefKind::Primitive && used.contains(&d.name) {
+            annotated(p, &d.node);
+        }
+    }
+}
+
+fn distinct(mut diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let mut seen = HashSet::new();
+    diagnostics.retain(|d| seen.insert((d.span, d.message.clone())));
+    diagnostics
+}
+
+/// The modules of the elaborated Verilog, each written on request.
+pub struct Modules<'a> {
+    design: &'a Design,
+    lib: &'a Library,
+    specs: Vec<Spec>,
+    names: HashMap<InstanceId, String>,
+}
+
+impl<'a> Modules<'a> {
+    /// The modules of `design`, elaborated from `lib`.
+    pub fn new(design: &'a Design, lib: &'a Library) -> Modules<'a> {
+        let (specs, names) = specializations(design, false);
+        Modules {
+            design,
+            lib,
+            specs,
+            names,
+        }
+    }
+
+    /// Names of the modules, each with an instance of it.
+    pub fn list(&self) -> impl Iterator<Item = (&str, InstanceId)> {
+        self.specs.iter().map(|s| (s.name.as_str(), s.inst))
+    }
+
+    /// The module that `id` is an instance of.
+    pub fn name(&self, id: InstanceId) -> Option<&str> {
+        self.names.get(&id).map(String::as_str)
+    }
+
+    /// What the modules use from outside.
+    pub fn shared(&self) -> String {
+        let mut p = Printer::new(None);
+        shared(&mut p, self.design, self.lib, &self.specs);
+        layout(&p.toks)
+    }
+
+    /// The module with this number in the list.
+    pub fn text(&self, number: usize) -> Verilog {
+        let mut p = Printer::new(None);
+        let mut diagnostics = Vec::new();
+        if let Some(spec) = self.specs.get(number) {
+            let (design, lib) = (self.design, self.lib);
+            module(&mut p, design, lib, spec, &self.names, &mut diagnostics);
+        }
+        Verilog {
+            text: layout(&p.toks),
+            diagnostics: distinct(diagnostics),
+        }
+    }
+}
+
+/// The value of a parameter where no type of a module is in reach.
+pub fn param_text(value: &ParamValue) -> String {
+    let none = HashSet::new();
+    let types = Types::new("", &none, &none);
+    match value {
+        ParamValue::Value(v, ty) => typed_value(v, ty, &types),
+        ParamValue::Type(ty) => type_text(ty, &types).0,
+        _ => String::new(),
+    }
+}
+
+/// The value of an attribute, `None` when it is written without one.
+pub fn attribute_text(value: &Value) -> Option<String> {
+    (!is_set(value)).then(|| value_text(value))
 }

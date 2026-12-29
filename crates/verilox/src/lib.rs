@@ -18,6 +18,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 mod needed;
+pub mod netlist;
 pub mod rewrite;
 mod sources;
 mod texts;

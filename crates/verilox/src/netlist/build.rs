@@ -1,0 +1,453 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A netlist from an elaborated design.
+
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use verilox_codegen::internal::{attribute_text, param_text, Modules};
+use verilox_const::Bit;
+use verilox_elab::internal::{
+    block_decls, cell_arrays, connected, interface_ports, is_packed, items, joined, path_below,
+    port_default, pull, wired,
+};
+use verilox_elab::ir::{Expr, ExprKind, ProcessKind, Stmt};
+use verilox_elab::{self as elab, Base, Design, Direction, InstanceKind, Ty};
+use verilox_hir::internal as ast;
+use verilox_hir::Library;
+use verilox_syntax::{SyntaxKind, SyntaxNode};
+
+use super::{
+    Assign, Attribute, Cell, Instance, InstanceId, Module, ModuleId, Net, NetBit, NetId, Netlist,
+    Parameter, PinEnd, Port, Use,
+};
+
+pub(super) fn netlist(design: &Design, lib: &Library) -> Netlist {
+    ast::with_stack(lib, |lib| build(design, lib))
+}
+
+fn build(design: &Design, lib: &Library) -> Netlist {
+    let written = Modules::new(design, lib);
+    let list: Vec<(Arc<str>, elab::InstanceId)> = written
+        .list()
+        .map(|(name, id)| (Arc::from(name), id))
+        .collect();
+    let ids = list.iter().enumerate();
+    let names: HashMap<Arc<str>, ModuleId> = ids
+        .map(|(k, (name, _))| (name.clone(), ModuleId::new(k)))
+        .collect();
+    let module_of = |id| names.get(written.name(id)?).copied();
+    let reader = Reader {
+        design,
+        lib,
+        module_of: &module_of,
+        modules: &list,
+        has_paths: OnceCell::new(),
+    };
+    let mut diagnostics = Vec::new();
+    let mut modules = Vec::new();
+    for (k, (name, id)) in list.iter().enumerate() {
+        let module = reader.structure(name, *id).unwrap_or_else(|| {
+            let text = written.text(k);
+            diagnostics.extend(text.diagnostics);
+            as_text(&design[*id], name, text.text)
+        });
+        modules.push(module);
+    }
+    Netlist {
+        modules,
+        tops: design.tops.iter().filter_map(|&t| module_of(t)).collect(),
+        shared: written.shared(),
+        diagnostics,
+        names: names.clone(),
+    }
+}
+
+/// Whether a module names something by a path into another instance.
+fn has_paths(design: &Design, lib: &Library, modules: &[(Arc<str>, elab::InstanceId)]) -> bool {
+    modules.iter().any(|&(_, id)| {
+        let inst = &design[id];
+        let last = |n: &str| n.rsplit('.').next().unwrap_or(n).to_string();
+        let children = inst.children.iter().map(|&c| &design[c]);
+        let interfaces = children.filter(|c| c.kind == InstanceKind::Interface);
+        let own: HashSet<String> = inst
+            .signals
+            .iter()
+            .map(|s| last(&s.name))
+            .chain(interfaces.map(|c| last(c.name.split('[').next().unwrap_or(&c.name))))
+            .chain(interface_ports(inst).iter().map(|p| p.port.clone()))
+            .chain(inst.params.iter().map(|p| p.name.clone()))
+            .collect();
+        let decl = lib.find(&inst.definition);
+        let nodes = decl.iter().flat_map(|d| d.node.descendants());
+        let mut paths = nodes.filter(|n| n.kind() == SyntaxKind::MemberExpr);
+        paths.any(|n| root(&n).is_none_or(|name| !own.contains(&name)))
+    })
+}
+
+/// The first name of a path.
+fn root(e: &SyntaxNode) -> Option<String> {
+    let mut e = e.clone();
+    while e.kind() != SyntaxKind::NameExpr {
+        e = ast::first_expr(&e)?;
+    }
+    ast::path_segments(&e).into_iter().next()
+}
+
+fn attributes(list: &[elab::Attribute]) -> Vec<Attribute> {
+    let one = |a: &elab::Attribute| Attribute {
+        name: a.name.clone(),
+        value: attribute_text(&a.value),
+    };
+    list.iter().map(one).collect()
+}
+
+/// Bits of a port or signal, with the elements of its unpacked dimensions.
+fn width(ty: &Ty) -> u32 {
+    let sizes = ty.unpacked_sizes();
+    sizes.iter().fold(ty.width(), |w, &n| w.saturating_mul(n))
+}
+
+fn as_text(inst: &elab::Instance, name: &Arc<str>, text: String) -> Module {
+    let ports = inst.ports.iter().map(|p| Port {
+        name: p.name.as_str().into(),
+        direction: p.direction,
+        width: p.ty.as_ref().map_or(0, width),
+        net: None,
+    });
+    Module {
+        name: name.clone(),
+        attributes: attributes(&inst.module_attributes),
+        ports: ports.collect(),
+        nets: Vec::new(),
+        instances: Vec::new(),
+        assigns: Vec::new(),
+        uses: Vec::new(),
+        net_names: HashMap::new(),
+        instance_names: HashMap::new(),
+        text: Some(text),
+    }
+}
+
+/// Whether values of the type are bits that any net can hold.
+fn is_vector(ty: &Ty) -> bool {
+    let structure = !matches!(ty.base, Base::Struct | Base::Union) || is_packed(ty);
+    ty.is_integral()
+        && ty.four_state
+        && ty.base != Base::Enum
+        && ty.unpacked.is_empty()
+        && ty.width() > 0
+        && structure
+}
+
+/// The range of a net that is declared as `ty`, or `None` when the type has
+/// more to it than one range.
+fn plain_range(ty: &Ty) -> Option<Option<(i64, i64)>> {
+    match ty.packed.as_slice() {
+        [] if ty.width() == 1 => Some(None),
+        [range] if ty.elem_width == 1 && ty.members.is_empty() => Some(Some(*range)),
+        _ => None,
+    }
+}
+
+/// Whether a strength or a delay is part of the assignments in `node`.
+fn is_timed(node: &SyntaxNode) -> bool {
+    let timed = |k| matches!(k, SyntaxKind::Strength | SyntaxKind::DelayControl);
+    node.children().any(|c| timed(c.kind()))
+}
+
+/// The number of assignments that an item makes, or `None` when it is more
+/// than assignments and instances.
+fn assignments(node: &SyntaxNode) -> Option<usize> {
+    match node.kind() {
+        SyntaxKind::Instantiation => Some(0),
+        SyntaxKind::ContinuousAssign if !is_timed(node) => {
+            Some(ast::children(node, SyntaxKind::AssignItem).count())
+        }
+        SyntaxKind::Declarator if pull(node).is_none() => {
+            let decl = node.parent();
+            let decl = decl.filter(|d| d.kind() == SyntaxKind::NetDecl && !is_timed(d));
+            decl.map(|_| 1)
+        }
+        _ => None,
+    }
+}
+
+struct Reader<'a> {
+    design: &'a Design,
+    lib: &'a Library,
+    module_of: &'a dyn Fn(elab::InstanceId) -> Option<ModuleId>,
+    modules: &'a [(Arc<str>, elab::InstanceId)],
+    has_paths: OnceCell<bool>,
+}
+
+impl Reader<'_> {
+    /// Whether text can name what is inside a module, which then has to stay
+    /// as it is written.
+    fn has_paths(&self) -> bool {
+        let find = || has_paths(self.design, self.lib, self.modules);
+        *self.has_paths.get_or_init(find)
+    }
+
+    /// The module as nets and instances, unless it does more than connect them.
+    fn structure(&self, name: &Arc<str>, id: elab::InstanceId) -> Option<Module> {
+        let inst = &self.design[id];
+        self.is_connections(id)?;
+        let mut nets = Vec::new();
+        let mut net_names = HashMap::new();
+        for (k, s) in inst.signals.iter().enumerate() {
+            let range = plain_range(&s.ty);
+            if !is_vector(&s.ty) || range.is_none() && self.has_paths() {
+                return None;
+            }
+            let name: Arc<str> = s.name.as_str().into();
+            net_names.insert(name.clone(), NetId::new(k));
+            nets.push(Net {
+                name,
+                width: s.ty.width(),
+                range: range.unwrap_or(Some((i64::from(s.ty.width()) - 1, 0))),
+                signed: s.ty.signed,
+                attributes: attributes(&s.attributes),
+            });
+        }
+        let mut ports = Vec::new();
+        for p in inst.ports.iter() {
+            let net = *net_names.get(p.name.as_str())?;
+            ports.push(Port {
+                name: p.name.as_str().into(),
+                direction: p.direction,
+                width: nets[net.index()].width,
+                net: Some(net),
+            });
+        }
+        let mut assigns = Vec::new();
+        for p in &inst.processes {
+            assigns.push(self.assign(id, &p.body)?);
+        }
+        let mut instances = Vec::new();
+        let mut instance_names = HashMap::new();
+        for (k, &c) in inst.children.iter().enumerate() {
+            let child = self.instance(id, c, &mut assigns)?;
+            if net_names.contains_key(&child.name) {
+                return None;
+            }
+            instance_names.insert(child.name.clone(), InstanceId::new(k));
+            instances.push(child);
+        }
+        let mut uses = vec![Vec::new(); nets.len()];
+        for (k, i) in instances.iter().enumerate() {
+            let instance = InstanceId::new(k);
+            for (at, bit) in (0..).zip(&i.bits) {
+                if let NetBit::Net(net, _) = bit {
+                    uses[net.index()].push(Use { instance, at });
+                }
+            }
+        }
+        uses.iter_mut().for_each(Vec::shrink_to_fit);
+        Some(Module {
+            name: name.clone(),
+            attributes: attributes(&inst.module_attributes),
+            ports,
+            nets,
+            instances,
+            assigns,
+            uses,
+            net_names,
+            instance_names,
+            text: None,
+        })
+    }
+
+    /// Whether the instance is a module of instances and plain assignments.
+    fn is_connections(&self, id: elab::InstanceId) -> Option<()> {
+        let inst = &self.design[id];
+        let plain = inst.kind == InstanceKind::Module
+            && interface_ports(inst).is_empty()
+            && joined(inst).is_empty()
+            && block_decls(inst)
+                .iter()
+                .filter_map(|i| i.node(self.lib))
+                .all(|n| !is_function(n.kind()))
+            && inst.signals.iter().all(|s| wired(inst, &s.name).is_none())
+            && inst.ports.iter().all(|p| {
+                let known = matches!(
+                    p.direction,
+                    Direction::In | Direction::Out | Direction::InOut
+                );
+                known && port_default(inst, &p.name).is_none()
+            })
+            && inst
+                .processes
+                .iter()
+                .all(|p| p.kind == ProcessKind::Continuous);
+        let arrays = cell_arrays(self.design, id);
+        let wide = |c: &verilox_elab::ir::Connection| c.expr.as_ref().is_some_and(|e| e.width > 1);
+        let shared =
+            |&(c, ..): &(elab::InstanceId, u32, u32)| self.design[c].connections.iter().any(wide);
+        // LRM 23.3.3.5: whether the elements split a connection depends on
+        // the width of the port, which is unknown.
+        if !plain || arrays.iter().any(shared) {
+            return None;
+        }
+        if !inst.params.is_empty() && self.has_paths() {
+            return None;
+        }
+        let decl = self.lib.find(&inst.definition)?;
+        if decl.node.children().any(|c| is_function(c.kind())) {
+            return None;
+        }
+        let mut count = 0;
+        for item in items(inst) {
+            let node = item.node(self.lib)?;
+            count += assignments(&node)?;
+            for h in ast::children(&node, SyntaxKind::HierInstance) {
+                let array = ast::child(&h, SyntaxKind::UnpackedDim).is_some();
+                if array && self.has_paths() {
+                    return None;
+                }
+            }
+        }
+        (count == inst.processes.len()).then_some(())
+    }
+
+    fn assign(&self, id: elab::InstanceId, body: &Stmt) -> Option<Assign> {
+        let Stmt::Assign { lhs, rhs, .. } = body else {
+            return None;
+        };
+        let mut target = Vec::new();
+        for e in lhs.iter().rev() {
+            target.extend(self.bits(id, e)?);
+        }
+        let value = extended(self.bits(id, rhs)?, target.len(), rhs.signed);
+        // A constant is a target outside its net.
+        let pairs = target.into_iter().zip(value);
+        let (target, value) = pairs.filter(|(t, _)| matches!(t, NetBit::Net(..))).unzip();
+        Some(Assign { target, value })
+    }
+
+    /// The child `c` of `id`. What an output drives beyond its width becomes
+    /// an assignment.
+    fn instance(
+        &self,
+        id: elab::InstanceId,
+        c: elab::InstanceId,
+        assigns: &mut Vec<Assign>,
+    ) -> Option<Instance> {
+        let child = &self.design[c];
+        let cell = match child.kind {
+            InstanceKind::Module => Cell::Module((self.module_of)(c)?),
+            InstanceKind::Blackbox => Cell::Undefined(child.definition.as_str().into()),
+            _ => return None,
+        };
+        let known = child.kind == InstanceKind::Module;
+        let mut pins = Vec::new();
+        let mut all = Vec::new();
+        for (conn, port, _) in connected(child) {
+            let mut bits = match &conn.expr {
+                Some(e) => self.bits(id, e)?,
+                None => Vec::new(),
+            };
+            if known {
+                let port = port?;
+                let ty = port.ty.as_ref().filter(|ty| is_vector(ty))?;
+                let width = ty.width() as usize;
+                let signed = conn.expr.as_ref().is_some_and(|e| e.signed);
+                match port.direction {
+                    Direction::In if conn.expr.is_some() => bits = extended(bits, width, signed),
+                    Direction::In | Direction::InOut => bits.resize(width, NetBit::Open),
+                    Direction::Out => {
+                        let above = bits.split_off(width.min(bits.len()));
+                        if !above.is_empty() {
+                            assigns.push(above_port(&bits, above, ty.signed));
+                        }
+                        bits.resize(width, NetBit::Open);
+                        let outside = |b: &&mut NetBit| matches!(b, NetBit::Const(_));
+                        let outside = bits.iter_mut().filter(outside);
+                        outside.for_each(|b| *b = NetBit::Open);
+                    }
+                    _ => return None,
+                }
+            }
+            all.extend(bits);
+            pins.push(PinEnd {
+                name: conn.port.clone(),
+                direction: port.map(|p| p.direction),
+                end: u32::try_from(all.len()).ok()?,
+            });
+        }
+        let set = child.params.iter().filter(|p| !known && !p.local);
+        let parameters = set.map(|p| Parameter {
+            name: p.name.clone(),
+            value: param_text(&p.value),
+        });
+        all.shrink_to_fit();
+        pins.shrink_to_fit();
+        Some(Instance {
+            name: path_below(self.design, c, id).into(),
+            cell,
+            parameters: parameters.collect(),
+            attributes: attributes(&child.attributes),
+            pins,
+            bits: all,
+        })
+    }
+
+    /// The bits of `e`, the lowest first, or `None` when it computes them.
+    fn bits(&self, id: elab::InstanceId, e: &Expr) -> Option<Vec<NetBit>> {
+        let nothing = NetBit::Const(Bit::X);
+        let bits: Vec<NetBit> = match &e.kind {
+            ExprKind::Const(v) => (0..e.width).map(|i| NetBit::Const(v.get(i))).collect(),
+            ExprKind::Signal { signal, lsb, .. } => {
+                let own = self.design[id].signals.get(signal.index());
+                let width = own.filter(|_| signal.instance() == id)?.ty.width();
+                let net = NetId::new(signal.index());
+                let bit = |i| match i < width {
+                    true => NetBit::Net(net, i),
+                    false => nothing,
+                };
+                (0..e.width).map(|i| bit(lsb.saturating_add(i))).collect()
+            }
+            ExprKind::Slice { base, lsb, .. } => {
+                let base = self.bits(id, base)?;
+                let bit = |i: u32| base.get(lsb.saturating_add(i) as usize).copied();
+                (0..e.width).map(|i| bit(i).unwrap_or(nothing)).collect()
+            }
+            ExprKind::Concat(parts) => {
+                let mut bits = Vec::new();
+                for p in parts.iter().rev() {
+                    bits.extend(self.bits(id, p)?);
+                }
+                bits
+            }
+            ExprKind::Replicate(n, e) => self.bits(id, e)?.repeat(*n as usize),
+            _ => return None,
+        };
+        (bits.len() == e.width as usize).then_some(bits)
+    }
+}
+
+fn is_function(k: SyntaxKind) -> bool {
+    matches!(
+        k,
+        SyntaxKind::FunctionDecl | SyntaxKind::TaskDecl | SyntaxKind::LetDecl
+    )
+}
+
+/// LRM 10.7: cut to `width` bits, or extended by the sign or zeros.
+fn extended(mut bits: Vec<NetBit>, width: usize, signed: bool) -> Vec<NetBit> {
+    let sign = bits.last().copied().filter(|_| signed);
+    bits.resize(width, sign.unwrap_or(NetBit::Const(Bit::Zero)));
+    bits
+}
+
+/// What the nets `above` those that a port drives get (LRM 23.3.3).
+fn above_port(driven: &[NetBit], above: Vec<NetBit>, signed: bool) -> Assign {
+    let sign = driven.last().copied().filter(|_| signed);
+    let fill = sign.unwrap_or(NetBit::Const(Bit::Zero));
+    let nets = above.into_iter().filter(|b| matches!(b, NetBit::Net(..)));
+    let target: Vec<NetBit> = nets.collect();
+    Assign {
+        value: vec![fill; target.len()],
+        target,
+    }
+}

@@ -1,0 +1,24 @@
+---
+source: crates/verilox-testkit/src/lib.rs
+description: "cells and nets with connections wider and narrower than their ports, signed ones, ascending ranges, constants, open bits and an inout port"
+input_file: tests/fixtures/codegen/emit_netlist_connections.sv
+---
+== diagnostics ==
+W-PORT-WIDTH 14:16 port 'wide' of 'by_name' is 8 bits wide but is connected to 4 bits
+W-PORT-WIDTH 14:26 port 'narrow' of 'by_name' is 3 bits wide but is connected to 6 bits
+W-PORT-WIDTH 15:13 port 'wide' of 'ends' is 8 bits wide but is connected to 6 bits
+W-PORT-WIDTH 15:50 port 'narrow' of 'ends' is 3 bits wide but is connected to 2 bits
+== output ==
+module top (input logic signed [3:0] s, input logic [0:3] up, inout logic pad, output wire logic [7:0] y);
+  wire logic \a.b ;
+  wire logic [5:0] w;
+  sub by_name (.wide(s), .narrow(w), .pad(pad));
+  sub ends (.wide({up[1:2], 2'b01, {2 {up[3]}}}), .narrow({y[6], y[4]}), .pad());
+  sub open_ports (.wide(8'hx5), .narrow(), .pad(\a.b ));
+  assign {y[7], y[3:0]} = {\a.b , up};
+  assign y[5] = w[0];
+endmodule
+
+module sub (input logic [7:0] wide, output wire logic [2:0] narrow, inout logic pad);
+  assign narrow = wide[2:0];
+endmodule

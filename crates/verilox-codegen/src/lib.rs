@@ -20,3 +20,9 @@ pub use rtlil::{emit_rtlil, emit_rtlil_with_sources, Rtlil};
 pub fn reprint(parse: &Parse, pp: &Preprocessed, file: FileId) -> String {
     parse.original_text(pp, file)
 }
+
+/// Items that sibling crates use. Not part of the API.
+#[doc(hidden)]
+pub mod internal {
+    pub use crate::elab_emit::{attribute_text, ident, param_text, Modules};
+}

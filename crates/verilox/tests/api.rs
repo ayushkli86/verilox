@@ -2,6 +2,7 @@
 //! The signatures of the entry points and the auto traits of the value
 //! types: changing either stops this file from compiling.
 
+use verilox::netlist::{Netlist, NetlistError};
 use verilox::rewrite::RewriteError;
 use verilox::span::{FileId, SourceDb, Span};
 use verilox::syntax::SyntaxNode;
@@ -31,6 +32,8 @@ fn entry_points_keep_their_signatures() {
     let _: fn(&SyntaxNode) -> String = codegen::emit;
     let _: fn(&elab::Design, &hir::Library) -> codegen::Verilog = codegen::emit_elaborated;
     let _: fn(&syntax::Parse, &syntax::Preprocessed, FileId) -> String = codegen::reprint;
+    let _: fn(&verilox::Compiled) -> Result<Netlist, NetlistError> = verilox::Compiled::netlist;
+    let _: fn(&Netlist) -> String = Netlist::verilog;
     let _: Finish = verilox::rewrite::Rewriter::finish;
 }
 
@@ -70,6 +73,8 @@ fn value_types_are_send_and_sync() {
     send_sync::<analysis::Driver>();
     send_sync::<analysis::Node>();
     send_sync::<analysis::StateMachine>();
+    send_sync::<Netlist>();
+    send_sync::<NetlistError>();
     send_sync::<verilox::rewrite::Rewriter>();
     send_sync::<verilox::rewrite::RewriteError>();
 }

@@ -90,6 +90,38 @@ it: `drivers_of_bits`, `readers_of_bits`, `fan_in_bits`, `fan_out_bits`,
 `path`, `with_constants` and `scan_chain`. See [Dataflow](dataflow.md) for
 what each answers.
 
+## Netlists
+
+`Compiled::netlist` gives the design as a `Netlist`: its modules, each held
+once for all its instances, with their nets, instances and assignments between
+nets.
+
+```rust,ignore
+let netlist = compiled.netlist()?;
+let top = &netlist[netlist.tops()[0]];
+let net = top.net("n42").ok_or("no such net")?;
+for c in top.connections(net) {
+    println!("{} {}[{}]", top[c.instance].name, c.pin, c.bit);
+}
+std::fs::write("out.v", netlist.verilog())?;
+```
+
+A `NetId` or `InstanceId` is an index into its module, a `ModuleId` into the
+netlist. The pins of an instance hold a `NetBit` for each bit: a bit of a net, a
+constant or nothing.
+
+A module that computes something is held as text: one with an operator, a
+process, a gate, a function, or a net or port that is not a plain vector. Text
+also keeps a drive strength or a delay. `Module::is_text` tells, and such a
+module has its ports only. When a module names something by a path into another
+instance, modules with parameters stay text as well, since the path can be to a
+parameter.
+
+Generate blocks are gone, their nets and instances are named by the path, as in
+`\g[0].u `, and a module with several sets of parameters is one module for each.
+`Netlist::verilog` writes new text, without the comments and the layout of the
+source.
+
 ## Examples
 
 These programs are in
@@ -141,6 +173,31 @@ cargo run -p verilox --example syntax -- examples/stream/producer.sv
 ```text
 .../producer.sv:1: // producer.sv
 .../producer.sv:13: // count the words that were taken
+```
+
+`netlist` counts the cells of a netlist and prints it as Verilog:
+
+```sh
+cargo run -p verilox --example netlist -- examples/netlist/counter.v
+```
+
+```text
+// 2 DFF
+// 1 INV
+// 1 NAND2
+// 2 XOR2
+module counter(
+  input clk,
+  input en,
+  output [1:0] q
+);
+...
+  INV u3(
+    .A(n2),
+    .Y(n3)
+  );
+...
+endmodule
 ```
 
 `edit` and `rtlil` are in [Writing Verilog](codegen.md).
