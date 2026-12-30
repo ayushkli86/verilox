@@ -26,4 +26,4 @@ def read_utf8(path: Path) -> str:
 
 def write_utf8(path: Path, text: str) -> None:
     """Write generated references in the repository's UTF-8 encoding."""
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
