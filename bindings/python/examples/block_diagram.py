@@ -9,9 +9,11 @@ import sys
 from collections import defaultdict
 
 import verilox
-from _usage import require_arguments
 
-require_arguments(sys.argv[1:], __doc__, 2, 2)
+if len(sys.argv) != 3:
+    print(__doc__, file=sys.stderr)
+    sys.exit(2)
+
 file_list, path = sys.argv[1:]
 design = verilox.compile(file_lists=[file_list])
 if design.has_errors:

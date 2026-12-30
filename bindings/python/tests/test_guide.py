@@ -132,15 +132,11 @@ class Guide(unittest.TestCase):
     def test_every_script_is_on_a_page(self):
         text = "".join(p.read_text(encoding="utf-8") for p in PAGES)
         for script in SCRIPTS.glob("*.py"):
-            if script.name.startswith("_"):
-                continue
             self.assertIn(f"\npython {script.name} ", text)
 
     def test_examples_print_usage_without_arguments(self):
         with example_folder():
             for script in sorted(SCRIPTS.glob("*.py")):
-                if script.name.startswith("_"):
-                    continue
                 with self.subTest(script=script.name):
                     result = run_script(script.name)
                     self.assertEqual(result.returncode, 2, result.stderr)

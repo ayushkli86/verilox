@@ -10,9 +10,11 @@ import os
 import sys
 
 import verilox
-from _usage import require_arguments
 
-require_arguments(sys.argv[1:], __doc__, 4, 4)
+if len(sys.argv) != 5:
+    print(__doc__, file=sys.stderr)
+    sys.exit(2)
+
 file_list, name, number, constant = sys.argv[1:]
 design = verilox.compile(file_lists=[file_list])
 modules = [m for root in design.syntax() for m in root.walk("ModuleDecl") if m.name == name]
